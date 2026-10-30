@@ -2430,3 +2430,6 @@ input,textarea,select,[contenteditable="true"],.mdview,.jent .md,.rkey,pre,code{
 .tdcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));column-gap:16px;align-items:start}
 .tdet .tdhead button.tdok,.tdet .tdhead button.tdx{width:40px;height:40px;min-width:40px;max-width:40px;min-height:40px;padding:0;border-radius:50%;aspect-ratio:1;flex:none}
 .tdet .tdsel select{border:0!important;background:none!important;box-shadow:none!important;border-radius:6px;min-width:0;flex:none}
+/* Task rows: bigger Edit / Subtask / Delete buttons */
+.rrow .ract{gap:6px}
+.rrow .ract .rbtn{width:38px;height:38px;min-width:38px}.rrow .ract .rbtn .sym{width:18px;height:18px}
