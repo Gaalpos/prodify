@@ -2398,3 +2398,4 @@ input,textarea,select,[contenteditable="true"],.mdview,.jent .md,.rkey,pre,code{
 @keyframes jq2new{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .jnew.jq2new{animation:jq2new .3s ease-out}
 @media (prefers-reduced-motion:reduce){.jnew.jq2new{animation:none}}
+.moods.seg .hshowall{color:var(--ac);font-weight:700}
