@@ -1632,7 +1632,7 @@ const nmodes=()=>[['notes','Notes','note','📝','#d4a43a',keys('notes/').length
  ['tags','Tags','tag','🏷️','#5fa57f',propIndex('tags').size],['templates','Templates','copy','📋','#9a7fd0',keys('templates/').length],['archive','Archived','archive','📦','#7a8794',keys('archive/').length],['trash','Trash','trash','🗑️','#a07870',keys('trash/').length]];
 // Tile bar used by Notes, Journal and Collections. items: [id, label, symbol, emoji, color, count]; act is the click action;
 // with dnd, tiles other than "all" can be dragged to reorder (drag group dnd).
-const tileBar=(act,cur,items,dnd)=>`<div class="ntabs" role="tablist">${items.map(([v,t,ic,em,c,n])=>`<button class="ntab ${cur===v?'on':''}" role="tab" aria-selected="${cur===v}" data-act="${act}" data-val="${v}" style="--tc:${vivid(c)}"${dnd&&v!=='all'?` data-dnd="${dnd}" data-id="${v}" title="Drag to reorder"`:''}><span class="nti">${symbols()?sym(ic):em}</span><span class="ntl">${t}</span><span class="ntc">${n}</span></button>`).join('')}</div>`;
+const tileBar=(act,cur,items,dnd)=>`<div class="ntabs" role="tablist">${items.map(([v,t,ic,em,c,n])=>`<button class="ntab ${cur===v?'on':''}" role="tab" aria-selected="${cur===v}" data-act="${act}" data-val="${v}" style="--tc:${vivid(c)}"${dnd&&v!=='all'?` data-dnd="${dnd}" data-id="${v}" title="Drag to reorder"`:''}><span class="nti">${symbols()?sym(ic):em}</span><span class="ntl">${t}</span>${n===''||n==null?'':`<span class="ntc">${n}</span>`}</button>`).join('')}</div>`;
 const notesBar=()=>tileBar('nmode',nmode,nmodes());
 
 /* The note being edited is held as a draft (ND) so property changes survive re-renders until Save.
@@ -2282,7 +2282,8 @@ const listTasks=(id,ts)=>{const t=TD();return ts.filter(x=>id==='today'?x.due&&x
 const lIcon=l=>symbols()?sym(l.symbol):esc(l.emoji||'');
 // The count on a list: open tasks, or for Completed the finished ones.
 const lOpen=(l,ts)=>listTasks(l.id,ts).filter(x=>l.id==='completed'?x.done:!x.done).length;
-const lcard=(l,ts)=>`<button class="lcard" data-act="openList" data-val="${esc(l.id)}" data-list="${esc(l.id)}" data-dnd="lpin" data-id="${esc(l.id)}" title="Drag to reorder" style="--tc:${vivid(l.color)}"><span class="lci">${lIcon(l)}</span><span class="lcn">${lOpen(l,ts)}</span><span class="lcl">${esc(l.name)}</span></button>`;
+// Pinned lists sit on top as section tabs, the same look as the tabs in Notes, Journal or Storage.
+const lcard=(l,ts)=>`<button class="ntab" data-act="openList" data-val="${esc(l.id)}" data-list="${esc(l.id)}" data-dnd="lpin" data-id="${esc(l.id)}" title="Drag to reorder" style="--tc:${vivid(l.color)}"><span class="nti">${lIcon(l)}</span><span class="ntl"${SMART.includes(l.id)?'':' data-notr'}>${esc(l.name)}</span><span class="ntc">${lOpen(l,ts)}</span></button>`;
 const lrow=(l,ts)=>`<button class="lrow" data-act="openList" data-val="${esc(l.id)}" data-list="${esc(l.id)}" data-dnd="lrow" data-id="${esc(l.id)}"><span class="lri" style="background:${vivid(l.color)}">${lIcon(l)}</span><span class="lrl">${esc(l.name)}</span><span class="meta lrc">${lOpen(l,ts)}</span><span class="lrch" aria-hidden="true">›</span></button>`;
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='e'&&view==='notes'&&edN&&!isTplKey(edN)&&document.querySelector('.neditor')){e.preventDefault();flushNote();nView=!nView;render();if(!nView){const el=$('nb');if(el)el.focus()}}});
 // While editing, a click outside the note (not on its menus or pickers) saves it and switches to View mode,
@@ -2306,7 +2307,7 @@ const newListModal=()=>{const l=LD,s=symbols();
 <div class="scard ldpick">${picker('newlist',l.emoji)}</div>
 </div></div>`};
 const tasksHome=()=>{const ts=tasks(),ls=allLists(),pin=ls.filter(l=>l.pinned==='true'),rest=ls.filter(l=>l.pinned!=='true');
- return `<div class="lnav"><h1 style="margin:0">Tasks</h1><button class="circ" data-act="newList" aria-label="New list" title="New list">${lineIco('M12 5v14M5 12h14')}</button></div>${pin.length?`<div class="lgrid">${pin.map(l=>lcard(l,ts)).join('')}</div>`:''}
+ return `<div class="lnav"><h1 style="margin:0">Tasks</h1><button class="circ" data-act="newList" aria-label="New list" title="New list">${lineIco('M12 5v14M5 12h14')}</button></div>${pin.length?`<div class="ntabs ltabs">${pin.map(l=>lcard(l,ts)).join('')}</div>`:''}
 ${rest.length?`<h2 class="lhead">My lists</h2><section class="lrows">${rest.map(l=>lrow(l,ts)).join('')}</section>`:''}`};
 const listEditor=l=>{const builtin=SMART.includes(l.id),pk='list:'+l.id;
  return `<section><h2>List settings</h2>
@@ -2435,7 +2436,7 @@ const evSync=()=>{if(!EV)return;const g=id=>$(id)?$(id).value:null;if(g('evn')!=
 V.calendar=()=>{const mode=['month','week','day'].includes(CFG.calView)?CFG.calView:'month',t=TD(),T=tasks(),E=events(),dt=c=>`<i style="background:var(${c})"></i>`;
  const lg=(c,l)=>`<span class="dot" style="background:var(${c});width:9px;height:9px"></span> ${l} &nbsp;`;
  const bar=`<div class="calbar"><div class="calnav"><button class="circ" data-act="calPrev" aria-label="Previous" title="Previous">${lineIco('M15 5l-7 7 7 7')}</button><button class="circ" data-act="calNext" aria-label="Next" title="Next">${lineIco('M9 5l7 7-7 7')}</button><button class="g" data-act="calToday">Today</button><b class="caltitle">${esc(calLabel(mode))}</b></div>
-<div class="calnav"><button class="g calx ${bdOpen?'on':''}" data-act="bdT" aria-pressed="${bdOpen}" title="Birthdays">🎂<span>Birthdays</span></button><button class="g calx" data-act="icsImp" title="Import events from a .ics file">${lineIco('M12 3v12M7 10l5 5 5-5M5 21h14')}<span>Import .ics</span></button>${seg('calView',[['month','Month'],['week','Week'],['day','Day']],mode)}<button class="circ" data-act="evNew" data-d="${sel}" aria-label="New event" title="New event">${lineIco('M12 5v14M5 12h14')}</button></div></div>`;
+<div class="calnav"><button class="g calx ${bdOpen?'on':''}" data-act="bdT" aria-pressed="${bdOpen}" title="Birthdays">${uiIco('cake','🎂')}<span>Birthdays</span></button><button class="g calx" data-act="icsImp" title="Import events from a .ics file">${lineIco('M12 3v12M7 10l5 5 5-5M5 21h14')}<span>Import .ics</span></button>${seg('calView',[['month','Month'],['week','Week'],['day','Day']],mode)}<button class="circ" data-act="evNew" data-d="${sel}" aria-label="New event" title="New event">${lineIco('M12 5v14M5 12h14')}</button></div></div>`;
  let body;
  if(mode==='month'){const y=cm.getFullYear(),m=cm.getMonth(),off=(cm.getDay()-CFG.week+7)%7,n=new Date(y,m+1,0).getDate();
   const NS=new Set(keys('notes/').map(noteDate)),HS=new Set(habits().flatMap(x=>Object.keys(x.log))),QS=new Set(qLines().map(x=>x.d)),JS=new Set(entKeys().map(k=>jeRead(k).date));
@@ -2509,7 +2510,7 @@ const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,14);
 let st=0,d=new Date();if(!FS[jp(iso(d))])d.setDate(d.getDate()-1);while(FS[jp(iso(d))]){st++;d.setDate(d.getDate()-1)}
 const T=tasks();
 return `<h1>Insights</h1><p class="sub">What your own entries say about you. Computed from your Markdown files, on this device.</p>${monthReview()}${focusInsights()}${moodCorr()}
-<section><div class="stats"><div><b>${n?avg(mo.map(x=>x[1])).toFixed(1):'–'}</b><span class="meta">Average mood (1–5)</span></div><div><b>${st}</b><span class="meta">Day journaling streak</span></div><div><b>${T.filter(x=>x.done).length}/${T.length}</b><span class="meta">Tasks done</span></div><div><b>${words}</b><span class="meta">Words written</span></div></div></section>
+<section><h2>All time</h2><div class="stats"><div><b>${n?avg(mo.map(x=>x[1])).toFixed(1):'–'}</b><span class="meta">Average mood (1–5)</span></div><div><b>${st}</b><span class="meta">Day journaling streak</span></div><div><b>${T.filter(x=>x.done).length}/${T.length}</b><span class="meta">Tasks done</span></div><div><b>${words}</b><span class="meta">Words written</span></div></div></section>
 <section><h2>Mood, last ${recent.length||14} check-ins</h2>${spark}</section>
 <section><h2>Mood by weekday</h2>${bars}${note}</section>
 <section><h2>Words you keep coming back to</h2>${top.length?`<div class="chips">${top.map(([w,c])=>`<span style="font-size:${13+Math.min(c,8)*1.5}px">${esc(w)}</span>`).join('')}</div>`:'<p class="empty">Write a few journal entries and recurring themes will show up here.</p>'}</section>`};
@@ -2808,7 +2809,7 @@ function hMake(kind){hPreset(kind==='gym'?'workouts':'meditation');return;const 
  if(kind==='gym')workouts().forEach(syncGym);else medDays().forEach(medSync);toast(`Habit “${name}” created`)}
 const hlHabitTip=kind=>{const h=kind==='gym'?gymHabit():medHabit();if(!secOn('habits'))return '';
  return h?`<p class="meta hltip">${kind==='gym'?'Workouts check':'Meditating checks'} off your <button class="clink" data-act="hGo" data-k="${esc(h.id)}">“${esc(h.name)}”</button> habit.</p>`
- :`<div class="hltip row" style="margin:8px 0 0"><span class="meta">${kind==='gym'?'Workouts':'Sessions'} can check off a habit automatically.</span><button class="g" data-act="hMake" data-val="${kind}">${kind==='gym'?'Create a gym habit':'Create a meditation habit'}</button></div>`};
+ :`<div class="hltip row" style="margin:8px 0 0"><span class="meta">${kind==='gym'?'Workouts':'Sessions'} can check off a habit automatically.</span><button class="x" data-act="hMake" data-val="${kind}">${kind==='gym'?'Create a gym habit':'Create a meditation habit'}</button></div>`};
 function parseH(k){const s=FS[k]||'',g=n=>{const m=s.match(new RegExp('^'+n+':[ \\t]*(.*)$','m'));return m?m[1].trim():''},log={};
  s.split('\n').forEach(l=>{const m=l.match(/^- (\d{4}-\d{2}-\d{2}): (.+)$/);if(m)log[m[1]]=m[2].trim()});
  const r={id:k.slice(7,-3),key:k,name:g('name')||k.slice(7,-3),kind:g('type')==='number'?'number':'yesno',period:g('period')==='weekly'?'weekly':'daily',health:/^(healthy|unhealthy|none)$/.test(g('health'))?g('health'):g('polarity')==='bad'?'unhealthy':'healthy',link:HLINK[g('link')]?g('link'):g('workouts')==='true'?'workouts':g('meditation')==='true'?'meditation':'',cmp:g('goal')==='lessthan'?'lessthan':'atleast',target:parseFloat(g('target'))||0,unit:g('unit'),symbol:g('symbol'),emoji:g('emoji'),after:g('after'),created:g('created')||TD(),log};r.pol=r.health==='unhealthy'?'bad':'good';r.workouts=r.link==='workouts';r.meditation=r.link==='meditation';return r}
@@ -2908,7 +2909,7 @@ ${wk?weekBar(x,ws):`<div class="hs">${strip(x)}</div>`}
 ${hYear.has(x.id)?hHeat(x):''}<div class="row" style="margin:6px 0 0"><button class="x" data-act="hYearT" data-k="${e}" aria-pressed="${hYear.has(x.id)}">${hYear.has(x.id)?'Hide year':'Year'}</button><button class="x" data-act="editH" data-k="${e}">Edit</button><button class="x" data-act="delH" data-k="${e}">${armed==='habit:'+x.id?'Click again to delete':'Delete'}</button></div></section>`};
  return `<div class="lnav"><h1 style="margin:0">Habits</h1><button class="circ" data-act="hNew" aria-label="New habit" title="New habit" aria-pressed="${hNew}">${lineIco('M12 5v14M5 12h14')}</button></div><p class="sub">Track yes/no habits or numeric goals, daily or weekly. Saved as Markdown in habits/.</p>
 ${hNew&&!edH?`<section><h2>New habit</h2>${hForm('')}</section>`:''}${hHealthBar(hs,t)}${chainStrip(d)}
-<section><div class="head" style="margin:0"><button class="g" data-act="hPrev" aria-label="Previous day">Prev</button><b>${d===t?'Today · ':''}${fmt(d,LONG)}</b><span style="display:flex;gap:8px">${d!==t?'<button class="g" data-act="hToday">Today</button>':''}<button class="g" data-act="hNext" ${d>=t?'disabled':''} aria-label="Next day">Next</button></span></div></section>
+<section><div class="head" style="margin:0"><button class="circ" data-act="hPrev" aria-label="Previous day" title="Previous day">${lineIco('M15 5l-7 7 7 7')}</button><b>${d===t?'Today · ':''}${fmt(d,LONG)}</b><span style="display:flex;gap:8px">${d!==t?'<button class="g" data-act="hToday">Today</button>':''}<button class="circ" data-act="hNext" ${d>=t?'disabled':''} aria-label="Next day" title="Next day">${lineIco('M9 5l7 7-7 7')}</button></span></div></section>
 ${hs.length?'':'<section><p class="empty">No habits yet. Press + to add your first one.</p></section>'}
 ${hs.some(x=>x.period!=='weekly')?`<h2 class="hsec">Daily habits</h2>${hs.filter(x=>x.period!=='weekly').map(card).join('')}`:''}
 ${hs.some(x=>x.period==='weekly')?`<h2 class="hsec">Weekly habits <span class="meta">${fmt(weekStart(d))} – ${fmt(dAdd(weekStart(d),6))}</span></h2>${hs.filter(x=>x.period==='weekly').map(x=>edH===x.id?card(x):weekCard(x,d)).join('')}`:''}`};
@@ -3023,7 +3024,8 @@ const tog=(s,on,label)=>swBtn(on,`data-act="set" data-s="${s}" data-val="${on?'o
 const swRow=(label,s,on)=>`<div class="swrow"><span>${label}</span>${tog(s,on,label)}</div>`;
 const wxSettings=()=>`${swRow('Show weather on Home','wxShow',CFG.wxShow!==false)}${L('Weather city')}<div class="row" style="margin:0;gap:8px;flex-wrap:nowrap;max-width:420px"><input id="wcity" value="${esc(CFG.weather?CFG.weather.name:'')}" placeholder="For example Madrid" autocomplete="off" aria-label="Weather city"><button class="g" data-act="wxFind">Save</button></div><p class="meta" style="margin:6px 0 0">${CFG.weather?`Showing the weather for ${esc([...new Set([CFG.weather.name,CFG.weather.admin,CFG.weather.country].filter(Boolean))].join(', '))}. Leave it empty and save to turn it off.`:'Shown on the Time & weather card on Home. Forecasts come from Open-Meteo.'}</p>${L('Temperature')}${seg('tempUnit',[['c','°C'],['f','°F']],CFG.tempUnit==='f'?'f':'c')}`;
 const seg=(s,o,c)=>`<div class="moods seg">${o.map(([v,l])=>`<button data-act="set" data-s="${s}" data-val="${v}" class="${String(c)===String(v)?'on':''}">${l}</button>`).join('')}</div>`;
-const L=t=>`<p class="meta" style="margin:14px 0 6px">${t}</p>`;
+// A setting's heading (also used in the card editors). Sub-labels under it stay small: class "meta lab0".
+const L=t=>`<p class="slab">${t}</p>`;
 /* App icon (CFG.appIcon): the white brain on a gradient of the section colors or on a plain color. Aurora is the
    built-in icon. The desktop app swaps its window and taskbar icon to the choice; the browser tab icon follows too. */
 const BRAINP='M212,76V72a44,44,0,0,0-74.86-31.31,3.93,3.93,0,0,0-1.14,2.8v88.72a4,4,0,0,0,6.2,3.33A47.67,47.67,0,0,1,167.68,128a8.18,8.18,0,0,1,8.31,7.58,8,8,0,0,1-8,8.42,32,32,0,0,0-32,32v33.88a4,4,0,0,0,1.49,3.12,47.92,47.92,0,0,0,74.21-17.16,4,4,0,0,0-4.49-5.56A68.06,68.06,0,0,1,192,192h-7.73a8.18,8.18,0,0,1-8.25-7.47,8,8,0,0,1,8-8.53h8a51.6,51.6,0,0,0,24-5.88v0A52,52,0,0,0,212,76Zm-12,36h-4a36,36,0,0,1-36-36V72a8,8,0,0,1,16,0v4a20,20,0,0,0,20,20h4a8,8,0,0,1,0,16ZM88,28A44.05,44.05,0,0,0,44,72v4a52,52,0,0,0-4,94.12h0A51.6,51.6,0,0,0,64,176h7.73A8.18,8.18,0,0,1,80,183.47,8,8,0,0,1,72,192H64a67.48,67.48,0,0,1-15.21-1.73,4,4,0,0,0-4.5,5.55A47.93,47.93,0,0,0,118.51,213a4,4,0,0,0,1.49-3.12V176a32,32,0,0,0-32-32,8,8,0,0,1-8-8.42A8.18,8.18,0,0,1,88.32,128a47.67,47.67,0,0,1,25.48,7.54,4,4,0,0,0,6.2-3.33V43.49a4,4,0,0,0-1.14-2.81A43.85,43.85,0,0,0,88,28Zm8,48a36,36,0,0,1-36,36H56a8,8,0,0,1,0-16h4A20,20,0,0,0,80,76V72a8,8,0,0,1,16,0Z';
@@ -3569,7 +3571,7 @@ const wkSoon=()=>{clearTimeout(wkTimer);wkTimer=setTimeout(wkSave,500)};
 
 // ----- views
 const healthTiles=()=>{const gh=gymHabit(),ws=weekStart(TD()),n=workouts().filter(d=>d>=ws).length;
- return tileBar('hl:view',hv,[['overview','Overview','heartbeat','❤️','#e0566f',habits().filter(h=>h.health!=='none').length],['gym','Gym','barbell','🏋️','#5fa57f',n],['meditation','Meditation','flower-lotus','🧘','#8a7fd0',medDays().filter(d=>d>=ws).length],['body','Body','person','🧍','#4a8fd9',bodyRead().filter(x=>x.d>=ws).length]])};
+ return tileBar('hl:view',hv,[['overview','Overview','heartbeat','❤️','#e0566f',''],['gym','Gym','barbell','🏋️','#5fa57f',n],['meditation','Meditation','flower-lotus','🧘','#8a7fd0',medDays().filter(d=>d>=ws).length],['body','Body','person','🧍','#4a8fd9',bodyRead().filter(x=>x.d>=ws).length]])};
 function hlOverview(){const hs=habits(),good=hs.filter(h=>h.health==='healthy'),bad=hs.filter(h=>h.health==='unhealthy'),t=TD(),ws=weekStart(t);
  const row=h=>{const wk=h.period==='weekly',st=hStats(h),w=wk?weekStatus(h,ws):null,r=wk?null:hOk(h,t);
   const status=wk?`${w.text} · ${weekVal(h,ws)}/${h.target} ${esc(weekUnit(h))}`:r===null?'Not logged today':h.health==='unhealthy'?(r?'Avoided today':'Had it today'):r?'Done today':'Missed today';
@@ -3584,7 +3586,7 @@ function hlOverview(){const hs=habits(),good=hs.filter(h=>h.health==='healthy'),
  const gh=gymHabit(),wk=workouts(),thisWeek=wk.filter(d=>d>=ws),last=wk[0]&&wkRead(wk[0]);
  const gym=`<div class="row" style="margin:0 0 6px;align-items:baseline"><b style="font-size:28px">${thisWeek.length}</b><span class="meta">workout${thisWeek.length===1?'':'s'} this week${gh&&gh.period==='weekly'?` · goal ${gh.target}`:''}</span></div>
 ${last?`<p class="meta" style="margin:0 0 8px">Last: ${fmt(last.d)}${last.routine?' · '+esc(last.routine):''} · ${last.ex.length} exercise${last.ex.length===1?'':'s'}${volume(last)?` · ${volume(last).toLocaleString()} kg lifted`:''}</p>`:'<p class="meta" style="margin:0 0 8px">No workouts yet.</p>'}
-${gh?'':hlHabitTip('gym')}<div class="row" style="margin:0"><button class="b" data-act="hl:start">${FS[wkKey(t)]?'Open today’s workout':'Log a workout'}</button><button class="g" data-act="hl:view" data-val="gym">Gym</button></div>`;
+${gh?'':hlHabitTip('gym')}<div class="row" style="margin:0"><button class="b" data-act="hl:start">${FS[wkKey(t)]?'Open today’s workout':'Log a workout'}</button><button class="g" data-act="hl:view" data-val="gym">Open Gym</button></div>`;
  return `<div class="hgrid"><section class="hlhabits" ${secOn('habits')?'':'hidden'}><div class="head" style="margin:0 0 6px"><h2 style="margin:0">Habits</h2><button class="x" data-act="nav" data-v="habits">All habits</button></div>
 ${good.length||bad.length?`${good.length?`<p class="meta hlsub">Healthy</p>${good.map(row).join('')}`:''}${bad.length?`<p class="meta hlsub">Not healthy</p>${bad.map(row).join('')}`:''}`:'<p class="empty">No health habits yet. In Habits, mark a habit as Healthy or Not healthy.</p>'}</section>
 <section><h2>Mood · last 14 days</h2>${mood}</section><section><h2>Gym</h2>${gym}</section>

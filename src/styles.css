@@ -1588,7 +1588,7 @@ body.onboarding #app{filter:blur(6px);pointer-events:none}
 .qgrid{columns:2 320px;column-gap:12px}.qgrid .qcard{break-inside:avoid}
 .qadd{margin-top:6px}
 /* Birthdays and .ics import */
-.calx{min-height:36px!important;padding:0 12px!important;font-size:13px!important;gap:6px}.calx .sym{width:15px;height:15px}.calx.on{background:var(--acs)}
+.calx{gap:6px}.calx .sym{width:16px;height:16px}.calx.on{background:var(--acs)}
 @media (max-width:900px){.calx span{display:none}}
 .bdpanel{border-color:color-mix(in srgb,#e0a33f 45%,var(--line))}
 .bdpanel .row input#bdname{flex:1;min-width:0}
@@ -2457,3 +2457,14 @@ p.meta.hclab{font-weight:400}
 .hchid>button .sym{width:12px;height:12px;color:var(--mut)}
 .hchid>.hshowall{color:var(--ac);font-weight:700;border-style:dashed;padding-left:11px}
 @media (max-width:760px){.hcfix{display:none}}
+/* UI consistency pass: in-page group headings at the standard heading size; a disabled round button looks it */
+.lhead,.hsec{font-size:15px;font-weight:700;margin:18px 0 10px}
+.circ:disabled{opacity:.35;cursor:default;filter:none}
+/* Settings: search box the same size as the other search boxes */
+.hsearch.setsearch{padding:0 0 0 14px;border-radius:12px}.hsearch.setsearch input{padding:10px 12px 10px 4px;font-size:16px}
+/* Home cards: "View all" in the same text size as other small buttons */
+.hgrid section>.head>button.x{font-size:13px}
+/* Setting headings: clear, bold labels above each control (sub-labels keep the small gray .meta style) */
+.slab,.setrow .setlab{margin:22px 0 8px;font-size:14px;font-weight:700;color:var(--ink);letter-spacing:.01em}
+section>h2+.slab,section>.slab:first-child{margin-top:8px}
+.cced .ccgrid>div>.slab:first-child{margin-top:12px}
