@@ -2443,3 +2443,17 @@ input,textarea,select,[contenteditable="true"],.mdview,.jent .md,.rkey,pre,code{
 .hbb:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 .hbb .sym{width:16px;height:16px}.hbb .dot{width:14px;height:14px;border-radius:50%;margin:0}
 .hbb[data-act="tgl"]:hover{color:#e0566f;background:color-mix(in srgb,#e0566f 14%,transparent)}
+/* Customize Home: one panel — add / reset / hide all on one row, the column switch, then the hidden cards */
+.hcust{margin:0 0 16px;padding:14px 16px}
+.hctool{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.hcgrp{display:flex;flex-wrap:wrap;gap:8px}
+.hcb{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;font-size:14px}.hcb .sym{width:15px;height:15px}
+.hcfix{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line);max-width:none}.hcfix .swrow{margin:0}
+.hclab{margin:12px 0 8px;padding-top:12px;border-top:1px solid var(--line);font-size:13.5px;font-weight:700}.hclab .meta{font-weight:400}
+p.meta.hclab{font-weight:400}
+.hchid{display:flex;flex-wrap:wrap;gap:6px}
+.hchid>button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:5px;padding:5px 11px 5px 8px;border-radius:999px;font-size:13px;color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,transparent);border:1px solid var(--line)}
+.hchid>button:hover{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 10%,transparent)}
+.hchid>button .sym{width:12px;height:12px;color:var(--mut)}
+.hchid>.hshowall{color:var(--ac);font-weight:700;border-style:dashed;padding-left:11px}
+@media (max-width:760px){.hcfix{display:none}}
