@@ -2405,3 +2405,23 @@ input,textarea,select,[contenteditable="true"],.mdview,.jent .md,.rkey,pre,code{
 .cced .ccgrid input{width:100%;box-sizing:border-box}
 .cced .ccsw{align-self:end}.cced .ccsw .swrow{margin-top:8px}.cced .ccsw .swrow+.swrow{margin-top:4px}
 @media (max-width:760px){.cced .ccgrid{grid-template-columns:1fr}}
+/* Task details sheet: grouped rounded cards with icon rows, like a phone's reminder details */
+.item.tdetwrap{display:block;padding:0;background:none;border:0}
+.tdet{max-width:620px;margin:6px 0 12px;padding:14px;border-radius:20px;background:color-mix(in srgb,var(--ink) 4%,var(--sf));border:1px solid var(--line)}
+.tdhead{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px}.tdhead b{font-size:16px}
+.tdhead .tdx,.tdhead .tdok{width:40px;height:40px;min-width:40px;padding:0;border-radius:50%;display:grid;place-items:center}.tdhead .sym{width:18px;height:18px}
+.tdg{border-radius:16px;background:color-mix(in srgb,var(--ink) 6%,var(--sf));overflow:hidden}
+.tdtitle{padding:4px 6px}.tdtitle input{width:100%;box-sizing:border-box;border:0;background:none;font-size:20px;font-weight:700;padding:10px 10px;outline:none}
+.tdh{margin:18px 6px 8px;font-size:14px;font-weight:700;color:var(--mut)}
+.tdr+.tdr{border-top:1px solid var(--line);margin-left:52px}.tdr+.tdr .tdrow{margin-left:-52px}.tdr+.tdr .tdin{margin-left:-52px}
+.tdrow{display:flex;align-items:center;gap:12px;padding:11px 14px;min-height:44px}
+.tdico{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;color:var(--mut)}
+.tdico[style]{background:var(--ic);color:#fff}.tdico .sym{width:17px;height:17px}
+.tdl{flex:1;min-width:0;display:flex;flex-direction:column}.tdl b{font-weight:600;font-size:15px}
+.tdv{font-size:13px;color:var(--ac)}.tdv:empty{display:none}
+.tdin{padding:0 14px 12px 54px}.tdin input[type=date]{max-width:220px}
+.tdsel{display:inline-flex;align-items:center;gap:2px;color:var(--mut);position:relative}
+.tdsel select{appearance:none;-webkit-appearance:none;border:0;background:none;color:var(--mut);font:inherit;font-size:14px;text-align:right;text-align-last:right;padding:4px 18px 4px 4px;cursor:pointer;max-width:200px}
+.tdsel select:focus-visible{outline:2px solid var(--ac);border-radius:6px}
+.tdsel .sym{position:absolute;right:0;width:14px;height:14px;pointer-events:none}
+@media (max-width:760px){.tdet{padding:10px;border-radius:16px}.tdsel select{max-width:140px}}
