@@ -2425,3 +2425,8 @@ input,textarea,select,[contenteditable="true"],.mdview,.jent .md,.rkey,pre,code{
 .tdsel select:focus-visible{outline:2px solid var(--ac);border-radius:6px}
 .tdsel .sym{position:absolute;right:0;width:14px;height:14px;pointer-events:none}
 @media (max-width:760px){.tdet{padding:10px;border-radius:16px}.tdsel select{max-width:140px}}
+/* Task details: full width; the two groups side by side when there's room; a round ✓; one arrow on the selects */
+.tdet{max-width:none}
+.tdcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));column-gap:16px;align-items:start}
+.tdet .tdhead button.tdok,.tdet .tdhead button.tdx{width:40px;height:40px;min-width:40px;max-width:40px;min-height:40px;padding:0;border-radius:50%;aspect-ratio:1;flex:none}
+.tdet .tdsel select{border:0!important;background:none!important;box-shadow:none!important;border-radius:6px;min-width:0;flex:none}

@@ -609,14 +609,14 @@ const editRow=t=>{const L0=allLists().find(l=>l.id===t.list),lc=L0?vivid(L0.colo
  return `<div class="item tdetwrap"><section class="tdet" aria-label="Task details">
 <div class="tdhead"><button class="cx tdx" data-act="cancel" aria-label="Cancel" title="Cancel (Esc)">${lineIco('M6 6l12 12M18 6L6 18')}</button><b>Details</b><button class="b tick tdok" data-act="saveT" data-i="${t.i}" aria-label="Save" title="Save (Enter)">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div>
 <div class="tdg tdtitle"><input id="etit" value="${esc(t.title)}" aria-label="Task title" placeholder="Title"></div>
-<p class="tdh">Date and time</p><div class="tdg">
+<div class="tdcols"><div><p class="tdh">Date and time</p><div class="tdg">
 <div class="tdr"><div class="tdrow">${tdIco('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4')}<span class="tdl"><b>Date</b><span class="tdv" data-tdv="date">${tdDay(t.due)}</span></span>${swBtn(!!t.due,'data-act="tdetT" data-f="date"','Date')}</div><div class="tdin" ${t.due?'':'hidden'}><input id="etd" type="date" value="${t.due}"></div></div>
 <div class="tdr"><div class="tdrow">${tdIco('M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0')}<span class="tdl"><b>Remind me</b><span class="tdv" data-tdv="rem">${tdRem(t.rem)}</span></span>${swBtn(!!t.rem,'data-act="tdetT" data-f="rem"','Remind me')}</div><div class="tdin" ${t.rem?'':'hidden'}>${dtField('etr',t.rem,'Remind me')}</div></div>
-<div class="tdr"><div class="tdrow">${tdIco('M4 11a7 7 0 0 1 12-5l3 3M20 13a7 7 0 0 1-12 5l-3-3M19 3v6h-6M5 21v-6h6')}<span class="tdl"><b>Repeat</b></span>${tdSel('erep',`<option value="">Never</option>${Object.entries(REPL).map(([k,l])=>`<option value="${k}" ${t.rep===k?'selected':''}>${l}</option>`).join('')}`)}</div></div></div>
-<p class="tdh">Organization</p><div class="tdg">
+<div class="tdr"><div class="tdrow">${tdIco('M4 11a7 7 0 0 1 12-5l3 3M20 13a7 7 0 0 1-12 5l-3-3M19 3v6h-6M5 21v-6h6')}<span class="tdl"><b>Repeat</b></span>${tdSel('erep',`<option value="">Never</option>${Object.entries(REPL).map(([k,l])=>`<option value="${k}" ${t.rep===k?'selected':''}>${l}</option>`).join('')}`)}</div></div></div></div>
+<div><p class="tdh">Organization</p><div class="tdg">
 <div class="tdr"><div class="tdrow">${tdIco('M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',lc)}<span class="tdl"><b>List</b></span>${tdSel('elst',listOpts(t.list))}</div></div>
 <div class="tdr"><div class="tdrow">${tdIco('M3 7h6l2 2h10v10H3z')}<span class="tdl"><b>Project</b></span>${tdSel('epj',projOpts(t.proj))}</div></div>
-<div class="tdr"><div class="tdrow">${tdIco('M5 21V4h11l-2 4 2 4H5')}<span class="tdl"><b>Priority</b></span>${tdSel('epri',`<option value="">None</option>${[['high','High'],['medium','Medium'],['low','Low']].map(([k,l])=>`<option value="${k}" ${t.pri===k?'selected':''}>${l}</option>`).join('')}`)}</div></div></div>
+<div class="tdr"><div class="tdrow">${tdIco('M5 21V4h11l-2 4 2 4H5')}<span class="tdl"><b>Priority</b></span>${tdSel('epri',`<option value="">None</option>${[['high','High'],['medium','Medium'],['low','Low']].map(([k,l])=>`<option value="${k}" ${t.pri===k?'selected':''}>${l}</option>`).join('')}`)}</div></div></div></div></div>
 </section></div>`};
 // Date / Remind me switches: show or hide the picker without redrawing (so nothing typed is lost).
 ['input','change'].forEach(ev=>document.addEventListener(ev,e=>{const id=e.target.id||'',f=id==='etd'?'date':e.target.closest&&e.target.closest('[data-dtfield="etr"]')?'rem':null;if(!f)return;const o=document.querySelector(`.tdet [data-tdv="${f}"]`);if(!o)return;
