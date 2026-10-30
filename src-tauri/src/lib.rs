@@ -328,6 +328,12 @@ async fn save_download(app: AppHandle, name: String, data: String) -> Result<boo
     Ok(true)
 }
 
+/// Restarts Prodify. On Linux a new app icon only reaches the menu and taskbar once the app starts again.
+#[tauri::command]
+fn relaunch(app: AppHandle) {
+    app.restart()
+}
+
 /// Linux desktops (Cinnamon, GNOME, KDE…) take an app's menu and taskbar icon from its .desktop launcher, not
 /// from the window. To show the icon picked in Settings, a per-user copy of Prodify's launcher is written to
 /// ~/.local/share/applications with Icon= pointing at that picture; desktops prefer it over the system one.
@@ -1238,6 +1244,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             set_launcher_icon,
+            relaunch,
             load_all,
             sync_files,
             kv_set,

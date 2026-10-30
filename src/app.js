@@ -3013,12 +3013,14 @@ function appIconSVG(id,u){const x=APPICONS.find(i=>i[0]===id)||APPICONS[0],g=APP
 const appIconPick=()=>{const cur=APPICONS.some(i=>i[0]===CFG.appIcon)?CFG.appIcon:'aurora',b=i=>`<button class="appico ${cur===i[0]?'on':''}" data-act="set" data-s="appIcon" data-val="${i[0]}" aria-pressed="${cur===i[0]}" title="${i[1]}">${appIconSVG(i[0],'p'+i[0])}<span>${i[1]}</span></button>`;
  return `<p class="meta lab0" style="margin:0 0 6px">Gradients</p><div class="appicos">${APPICONS.filter(i=>!i[2]).map(b).join('')}</div><p class="meta lab0" style="margin:12px 0 6px">Plain colors</p><div class="appicos">${APPICONS.filter(i=>i[2]).map(b).join('')}</div>`};
 let appIconCur=null;
+// Restarts the desktop app once everything waiting to be saved is on disk.
+async function appRestart(){try{flushNote();saveCfg();save();await SQ;await new Promise(r=>setTimeout(r,300));await TAURI.invoke('relaunch')}catch(e){toast('Couldn’t restart. Close Prodify and open it again.')}}
 function appIconApply(){const id=APPICONS.some(i=>i[0]===CFG.appIcon)?CFG.appIcon:'aurora';if(id===appIconCur)return;const first=appIconCur===null;appIconCur=id;
  const svg=appIconSVG(id,'w'),url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);let l=document.querySelector('link[rel="icon"]');if(!l){l=document.createElement('link');l.rel='icon';document.head.appendChild(l)}l.href=url;
  // the built-in icon is Aurora, so at start-up there's nothing to swap; phones keep their launcher icon
  const TW=window.__TAURI__&&window.__TAURI__.window;if(!TW||/Android|iPhone|iPad/i.test(navigator.userAgent)||(first&&id==='aurora'))return;
  // Linux menus and taskbars read the icon from the app's launcher, so a per-user launcher points at the picture too
- const lnx=/Linux/.test(navigator.userAgent),launcher=png=>lnx&&TAURI.invoke('set_launcher_icon',{png,id}).catch(e=>toast(String(e)));
+ const lnx=/Linux/.test(navigator.userAgent),launcher=png=>lnx&&TAURI.invoke('set_launcher_icon',{png,id}).then(()=>{if(!first)toastAct('Icon changed · restart Prodify to see it in the menu and taskbar',[['Restart now',appRestart]])}).catch(e=>toast(String(e)));
  if(id==='aurora'){launcher(null)}
  const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=512;c.getContext('2d').drawImage(im,0,0,512,512);
   c.toBlob(b=>b&&b.arrayBuffer().then(a=>{const u=new Uint8Array(a);if(id!=='aurora')launcher(u8b64(u));return TW.getCurrentWindow().setIcon(u)}).catch(()=>{}),'image/png')};im.src=url}
@@ -3058,7 +3060,7 @@ V.settingsPage=()=>{if(SETG&&!setQ.trim()){const g=SETGROUPS.find(x=>x[0]===SETG
 ${setQ.trim()?setSearch():setTiles(setSplit())}`};
 V.settingsAll=()=>`<section><h2>Appearance</h2>${L('Theme')}${themeGrid()}
 ${L('Mode')}${seg('theme',[['system','System'],['light','Light'],['dark','Dark']],CFG.theme)}
-${L('App icon')}${appIconPick()}<p class="meta" style="margin:6px 0 0">${/Android|iPhone|iPad/i.test(navigator.userAgent)?'The icon on your home screen stays Aurora; phones only allow the one that came with the app.':/Linux/.test(navigator.userAgent)?'Changes the window, taskbar and app menu icon. Some panels update after Prodify is opened again.':'Changes the window and taskbar icon. The icon in your Start menu stays Aurora.'}</p>
+${L('App icon')}${appIconPick()}<p class="meta" style="margin:6px 0 0">${/Android|iPhone|iPad/i.test(navigator.userAgent)?'The icon on your home screen stays Aurora; phones only allow the one that came with the app.':/Linux/.test(navigator.userAgent)?'Changes the window icon right away; the taskbar and app menu change after Prodify restarts.':'Changes the window and taskbar icon. The icon in your Start menu stays Aurora.'}</p>
 ${L('Design style')}${seg('uiStyle',[['default','Prodify'],['accent','Accent'],['colorful','Colorful'],['mono','Black & gray'],['material','Material']],['accent','colorful','mono','material'].includes(CFG.uiStyle)?CFG.uiStyle:'default')}<p class="meta" style="margin:6px 0 0">Changes shapes, buttons, fields and type across the app. Works with any theme and color.</p>
 ${(THEMES[CFG.palette]||THEMES.classic).acc?`${L('Accent color')}<div class="moods">${Object.entries(ACC).map(([k,a])=>`<button data-act="set" data-s="accent" data-val="${k}" class="${CFG.accent===k?'on':''}"><span class="dot" style="background:${a[0]}"></span>${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div>`:''}
 ${L('Font')}${seg('font',[['jetbrains','JetBrains Mono'],['default','Classic'],['serif','Serif'],['sans','Sans'],['mono','Mono']],CFG.font)}<p class="meta" style="margin:6px 0 0">JetBrains Mono is the default. Classic uses Figtree for menus and Literata for writing. The others change the whole app.</p>
