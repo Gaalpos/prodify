@@ -747,12 +747,12 @@ let ccEd=null;
 const ccPanel=()=>tcEd?tcPanel():!ccEd?(secOn('collections')||secOn('tasks')?`<div class="row" style="margin:0 0 14px">${secOn('tasks')?`<button class="g" data-act="tcNew">${lineIco('M12 5v14M5 12h14')}Task list card</button>`:''}${secOn('collections')?`<button class="g" data-act="ccNew">${lineIco('M12 5v14M5 12h14')}Collection card</button>`:''}<span class="meta">Add cards that show a task list or collection items, with your own filters.</span></div>`:'')
  :(e=>{const sl=e.type&&e.type!=='all'?ctype(e.type).st:CSTATL,n=ccItems(e).length,segc=(f,o)=>`<div class="moods seg">${o.map(([v,l])=>`<button data-act="ccSet" data-f="${f}" data-val="${v}" class="${String(e[f]||'')===String(v)?'on':''}" aria-pressed="${String(e[f]||'')===String(v)}">${l}</button>`).join('')}</div>`;
  return `<section class="cced"><div class="head" style="margin:0 0 6px"><h2 style="margin:0">${e.id?'Edit collection card':'New collection card'}</h2><span class="meta">${n} item${n===1?'':'s'} match</span></div>
-${L('Title')}<input id="ccTitle" value="${esc(e.title||'')}" placeholder="${esc(ccDefTitle(e))}" autocomplete="off" style="max-width:420px">
-${L('Type')}${segc('type',[['all','All'],...ctypesOrdered().map(t=>[t.id,t.label])])}
-${L('Status')}${segc('status',[['','Any'],...CSTAT.map((x,i)=>[x,sl[i]])])}
-<div class="swrow" style="max-width:420px"><span>Favorites only</span>${swBtn(!!e.fav,'data-act="ccSet" data-f="fav" data-val="'+(e.fav?'':'1')+'"','Favorites only')}</div>
-${L('Sort by')}${segc('sort',CCSORT)}
-${L('Show up to')}${segc('limit',[['4','4'],['8','8'],['12','12'],['24','24']])}
+<div class="ccgrid"><div>${L('Title')}<input id="ccTitle" value="${esc(e.title||'')}" placeholder="${esc(ccDefTitle(e))}" autocomplete="off"></div>
+<div>${L('Type')}${segc('type',[['all','All'],...ctypesOrdered().map(t=>[t.id,t.label])])}</div>
+<div>${L('Status')}${segc('status',[['','Any'],...CSTAT.map((x,i)=>[x,sl[i]])])}</div>
+<div>${L('Sort by')}${segc('sort',CCSORT)}</div>
+<div>${L('Show up to')}${segc('limit',[['4','4'],['8','8'],['12','12'],['24','24']])}</div>
+<div class="ccsw"><div class="swrow"><span>Favorites only</span>${swBtn(!!e.fav,'data-act="ccSet" data-f="fav" data-val="'+(e.fav?'':'1')+'"','Favorites only')}</div></div></div>
 <div class="row" style="margin-top:16px"><button class="b tick" data-act="ccSave" aria-label="Save card" title="Save">${lineIco('M5 12.5l4.5 4.5L19 7')}</button><button class="g" data-act="ccCancel">Cancel</button>${e.id?`<span style="flex:1"></span><button class="x" data-act="ccDel">${armed==='cc:'+e.id?'Click again to delete':'Delete card'}</button>`:''}</div></section>`})(ccEd);
 // Task list cards: CFG.taskCards = [{id, title, list, when, done, add, sort, limit}]. tcEd is the open editor.
 let tcEd=null;
@@ -775,13 +775,13 @@ function tcItems(c){const t=TD(),wk=dAdd(t,7);let ts=listTasks(c.list||'all',tas
  return ts.sort((a,b)=>a.done-b.done)}
 const tcPanel=()=>{const e=tcEd,n=tcItems(e).length,segc=(f,o)=>`<div class="moods seg">${o.map(([v,l])=>`<button data-act="tcSet" data-f="${f}" data-val="${esc(v)}" class="${String(e[f]||'')===String(v)?'on':''}" aria-pressed="${String(e[f]||'')===String(v)}">${l}</button>`).join('')}</div>`;
  return `<section class="cced"><div class="head" style="margin:0 0 6px"><h2 style="margin:0">${e.id?'Edit task list card':'New task list card'}</h2><span class="meta">${n} task${n===1?'':'s'} match</span></div>
-${L('Title')}<input id="tcTitle" value="${esc(e.title||'')}" placeholder="${esc(tcDefTitle(e))}" autocomplete="off" style="max-width:420px">
-${L('List')}<div class="moods seg tclists">${allLists().map(l=>`<button data-act="tcSet" data-f="list" data-val="${esc(l.id)}" class="${e.list===l.id?'on':''}" aria-pressed="${e.list===l.id}"><i class="tcdot" style="background:${vivid(l.color)}"></i>${SMART.includes(l.id)?esc(l.name):`<span data-notr>${esc(l.name)}</span>`}</button>`).join('')}</div>
-${L('Due')}${segc('when',TCWHEN)}
-${L('Sort by')}${segc('sort',TCSORT)}
-${L('Show up to')}${segc('limit',[['3','3'],['6','6'],['10','10'],['20','20']])}
-<div class="swrow" style="max-width:420px"><span>Show completed tasks</span>${swBtn(e.list==='completed'||!!e.done,'data-act="tcSet" data-f="done" data-val="'+(e.done?'':'1')+'"'+(e.list==='completed'?' disabled':''),'Show completed tasks')}</div>
-<div class="swrow" style="max-width:420px"><span>Quick add field</span>${swBtn(e.list!=='completed'&&e.add!==false,'data-act="tcSet" data-f="add" data-val="'+(e.add!==false?'':'1')+'"'+(e.list==='completed'?' disabled':''),'Quick add field')}</div>
+<div class="ccgrid"><div>${L('Title')}<input id="tcTitle" value="${esc(e.title||'')}" placeholder="${esc(tcDefTitle(e))}" autocomplete="off"></div>
+<div>${L('List')}<div class="moods seg tclists">${allLists().map(l=>`<button data-act="tcSet" data-f="list" data-val="${esc(l.id)}" class="${e.list===l.id?'on':''}" aria-pressed="${e.list===l.id}"><i class="tcdot" style="background:${vivid(l.color)}"></i>${SMART.includes(l.id)?esc(l.name):`<span data-notr>${esc(l.name)}</span>`}</button>`).join('')}</div></div>
+<div>${L('Due')}${segc('when',TCWHEN)}</div>
+<div>${L('Sort by')}${segc('sort',TCSORT)}</div>
+<div>${L('Show up to')}${segc('limit',[['3','3'],['6','6'],['10','10'],['20','20']])}</div>
+<div class="ccsw"><div class="swrow"><span>Show completed tasks</span>${swBtn(e.list==='completed'||!!e.done,'data-act="tcSet" data-f="done" data-val="'+(e.done?'':'1')+'"'+(e.list==='completed'?' disabled':''),'Show completed tasks')}</div>
+<div class="swrow"><span>Quick add field</span>${swBtn(e.list!=='completed'&&e.add!==false,'data-act="tcSet" data-f="add" data-val="'+(e.add!==false?'':'1')+'"'+(e.list==='completed'?' disabled':''),'Quick add field')}</div></div></div>
 <div class="row" style="margin-top:16px"><button class="b tick" data-act="tcSave" aria-label="Save card" title="Save">${lineIco('M5 12.5l4.5 4.5L19 7')}</button><button class="g" data-act="tcCancel">Cancel</button>${e.id?`<span style="flex:1"></span><button class="x" data-act="tcDel">${armed==='tc:'+e.id?'Click again to delete':'Delete card'}</button>`:''}</div></section>`};
 function ccItems(c){const by={added:(a,b)=>(b.added||'').localeCompare(a.added||''),rating:(a,b)=>b.rating-a.rating,title:(a,b)=>alpha(a.title,b.title),year:(a,b)=>(+b.year||0)-(+a.year||0),started:(a,b)=>(b.started||'').localeCompare(a.started||'')}[c.sort||'added'];
  return colKeys().map(colRead).filter(x=>(!c.type||c.type==='all'||x.type===c.type)&&(!c.status||x.status===c.status)&&(!c.fav||x.fav)).sort((a,b)=>by(a,b)||alpha(a.title,b.title))}

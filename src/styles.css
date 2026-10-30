@@ -2399,3 +2399,9 @@ input,textarea,select,[contenteditable="true"],.mdview,.jent .md,.rkey,pre,code{
 .jnew.jq2new{animation:jq2new .3s ease-out}
 @media (prefers-reduced-motion:reduce){.jnew.jq2new{animation:none}}
 .moods.seg .hshowall{color:var(--ac);font-weight:700}
+/* Task list and collection card editors: label + control pairs in two columns, one on narrow screens */
+.cced .ccgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;align-items:start}
+.cced .ccgrid>div>p.meta:first-child{margin-top:12px}
+.cced .ccgrid input{width:100%;box-sizing:border-box}
+.cced .ccsw{align-self:end}.cced .ccsw .swrow{margin-top:8px}.cced .ccsw .swrow+.swrow{margin-top:4px}
+@media (max-width:760px){.cced .ccgrid{grid-template-columns:1fr}}
