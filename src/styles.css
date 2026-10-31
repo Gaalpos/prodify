@@ -2515,3 +2515,14 @@ body.shine-rainbow .ccov::after{
 .colctl .nsort{padding:0}
 .colctl .cardsz{margin-left:auto}
 @media (max-width:760px){.colctl{gap:8px}.colctl .segsel{flex:1 1 140px}.colctl .cardsz{margin-left:0}}
+/* Collections toolbar, compact: search, Show and Sort (as dropdowns) and card size share one line; Favorites sits
+   with Goals & stats and Quotes */
+.colbar{flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.colbar .coltop{flex:0 1 300px;min-width:200px}
+.colbar .colctl{flex:1 1 auto;gap:10px 14px;flex-wrap:wrap}
+.colctl .segsel>.seg{display:none}.colctl .segsel>.dsel{display:inline-flex;min-width:0}
+.colctl .segsel>.msl,.colctl .nsort>.meta{display:inline;font-size:13px}
+.cextra .favf{display:inline-flex;align-items:center;gap:6px}
+.cextra .favf.on{background:color-mix(in srgb,#e0566f 18%,transparent);color:var(--ink);border-color:color-mix(in srgb,#e0566f 45%,var(--line))}
+.cextra .favf.on .sym{color:#e0566f}
+@media (max-width:760px){.colbar .coltop{flex:1 1 100%}.colctl .segsel{flex:1 1 130px}.colctl .segsel>.dsel{flex:1}}
