@@ -1175,7 +1175,7 @@ const SETS=()=>[
  ['Keyboard shortcuts','keyboard shortcuts keys hotkeys go to quick capture help',()=>`<button class="g" data-act="kbOpen">Show keyboard shortcuts</button>`],
  ['Run setup again','setup onboarding welcome tour start features choose sections wizard',()=>`<button class="g" data-act="onbStart">Run setup again</button>`],
  ['Users','users people profiles family switch user multi multiple accounts add remove who is using',()=>usersSettings().replace(/^<section class="usersec"><h2>Users<\/h2>/,'').replace(/<\/section>$/,''),'raw'],
- ...(TAURI?[['Backup folder','backup folder mirror copy second drive usb external disk',()=>mirSection().replace(/^<section><h2>Backup folder<\/h2>/,'').replace(/<\/section>$/,''),'raw']]:[]),
+ ...(TAURI?[['Backup folder','backup folder mirror copy second drive usb external disk',()=>mirSection().replace(/^<p class="slab">[^<]*<\/p>/,''),'raw']]:[]),
  ['Start writing when search finds nothing','home journal search type write new note entry nothing found quick capture',()=>seg('hqMode',[['pause','After a pause'],['enter','When I press Enter'],['off','Off']],hqMode())],
  ['Search bar above the tab bar on phones','search bar bottom phone mobile thumb reach home',()=>tog('searchLow',!!CFG.searchLow)],
  ['Keep Home cards in the column you put them','home cards columns fixed flow order drag move',()=>tog('homeFixed',!!CFG.homeFixed)],
@@ -2084,9 +2084,9 @@ async function backupRestore(name){try{let raw=await BK.read(name);if(isEncT(raw
 const bkAuto=()=>{if(CFG.autoBackup!==false&&CFG.lastBackup!==TD()&&Object.keys(FS).length)backupNow(true)};
 const bkLabel=n=>{const m=String(n).match(/^(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})(_before-restore)?$/);return m?`${m[1]===TD()?'Today':m[1]===dAdd(TD(),-1)?'Yesterday':fmt(m[1])}, ${tf(m[2]+':'+m[3])}${m[4]?' · before a restore':''}`:n};
 function backupSettings(){if(BKL===null){BK.list().then(l=>{BKL=l||[];if(view==='settings')render()}).catch(()=>{BKL=[]})}
- return `<section><h2>Backups</h2><div class="swrow"><span>Daily automatic backup <span class="meta">Keeps the last 7 backups of all your notes, tasks and other files (photos and PDFs aren’t included).</span></span>${swBtn(CFG.autoBackup!==false,'data-act="bkAutoT"','Daily automatic backup')}</div>
+ return `<section class="bksec"><h2>Backups</h2>${TAURI?L('Automatic backups'):''}<div class="swrow"><span>Daily automatic backup <span class="meta">Keeps the last 7 backups of all your notes, tasks and other files (photos and PDFs aren’t included).</span></span>${swBtn(CFG.autoBackup!==false,'data-act="bkAutoT"','Daily automatic backup')}</div>
 <div class="row" style="margin:10px 0"><button class="g" data-act="bkNow">${lineIco('M12 3v12M7 10l5 5 5-5M5 21h14')}Back up now</button><span class="meta">${TAURI?'Saved in your Prodify folder, in .prodify-backups':'Saved in this browser'}</span></div>
-${(BKL||[]).length?(BKL||[]).map(([n,sz])=>`<div class="hlrow static"><span class="t"><b>${bkLabel(n)}</b><span class="meta">${(sz/1024).toFixed(0)} KB</span></span><button class="x" data-act="bkRestore" data-val="${esc(n)}">${armed==='bk:'+n?'Click again to restore':'Restore'}</button></div>`).join(''):`<p class="meta">${BKL===null?'Loading…':'No backups yet.'}</p>`}</section>`}
+${(BKL||[]).length?(BKL||[]).map(([n,sz])=>`<div class="hlrow static"><span class="t"><b>${bkLabel(n)}</b><span class="meta">${(sz/1024).toFixed(0)} KB</span></span><button class="x" data-act="bkRestore" data-val="${esc(n)}">${armed==='bk:'+n?'Click again to restore':'Restore'}</button></div>`).join(''):`<p class="meta">${BKL===null?'Loading…':'No backups yet.'}</p>`}${TAURI?`<div class="bkmir">${mirSection()}</div>`:''}</section>`}
 /* Keyboard shortcuts. Single keys work when you aren't typing in a field: ? shows them all, g then a letter jumps to
    a section, q opens quick capture and n / t / e / j / l open it on a note, task, event, journal entry or link.
    Ctrl shortcuts work everywhere: Ctrl+K search, Ctrl+N new note, Ctrl+1…9 the sidebar's sections in order,
@@ -3060,16 +3060,16 @@ async function mirRun(){if(!TAURI||!CFG.mirDir||LOCKED||!ACCREADY)return;if(mirB
  finally{mirBusy=false}}
 // A new folder or a different choice of data starts a full copy.
 const mirReset=()=>{MIRM={};MIRA=new Set();mirErr='';mirSoon(300)};
-const mirSection=()=>!TAURI?'':`<section><h2>Backup folder</h2><p class="meta" style="margin:0 0 10px">A second folder, for example on another drive, that gets a copy of your data as you work. Prodify only writes to it: it never reads from it and never deletes anything there, so notes you delete here are kept in the backup.</p>
+const mirSection=()=>!TAURI?'':`${L('Backup folder')}<p class="meta" style="margin:0 0 10px">A second folder, for example on another drive, that gets a copy of your data as you work. Prodify only writes to it: it never reads from it and never deletes anything there, so notes you delete here are kept in the backup.</p>
 ${CFG.mirDir?`<p class="path">${esc(CFG.mirDir)}</p>${mirErr?`<p class="meta mirerr" style="margin:6px 0">${esc(mirErr)}</p>`:mirLast?`<p class="meta" style="margin:6px 0">Up to date · last copy ${tf((d=>pad(d.getHours())+':'+pad(d.getMinutes()))(new Date(mirLast)))}</p>`:''}
 <div class="row" style="margin:8px 0 14px"><button class="g" data-act="mirPick">Change folder…</button><button class="g" data-act="mirNow">Copy now</button><button class="x" data-act="mirOff">Stop backing up</button></div>
 <p class="meta" style="margin:0 0 6px">What to copy</p><div class="mirwhat">${MIRC.map(([id,l])=>swRow(l,'mir:'+id,mirOn(id))).join('')}</div>`
- :`<div class="row" style="margin:0"><button class="g" data-act="mirPick">Choose backup folder…</button></div>`}</section>`;
+ :`<div class="row" style="margin:0"><button class="g" data-act="mirPick">Choose backup folder…</button></div>`}`;
 // Where the data lives: the Markdown folder (the default) or app storage, a private database inside Prodify.
 let storeBusy=false;
 const storeModeBody=()=>!TAURI?'':`${L('Where your data is kept')}<div class="pseg storeseg" role="group" aria-label="Where your data is kept"><button class="${STORE_DB?'':'on'}" data-act="${STORE_DB?'storeMd':''}" aria-pressed="${!STORE_DB}" ${storeBusy?'disabled':''}>Markdown folder</button><button class="${STORE_DB?'on':''}" data-act="${STORE_DB?'':'storeDb'}" aria-pressed="${STORE_DB}" ${storeBusy?'disabled':''}>App storage</button></div>
 <p class="meta" style="margin:6px 0 0">${STORE_DB?'Your notes, journal, tasks, photos and backups are in a private database inside Prodify. Other apps can’t open them'+(encOn()?', and with encryption on even their names are hidden':'')+'. Switching back writes them out as Markdown files again.':'Your data is plain Markdown files that other apps (Obsidian, any editor, Syncthing) can open. App storage keeps everything in a private database inside Prodify instead'+(ACCT&&ACCT.enc?', with even file names encrypted':'')+'.'}</p>`;
-const storageSection=()=>`<section><h2>Storage</h2>${STORE_DB?'':storageBody()}${storeModeBody()}</section>${mirSection()}`;
+const storageSection=()=>`<section><h2>Storage</h2>${STORE_DB?'':storageBody()}${storeModeBody()}</section>`;
 async function storeSwitch(to){const db=to==='db',ok=await askConfirm(db?{title:'Keep your data inside Prodify?',text:'Everything in your folder is copied into a private database inside the app. Your folder is left as it is, as a copy, but Prodify stops using it. You can switch back at any time.',ok:'Move into the app'}
   :{title:'Go back to the Markdown folder?',text:`Your data is written out as Markdown files in ${BOOT.dir}. Files already there from before are moved into a hidden .prodify-old folder, not deleted.`,ok:'Write the files'});
  if(!ok)return;storeBusy=true;render();
@@ -3135,7 +3135,7 @@ const setSearch=()=>{const w=hWords(setQ),has=t=>w.every(y=>t.includes(y)),inTit
 let SETG=null;
 const SETGROUPS=[['look','Appearance','palette','🎨',['Appearance'],'Theme, colors, fonts, sidebar and page width'],['general','General','gear','⚙️',['General','Calendar and time'],'Name, language, weather, time format and calendar'],
  ['sections','Sections and Home','squares-four','▦',['Sections','Home cards'],'Turn sections on or off, icons and Home cards'],['content','Notes, journal and more','note','📝',['Notes','Journal','Reminders','Collections'],'Notes, journal, reminders and collections'],
- ['account','Account and data','user-circle','👤',['@acc','Prodify Cloud','Privacy','Users','Storage','Backup folder','Backups','Reset'],'Password, encryption, cloud sync, users, where your data lives and backups'],
+ ['account','Account and data','user-circle','👤',['@acc','Prodify Cloud','Privacy','Users','Storage','Backups','Reset'],'Password, encryption, cloud sync, users, where your data lives and backups'],
  ['ai','AI','sparkle','✨',['AI'],'Use AI or not, AI questions and your API key'],['connections','Connections','link-simple','🔗',['Connections'],'Catalog keys, RetroAchievements and Steam'],['tools','Integrations and commands','plug','🔌',['Integrations','Commands'],'Reminders, calendar and custom commands']];
 function setSplit(){const t=document.createElement('template'),by={};t.innerHTML=V.settingsAll();
  [...t.content.children].forEach(el=>{const h=((el.querySelector('h2')||{}).textContent||'').trim(),key=el.classList&&el.classList.contains('accsec')?'@acc':h,g=(SETGROUPS.find(x=>x[4].includes(key))||SETGROUPS[1])[0];el._k=key;(by[g]=by[g]||[]).push(el)});
