@@ -2530,10 +2530,12 @@ body.shine-rainbow .ccov::after{
 @media (min-width:761px){.colbar .colctl{display:contents}}
 /* Collections on wide screens: type tabs with Goals / Quotes / Favorites at the right end of the same row, and the
    whole toolbar (search, Show, Sort, card size) on one line; both wrap neatly when narrower */
+/* the buttons sit at the end of the tabs' row when they fit; when they wrap to the next line (.stacked, set by
+   app.js) they start at the left, under the tabs */
 .colhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:14px 0 14px}
 .colhead>.ntabs{margin:0}
 .colhead>.cextra{margin:0 0 0 auto;flex-wrap:wrap}
+.colhead.stacked>.cextra{margin-left:0}
 .colbar .coltop{flex:1 1 220px;max-width:300px}
 .colctl .cardsz input[type=range]{width:96px}
 .colctl .moods.seg button{padding:5px 11px;font-size:14px}
-@media (max-width:760px){.colhead>.cextra{margin:0}}

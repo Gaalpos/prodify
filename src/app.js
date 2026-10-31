@@ -352,6 +352,9 @@ const attURL=name=>ATTURL[name]?Promise.resolve(ATTURL[name]):ACCT||STORE_DB?att
    window resizes. */
 const stRO=typeof ResizeObserver!=='undefined'?new ResizeObserver(es=>es.forEach(e=>stSpan(e.target))):null;
 function stSpan(c){if(!c.isConnected)return;const h=c.offsetHeight;c.style.gridRowEnd='span '+Math.max(1,Math.ceil((h+14)/4))}
+// Collections: Goals / Quotes / Favorites start at the left once they've wrapped below the type tabs.
+function colHeadFit(){document.querySelectorAll('.colhead').forEach(h=>{const t=h.querySelector('.ntabs'),x=h.querySelector('.cextra');if(!t||!x)return;h.classList.remove('stacked');if(x.offsetTop>t.offsetTop+t.offsetHeight/2)h.classList.add('stacked')})}
+window.addEventListener('resize',colHeadFit);
 function stMasonry(){document.querySelectorAll('.stcards>.stcard,.cgrid>.ccard').forEach(c=>{stSpan(c);if(stRO)stRO.observe(c)})}
 /* Confirmation pop-up: askConfirm({title, text, ok, att}) resolves true (Delete button or Enter) or false (Cancel, Esc
    or a click outside). att shows a stored image as a thumbnail. */
@@ -4010,7 +4013,7 @@ if(!visTabs().some(t=>t[0]===view))view=visTabs()[0][0];if(view!=='settings'){se
  if(view!==lastView){fromHome=lastView==='today'&&view!=='today'&&Date.now()-mainClickAt<1500;lastView=view}
 const pst=$('pgrid')&&$('pgrid').scrollTop;exsHide();navTrack();{const pg=V[view]();$('main').innerHTML=(view!=='today'&&secRoot()?`<button class="backhome" data-act="nav" data-v="today" title="Home">${lineIco('M15 5l-7 7 7 7')}<span>Home</span></button>`:NAVH.length&&view!=='today'&&!/data-act="navBack"/.test(pg)?`<button class="backhome" data-act="navBack" title="Back">${lineIco('M15 5l-7 7 7 7')}<span data-notr>${esc(navLabel(NAVH[NAVH.length-1]))}</span></button>`:'')+pg}if(pst&&$('pgrid'))$('pgrid').scrollTop=pst;$('main').style.setProperty('--pc',secColor(view));// Page width (Settings → Appearance): on big windows pages stop growing and are centered, with space on both sides.
  const pw={comfortable:'1280px',wide:'1600px',full:'none'}[CFG.pageWidth]||'1600px';$('main').style.maxWidth=view==='settings'?'':pw;$('main').classList.toggle('mcenter',view==='settings'||pw!=='none');
- if(document.querySelectorAll)document.querySelectorAll('.ncard .md').forEach(e=>{if(e.scrollHeight>e.clientHeight+2)e.classList.add('clip')});stMasonry();fmFit();if(view==='today'){if(boardMode())hbFit();else layoutHome(homeColsCfg())}if(view==='health'&&hv==='overview')layoutHome(+CFG.healthCols||2);if(view==='calendar')calScroll();if(view==='collections')setTimeout(gamesAuto,400);hydrateImgs();hydratePdf();qcButton();showRem();if(keepY&&Math.abs(window.scrollY-keepY)>1)window.scrollTo(0,keepY)}
+ if(document.querySelectorAll)document.querySelectorAll('.ncard .md').forEach(e=>{if(e.scrollHeight>e.clientHeight+2)e.classList.add('clip')});stMasonry();colHeadFit();fmFit();if(view==='today'){if(boardMode())hbFit();else layoutHome(homeColsCfg())}if(view==='health'&&hv==='overview')layoutHome(+CFG.healthCols||2);if(view==='calendar')calScroll();if(view==='collections')setTimeout(gamesAuto,400);hydrateImgs();hydratePdf();qcButton();showRem();if(keepY&&Math.abs(window.scrollY-keepY)>1)window.scrollTo(0,keepY)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(b.tagName==='A')e.preventDefault();if(b.dataset.act!=='undoN'&&b.dataset.act!=='redoN')flushNote();const a=b.dataset.act,k=b.dataset.k,i=+b.dataset.i,j=+b.dataset.j,v=id=>$(id)?$(id).value.trim():'';
 if(a!=='delF'&&a!=='wipe'&&a!=='delP'&&a!=='delT'&&a!=='delH'&&a!=='delQ'&&a!=='delList'&&a!=='col:del'&&a!=='hl:wkdel'&&a!=='hl:rtdel'&&a!=='ccDel'&&a!=='tcDel'&&a!=='thDel'&&a!=='bkRestore')armed=null;
 if(a.startsWith('hl:')){hlAct(a.slice(3),b);return}
