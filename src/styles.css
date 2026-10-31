@@ -2491,3 +2491,6 @@ section>h2+.slab,section>.slab:first-child{margin-top:8px}
 /* inline date properties (notes) look like the other property values next to them */
 .dpbtn.pinp{width:auto;min-width:0;flex:none;background:none;border:1px solid transparent;padding:4px 8px;border-radius:8px}
 .dpbtn.pinp:hover{border-color:var(--line)}.dpbtn.pinp .sym{width:14px;height:14px}
+/* Users: the one-time "move into a folder with your name" offer under the first user's path */
+.umove{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:8px}.umove .meta{font-size:12.5px}
+.umove .g{display:inline-flex;align-items:center;gap:6px}.umove .sym{width:15px;height:15px}

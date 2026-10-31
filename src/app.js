@@ -1928,10 +1928,24 @@ ${lockSet?`<div class="lockfields">${L('Current password')}<input type="password
 <p class="meta" style="margin:8px 0 0">The lock keeps people from opening your notes in the app. Your files are not encrypted: they stay readable in ${TAURI?'your Prodify folder':'this browser’s storage'}. There is no way to recover a forgotten password from the app.</p></section>`};
 // Settings → Users: everyone who uses Prodify on this computer, each with their own data and settings.
 let UADD=null;// the Add user form: {name, dir}
-const userDefDir=n=>{const b=BOOT.default_dir||BOOT.dir||'';return b?b+' - '+String(n||'').replace(/[\\/:*?"<>|]/g,'').trim():''};
+/* User folders are named after the person: <Prodify folder>/<name>, side by side (…/Prodify/Me, …/Prodify/Alice).
+   An older setup keeps the first user's files in the Prodify folder itself; its Users row offers a one-time move into
+   …/Prodify/<name>, and until then new users get the older "<folder> - <name>" so no one's folder sits inside theirs. */
+const ufName=n=>String(n||'').replace(/[\\/:*?"<>|]/g,'').trim()||'Me',ufSep=d=>/\\/.test(d)&&!/\//.test(d)?'\\':'/';
+const ufParts=d=>{const t=String(d||'').replace(/[\\/]+$/,''),i=Math.max(t.lastIndexOf('/'),t.lastIndexOf('\\'));return [t.slice(0,i),t.slice(i+1)]};
+const uMain=()=>USERS.find(x=>x.main)||{id:'main',name:(ACCT&&ACCT.name)||CFG.name||'Me',dir:BOOT.dir||'',main:true};
+const uNamed=u=>!!u.dir&&ufParts(u.dir)[1]===ufName(u.name);
+const userDefDir=n=>{const m=uMain();if(m.dir&&uNamed(m))return ufParts(m.dir)[0]+ufSep(m.dir)+ufName(n);const b=BOOT.default_dir||BOOT.dir||'';return b?b+' - '+ufName(n):''};
+const uCanMove=u=>TAURI&&u.main&&!!u.dir&&!uNamed(u)&&!/Android|iPhone|iPad/i.test(navigator.userAgent);
+async function userMoveIn(){const u=uMain(),to=u.dir.replace(/[\\/]+$/,'')+ufSep(u.dir)+ufName(u.name);
+ const ok=await askConfirm({title:`Move your files into “${ufName(u.name)}”?`,text:`Everything in ${u.dir} moves into ${to}, and Prodify restarts there. A backup is made first. If Syncthing or another tool syncs this folder, your other computers will see the files move too: point their Prodify at the new folder.`,ok:'Move'});if(!ok)return;
+ try{flushNote()}catch(e){}save();await SQ;await backupNow(true);await SQ;
+ const from=u.dir.replace(/[\\/]+$/,''),keep=USERS.filter(x=>!x.main&&x.dir&&ufParts(x.dir)[0]===from).map(x=>ufParts(x.dir)[1]);
+ try{await TAURI.invoke('user_folder_move',{from,to,keep});usersInit();const m=USERS.find(x=>x.main);if(m)m.dir=to;userSave();try{sessionStorage.setItem('prodify.switched','1')}catch(e){}location.reload()}
+ catch(e){toast('Couldn’t move the files: '+e)}}
 const usersSettings=()=>{const me=u=>ME?u.id===ME.id:u.main,list=USERS.length?USERS:[{id:'main',name:(ACCT&&ACCT.name)||CFG.name||'Me',dir:BOOT.dir||'',main:true}];
  return `<section class="usersec"><h2>Users</h2><p class="meta" style="margin:0 0 10px">Each person gets their own notes, journal, tasks and settings in their own ${TAURI?'folder':'storage'}, and can add a password and encryption in their Account.</p>
-<div class="ulist">${list.map(u=>`<div class="urow"><span class="whoav" style="--uc:${uColor(u)}">${uInit(u)}</span><div class="uwho"><b data-notr>${esc(u.name)}</b>${me(u)?'<span class="ubadge">You</span>':''}${TAURI&&u.dir?`<span class="meta" data-notr>${esc(u.dir)}</span>`:''}</div>${me(u)?'':`<button class="g" data-act="userGo" data-v="${esc(u.id)}">Switch</button><button class="x" data-act="userDel" data-v="${esc(u.id)}">Remove…</button>`}</div>`).join('')}</div>
+<div class="ulist">${list.map(u=>`<div class="urow"><span class="whoav" style="--uc:${uColor(u)}">${uInit(u)}</span><div class="uwho"><b data-notr>${esc(u.name)}</b>${me(u)?'<span class="ubadge">You</span>':''}${TAURI&&u.dir?`<span class="meta" data-notr>${esc(u.dir)}</span>`:''}${uCanMove(u)?`<span class="umove"><span class="meta">Your files are in the main folder. Move them into a folder with your name, like everyone else’s.</span><button class="g" data-act="userMoveIn">${lineIco('M4 7h6l2 2h8v10H4zM12 12v5M9.5 14.5L12 17l2.5-2.5')}Move to …${esc(ufSep(u.dir)+ufParts(u.dir)[1]+ufSep(u.dir)+ufName(u.name))}</button></span>`:''}</div>${me(u)?'':`<button class="g" data-act="userGo" data-v="${esc(u.id)}">Switch</button><button class="x" data-act="userDel" data-v="${esc(u.id)}">Remove…</button>`}</div>`).join('')}</div>
 ${UADD?`<div class="accpanel">${L('Name')}<input id="uname" value="${esc(UADD.name)}" placeholder="Their name" autocomplete="off" aria-label="Name">${TAURI?`${L('Their folder')}<p class="path" data-notr>${esc(UADD.dir||userDefDir(UADD.name)||'')}</p><div class="row" style="margin:0"><button class="g" data-act="userDir">Choose folder…</button></div>`:''}
 <div class="row" style="margin-top:12px"><button class="b" data-act="userAdd">Add and switch to them</button><button class="g" data-act="userCancel">Cancel</button></div></div>`:`<div class="row" style="margin-top:10px"><button class="g" data-act="userNew">${lineIco('M12 5v14M5 12h14')}Add user</button></div>`}
 ${USERS.length>1?swRow('Ask who’s using Prodify when it opens','u:ask',store.get('prodify.ask')!=='0'):''}</section>`};
@@ -4136,6 +4150,7 @@ else if(a==='storeDb'){storeSwitch('db');return}
 else if(a==='storeMd'){storeSwitch('md');return}
 else if(a==='setGroup'){SETG=b.dataset.v||null;setQ='';window.scrollTo(0,0)}
 else if(a==='userGo'){userSwitch(b.dataset.v);return}
+else if(a==='userMoveIn'){userMoveIn();return}
 else if(a==='userNew'){UADD={name:'',dir:''};pendingFocus='#uname'}
 else if(a==='userCancel'){UADD=null}
 else if(a==='userDir'){if(UADD)UADD.name=v('uname');TAURI.invoke('pick_folder',{title:'Choose a folder for this user'}).then(d=>{if(d&&UADD){UADD.dir=d;render()}}).catch(e=>toast('Could not open the folder picker: '+e));return}

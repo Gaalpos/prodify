@@ -887,6 +887,59 @@ struct FolderSwitch {
     skipped: usize,
 }
 
+/// Moves a user's files one level down, into a folder with their name: everything in `from` goes into `to`, which
+/// must be a folder directly inside `from` (e.g. ~/Storage/Prodify → ~/Storage/Prodify/Me). Left where they are:
+/// the target itself, Syncthing's own files (.stfolder, .stignore, .stversions) and other users' folders (`keep`).
+/// Moves are renames on the same disk, so nothing is copied and nothing can be half-written. If the folder uses
+/// app storage, its database and setting follow it; then `to` becomes the folder Prodify opens.
+#[tauri::command]
+async fn user_folder_move(app: AppHandle, from: String, to: String, keep: Vec<String>) -> Result<usize, String> {
+    let (from, to) = (PathBuf::from(from.trim()), PathBuf::from(to.trim()));
+    if !from.is_absolute() || to.parent() != Some(from.as_path()) {
+        return Err("The new folder has to be directly inside the current one.".into());
+    }
+    if files_root(&app)? != from {
+        return Err("Only the folder that's open now can be moved.".into());
+    }
+    let name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    fs::create_dir_all(&to).map_err(|e| e.to_string())?;
+    let mut moved = 0;
+    for entry in fs::read_dir(&from).map_err(|e| e.to_string())?.flatten() {
+        let n = entry.file_name().to_string_lossy().into_owned();
+        if n == name || n.starts_with(".st") || keep.iter().any(|k| k == &n) {
+            continue;
+        }
+        let dst = to.join(&n);
+        if dst.exists() {
+            return Err(format!("{} already has {n}; nothing more was moved.", to.display()));
+        }
+        fs::rename(entry.path(), &dst).map_err(|e| format!("Could not move {n}: {e}"))?;
+        moved += 1;
+    }
+    // app storage: the database is named after the folder's path, so it's renamed along with the folder
+    let mut modes = storage_modes(&app)?;
+    let old_key = from.to_string_lossy().into_owned();
+    if let Some(mode) = modes.remove(&old_key) {
+        if let Ok(mut db) = DB.lock() {
+            *db = None;
+        }
+        let (a, b) = (db_file(&app, &from)?, db_file(&app, &to)?);
+        if a.exists() && !b.exists() {
+            fs::rename(&a, &b).map_err(|e| e.to_string())?;
+        }
+        modes.insert(to.to_string_lossy().into_owned(), mode);
+        storage_save(&app, &modes)?;
+    }
+    let choice = folder_choice_file(&app)?;
+    if to == default_root(&app)? {
+        let _ = fs::remove_file(&choice);
+    } else {
+        write_atomic(&choice, to.to_string_lossy().as_bytes())?;
+    }
+    let _ = app.asset_protocol_scope().allow_directory(to.join("attachments"), true);
+    Ok(moved)
+}
+
 /// Makes `path` the folder Prodify uses. With `copy`, the current files are copied there first;
 /// files that already exist in the new folder are never overwritten, and the old folder is left as it is.
 #[tauri::command]
@@ -1245,6 +1298,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             set_launcher_icon,
             relaunch,
+            user_folder_move,
             load_all,
             sync_files,
             kv_set,
