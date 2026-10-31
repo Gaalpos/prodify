@@ -2528,3 +2528,12 @@ body.shine-rainbow .ccov::after{
 @media (max-width:760px){.colbar .coltop{flex:1 1 100%}.colctl .segsel{flex:1 1 130px}.colctl .segsel>.dsel{flex:1}}
 /* desktop: search, Show, Sort and card size flow as separate pieces, so Show fits beside the search */
 @media (min-width:761px){.colbar .colctl{display:contents}}
+/* Collections on wide screens: type tabs with Goals / Quotes / Favorites at the right end of the same row, and the
+   whole toolbar (search, Show, Sort, card size) on one line; both wrap neatly when narrower */
+.colhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:14px 0 14px}
+.colhead>.ntabs{margin:0}
+.colhead>.cextra{margin:0 0 0 auto;flex-wrap:wrap}
+.colbar .coltop{flex:1 1 220px;max-width:300px}
+.colctl .cardsz input[type=range]{width:96px}
+.colctl .moods.seg button{padding:5px 11px;font-size:14px}
+@media (max-width:760px){.colhead>.cextra{margin:0}}
