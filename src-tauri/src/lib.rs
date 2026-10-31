@@ -940,6 +940,50 @@ async fn user_folder_move(app: AppHandle, from: String, to: String, keep: Vec<St
     Ok(moved)
 }
 
+/// Renames a user's folder when the user is renamed (…/Prodify/Me → …/Prodify/Gabriel). Both paths must share the
+/// same parent and the new one mustn't exist yet. If it's the folder that's open now, it stays the one Prodify opens;
+/// with app storage, its database and setting follow the new name.
+#[tauri::command]
+async fn user_folder_rename(app: AppHandle, from: String, to: String) -> Result<(), String> {
+    let (from, to) = (PathBuf::from(from.trim()), PathBuf::from(to.trim()));
+    if !from.is_absolute() || from.parent().is_none() || to.parent() != from.parent() || to.file_name().is_none() {
+        return Err("The folder can only be renamed in place.".into());
+    }
+    if !from.is_dir() {
+        return Err(format!("{} isn't there.", from.display()));
+    }
+    if to.exists() {
+        return Err(format!("{} already exists.", to.display()));
+    }
+    let open = files_root(&app)? == from;
+    let mut modes = storage_modes(&app)?;
+    let mode = modes.remove(&from.to_string_lossy().into_owned());
+    if mode.is_some() {
+        if let Ok(mut db) = DB.lock() {
+            *db = None;
+        }
+    }
+    fs::rename(&from, &to).map_err(|e| format!("Could not rename the folder: {e}"))?;
+    if let Some(mode) = mode {
+        let (a, b) = (db_file(&app, &from)?, db_file(&app, &to)?);
+        if a.exists() && !b.exists() {
+            fs::rename(&a, &b).map_err(|e| e.to_string())?;
+        }
+        modes.insert(to.to_string_lossy().into_owned(), mode);
+        storage_save(&app, &modes)?;
+    }
+    if open {
+        let choice = folder_choice_file(&app)?;
+        if to == default_root(&app)? {
+            let _ = fs::remove_file(&choice);
+        } else {
+            write_atomic(&choice, to.to_string_lossy().as_bytes())?;
+        }
+        let _ = app.asset_protocol_scope().allow_directory(to.join("attachments"), true);
+    }
+    Ok(())
+}
+
 /// Makes `path` the folder Prodify uses. With `copy`, the current files are copied there first;
 /// files that already exist in the new folder are never overwritten, and the old folder is left as it is.
 #[tauri::command]
@@ -1299,6 +1343,7 @@ pub fn run() {
             set_launcher_icon,
             relaunch,
             user_folder_move,
+            user_folder_rename,
             load_all,
             sync_files,
             kv_set,

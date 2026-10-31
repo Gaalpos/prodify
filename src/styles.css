@@ -2494,3 +2494,7 @@ section>h2+.slab,section>.slab:first-child{margin-top:8px}
 /* Users: the one-time "move into a folder with your name" offer under the first user's path */
 .umove{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:8px}.umove .meta{font-size:12.5px}
 .umove .g{display:inline-flex;align-items:center;gap:6px}.umove .sym{width:15px;height:15px}
+/* Users: rename a user in place; the cloud email under your name */
+.urenb{width:26px;height:26px;padding:0;display:inline-grid;place-items:center;border-radius:50%;margin-left:2px;opacity:.6}.urenb:hover{opacity:1}.urenb .sym{width:13px;height:13px}
+.urename{display:flex;gap:8px;align-items:center;width:100%}.urename input{max-width:240px;padding:6px 10px}
+.uemail{display:inline-flex;align-items:center;gap:5px}.uemail .sym{width:13px;height:13px}
