@@ -1,6 +1,6 @@
 [package]
 name = "prodify"
-version = "1.13.2"
+version = "1.13.3"
 description = "Notes, journal, tasks, projects and habits, stored as Markdown"
 edition = "2021"
 
