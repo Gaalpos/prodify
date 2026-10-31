@@ -2501,3 +2501,8 @@ section>h2+.slab,section>.slab:first-child{margin-top:8px}
 /* Backups: automatic backups and the backup folder in one section, the folder part set off by a line */
 .bksec>.slab:first-of-type{margin-top:6px}
 .bkmir{margin-top:18px;padding-top:4px;border-top:1px solid var(--line)}
+/* Rainbow shine: a holographic band of bright colors sweeps across collection covers, lightening the art like foil */
+body.shine-rainbow .ccov::after{
+ background:linear-gradient(125deg,transparent 30%,rgba(255,61,127,.5) 37%,rgba(255,177,61,.55) 42%,rgba(255,233,77,.55) 47%,rgba(77,255,154,.55) 52%,rgba(61,201,255,.55) 57%,rgba(138,92,255,.5) 62%,transparent 69%);
+ mix-blend-mode:screen}
+body.shine-rainbow .ccov.shining::after{animation:shine-sweep 1.1s ease-out}
