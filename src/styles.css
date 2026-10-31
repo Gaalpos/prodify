@@ -2503,5 +2503,4 @@ section>h2+.slab,section>.slab:first-child{margin-top:8px}
 .bkmir{margin-top:18px;padding-top:4px;border-top:1px solid var(--line)}
 /* Rainbow shine: a holographic band of bright colors sweeps across collection covers, lightening the art like foil */
 body.shine-rainbow .ccov::after{
- background:linear-gradient(135deg,transparent 38%,rgba(255,61,127,.22) 42%,rgba(255,177,61,.45) 45%,rgba(255,233,77,.5) 48%,rgba(77,255,154,.5) 51%,rgba(61,201,255,.45) 54%,rgba(138,92,255,.22) 58%,transparent 62%);
- mix-blend-mode:screen;will-change:transform}
+ background:linear-gradient(135deg,transparent 38%,rgba(255,61,127,.16) 42%,rgba(255,177,61,.34) 45%,rgba(255,233,77,.38) 48%,rgba(77,255,154,.36) 51%,rgba(61,201,255,.34) 54%,rgba(138,92,255,.16) 58%,transparent 62%)}
