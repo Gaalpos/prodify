@@ -267,6 +267,45 @@ const tf=x=>{if(!x)return '';const[h,m]=x.split(':').map(Number);return CFG.time
 function timeField(id,val,label){const t=/^\d{1,2}:\d{2}$/.test(val||'')?h5(val):'',H=t?+t.slice(0,2):null,M=t?+t.slice(3):null,tw=CFG.time==='12';
  const hs=tw?[12,1,2,3,4,5,6,7,8,9,10,11]:[...Array(24).keys()],hsel=H===null?'':tw?(H%12||12):H;
  return `<span class="tfield" data-tfield="${id}" role="group" aria-label="${esc(label||'Time')}"><select data-tfp="h" aria-label="Hour"><option value="">--</option>${hs.map(h=>`<option value="${h}" ${String(hsel)===String(h)?'selected':''}>${tw?h:pad(h)}</option>`).join('')}</select><span class="tfsep">:</span><select data-tfp="m" aria-label="Minutes"><option value="">--</option>${[...Array(60).keys()].map(m=>`<option value="${m}" ${M===m?'selected':''}>${pad(m)}</option>`).join('')}</select>${tw?`<select data-tfp="ap" aria-label="AM or PM"><option value="AM" ${H!==null&&H<12?'selected':''}>AM</option><option value="PM" ${H!==null&&H>=12?'selected':''}>PM</option></select>`:''}<input type="hidden" id="${id}" value="${t}"></span>`}
+/* Date picker. Every <input type="date"> is shown as a button with the date written the way the rest of the app writes
+   dates ("Sat, Oct 31, 2026", in the app's language), and opens Prodify's own calendar instead of the browser's: the
+   week starts on the day chosen in Settings, today is ringed, the chosen day is filled in the accent color. The input
+   stays (hidden) as the value holder, so picking fires the same input/change events as before. */
+const DPV=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+// a date set from code (v.value = …) updates its button too
+Object.defineProperty(HTMLInputElement.prototype,'value',{configurable:true,get(){return DPV.get.call(this)},set(x){DPV.set.call(this,x);if(this._dpb)dpLabel(this)}});
+const dpText=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?pd(v).toLocaleDateString(LOC(),{weekday:'short',month:'short',day:'numeric',year:'numeric'}):'';
+function dpLabel(i){const b=i._dpb;if(!b)return;const t=dpText(i.value);b.querySelector('.dpt').textContent=t||(CFG.lang==='es'?'Elegir fecha':'Pick a date');b.classList.toggle('empty',!t);b.disabled=i.disabled}
+function dpEnhance(root){const r=root&&root.querySelectorAll?root:document;[...(r.matches&&r.matches('input[type=date]')?[r]:[]),...r.querySelectorAll('input[type=date]')].forEach(i=>{if(i.dataset.dp)return;i.dataset.dp='1';
+  const b=document.createElement('button');b.type='button';b.className=('dpbtn '+i.className).trim();b.innerHTML=`${lineIco('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4')}<span class="dpt"></span>`;
+  const st=i.getAttribute('style');if(st)b.setAttribute('style',st);b.setAttribute('aria-haspopup','dialog');if(i.getAttribute('aria-label'))b.setAttribute('aria-label',i.getAttribute('aria-label'));
+  b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();DP&&DP.i===i?dpClose():dpOpen(i)});i.after(b);i._dpb=b;i.hidden=true;dpLabel(i)})}
+new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.nodeType===1&&((n.matches&&n.matches('input[type=date]'))||(n.querySelector&&n.querySelector('input[type=date]'))))dpEnhance(n)}).observe(document.documentElement,{childList:true,subtree:true});
+let DP=null;// {i: the input, y, m: month shown, f: the focused day}
+function dpOpen(i){const v=dpText(i.value)?i.value:TD(),d=pd(v);DP={i,y:d.getFullYear(),m:d.getMonth(),f:v};dpShow(true)}
+function dpClose(){DP=null;const o=$('dpop');if(o)o.remove()}
+function dpShow(focus){let o=$('dpop');if(!DP||!DP.i.isConnected){dpClose();return}
+ if(!o){o=document.createElement('div');o.id='dpop';o.className='dpop';o.setAttribute('role','dialog');o.setAttribute('aria-label','Choose a date');document.body.appendChild(o)}
+ const {i,y,m}=DP,wk=+CFG.week||0,first=new Date(y,m,1),off=(first.getDay()-wk+7)%7,t=TD(),sel=i.value,mn=i.min,mx=i.max;
+ const heads=[...Array(7)].map((_,k)=>`<span class="dpwd">${new Date(2024,0,7+(wk+k)%7).toLocaleDateString(LOC(),{weekday:'narrow'})}</span>`).join('');
+ const cells=[...Array(42)].map((_,k)=>{const d=new Date(y,m,1-off+k),s=iso(d),out=d.getMonth()!==m,dis=(mn&&s<mn)||(mx&&s>mx);
+  return `<button type="button" class="dpd${out?' out':''}${s===t?' today':''}${s===sel?' on':''}" data-dpv="${s}" ${dis?'disabled':''} tabindex="${s===DP.f?0:-1}" aria-label="${esc(d.toLocaleDateString(LOC(),{weekday:'long',month:'long',day:'numeric',year:'numeric'}))}"${s===sel?' aria-pressed="true"':''}>${d.getDate()}</button>`}).join('');
+ o.innerHTML=`<div class="dphead"><button type="button" class="circ dpnav" data-dpm="-1" aria-label="Previous month">${lineIco('M15 5l-7 7 7 7')}</button><b>${first.toLocaleDateString(LOC(),{month:'long',year:'numeric'})}</b><button type="button" class="circ dpnav" data-dpm="1" aria-label="Next month">${lineIco('M9 5l7 7-7 7')}</button></div>
+<div class="dpgrid">${heads}${cells}</div><div class="dpfoot"><button type="button" class="x" data-dpv="">Clear</button><button type="button" class="g" data-dpv="${t}">Today</button></div>`;
+ if(CFG.lang==='es')i18nRun(o);
+ // below the field, or above it when there's no room; positions are in page pixels, so the app zoom is undone
+ const r=i._dpb.getBoundingClientRect(),z=cz(),ow=o.offsetWidth*z,oh=o.offsetHeight*z;let top=r.bottom+6;if(top+oh>innerHeight-8&&r.top-oh-6>8)top=r.top-oh-6;
+ o.style.left=Math.max(8,Math.min(r.left,innerWidth-ow-8))/z+'px';o.style.top=Math.max(8,top)/z+'px';
+ if(focus){const f=o.querySelector(`.dpd[data-dpv="${DP.f}"]`);if(f)f.focus({preventScroll:true})}}
+function dpSet(v){const i=DP&&DP.i;if(!i)return;dpClose();i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));if(i._dpb&&i._dpb.isConnected)i._dpb.focus()}
+document.addEventListener('click',e=>{if(!DP)return;const o=$('dpop');if(o&&o.contains(e.target)){e.stopPropagation();const n=e.target.closest('[data-dpm]'),p=e.target.closest('[data-dpv]');
+  if(n){const d=new Date(DP.y,DP.m+(+n.dataset.dpm),1);DP.y=d.getFullYear();DP.m=d.getMonth();DP.f=iso(d);dpShow()}else if(p&&!p.disabled)dpSet(p.dataset.dpv);return}
+ if(!(DP.i._dpb&&DP.i._dpb.contains(e.target)))dpClose()},true);
+document.addEventListener('keydown',e=>{if(!DP)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();const b=DP.i._dpb;dpClose();if(b)b.focus();return}
+ const o=$('dpop');if(!o||!o.contains(document.activeElement))return;const mv={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key];
+ if(mv||e.key==='PageUp'||e.key==='PageDown'){e.preventDefault();const d=pd(DP.f);if(mv)d.setDate(d.getDate()+mv);else d.setMonth(d.getMonth()+(e.key==='PageDown'?1:-1));DP.f=iso(d);DP.y=d.getFullYear();DP.m=d.getMonth();dpShow(true)}},true);
+document.addEventListener('scroll',e=>{if(DP&&!(e.target.closest&&e.target.closest('#dpop')))dpClose()},true);
+window.addEventListener('resize',()=>{if(DP)dpClose()});
 function dtField(id,val,label){const m=String(val||'').match(/^(\d{4}-\d{2}-\d{2})[T ](\d{1,2}:\d{2})/);return `<span class="dtfield" data-dtfield="${id}"><input type="date" data-dtd value="${m?m[1]:''}" aria-label="${esc(label||'Date')}">${timeField(id+'-t',m?m[2]:'',label)}<input type="hidden" id="${id}" value="${m?m[1]+'T'+h5(m[2]):''}"></span>`}
 document.addEventListener('change',e=>{const t=e.target,f=t.closest&&t.closest('.tfield');
  if(f){const g=k=>{const x=f.querySelector(`[data-tfp="${k}"]`);return x?x.value:''},hidden=f.querySelector('input[type=hidden]');let h=g('h'),m=g('m');

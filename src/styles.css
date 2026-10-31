@@ -2468,3 +2468,26 @@ p.meta.hclab{font-weight:400}
 .slab,.setrow .setlab{margin:22px 0 8px;font-size:14px;font-weight:700;color:var(--ink);letter-spacing:.01em}
 section>h2+.slab,section>.slab:first-child{margin-top:8px}
 .cced .ccgrid>div>.slab:first-child{margin-top:12px}
+/* Date picker: the field (a button showing the date) and Prodify's own calendar */
+.dpbtn{display:inline-flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer;text-align:left;white-space:nowrap}
+.dpbtn:hover{border-color:color-mix(in srgb,var(--ac) 50%,var(--line))}
+.dpbtn:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.dpbtn .sym{width:16px;height:16px;color:var(--mut);flex:none}.dpbtn .dpt{overflow:hidden;text-overflow:ellipsis}
+.dpbtn.empty .dpt{color:var(--mut)}.dpbtn:disabled{opacity:.5;cursor:default}
+.row .dpbtn{flex:1;min-width:140px;width:auto}
+.dpop{position:fixed;z-index:400;width:296px;padding:12px;border-radius:16px;background:var(--sf);border:1px solid var(--line);box-shadow:0 18px 40px rgba(0,0,0,.35)}
+.dphead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}.dphead b{font-size:15px;text-transform:capitalize}
+.dphead .dpnav{width:32px;height:32px;min-width:32px}.dphead .dpnav .sym{width:16px;height:16px}
+.dpgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.dpwd{text-align:center;font-size:11.5px;font-weight:700;color:var(--mut);padding:4px 0;text-transform:uppercase}
+.dpd{all:unset;box-sizing:border-box;cursor:pointer;display:grid;place-items:center;height:36px;border-radius:50%;font-size:14px;color:var(--ink)}
+.dpd:hover{background:color-mix(in srgb,var(--ink) 9%,transparent)}
+.dpd:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
+.dpd.out{color:var(--mut);opacity:.55}
+.dpd.today{box-shadow:inset 0 0 0 1.5px var(--ac);color:var(--ac);font-weight:700}
+.dpd.on{background:var(--ac);color:var(--onac,#fff);font-weight:700;box-shadow:none}
+.dpd:disabled{opacity:.25;cursor:default;background:none}
+.dpfoot{display:flex;justify-content:space-between;align-items:center;margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line)}
+/* inline date properties (notes) look like the other property values next to them */
+.dpbtn.pinp{width:auto;min-width:0;flex:none;background:none;border:1px solid transparent;padding:4px 8px;border-radius:8px}
+.dpbtn.pinp:hover{border-color:var(--line)}.dpbtn.pinp .sym{width:14px;height:14px}
