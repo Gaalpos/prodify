@@ -2588,4 +2588,9 @@ textarea.ctitle{display:block;width:100%;resize:none;overflow:hidden;white-space
 .caddtools .msel,.caddtools .caddhand{grid-row:3;font-size:13px;padding:6px 12px;min-height:0;align-self:center}
 .caddtools .msel{grid-column:1;justify-self:start}.caddtools .caddhand{grid-column:2;justify-self:end}
 }
+/* Phones: Show and Sort dropdowns are as wide as their text (Show stays short, Sort gets the room it needs) */
+@media (max-width:760px){
+.colctl .segsel{flex:0 1 auto;min-width:0}
+.colctl .segsel>.dsel{flex:none;min-width:max-content;max-width:none}
+.colctl .segsel>.dsel .dsl{overflow:visible;text-overflow:clip}
 }
