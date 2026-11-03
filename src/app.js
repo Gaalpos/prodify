@@ -352,6 +352,9 @@ const attURL=name=>ATTURL[name]?Promise.resolve(ATTURL[name]):ACCT||STORE_DB?att
    window resizes. */
 const stRO=typeof ResizeObserver!=='undefined'?new ResizeObserver(es=>es.forEach(e=>stSpan(e.target))):null;
 function stSpan(c){if(!c.isConnected)return;const h=c.offsetHeight;c.style.gridRowEnd='span '+Math.max(1,Math.ceil((h+14)/4))}
+// An item's title wraps onto more lines instead of running off the edge (long titles on phones).
+const ctitleFit=t=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'};
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('ctitle')){e.preventDefault();e.target.blur()}});
 // Collections: Goals / Quotes / Favorites start at the left once they've wrapped below the type tabs.
 function colHeadFit(){document.querySelectorAll('.colhead').forEach(h=>{const t=h.querySelector('.ntabs'),x=h.querySelector('.cextra');if(!t||!x)return;h.classList.remove('stacked');if(x.offsetTop>t.offsetTop+t.offsetHeight/2)h.classList.add('stacked')})}
 window.addEventListener('resize',colHeadFit);
@@ -3475,7 +3478,7 @@ function colDetail(){if(!CD||CD.k!==colSel)CD=colRead(colSel);const it=CD,t=ctyp
  const sugg=f=>{const d=CFIELDS.find(x=>x.id===f);return `<datalist id="dl-${f}">${[...new Set([...colKeys().map(k=>colRead(k)[f]).filter(Boolean),...(d.sugg||[])])].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`};
  return `<div class="lnav">${backBtn('col:back','Back to collections','Collections')}<button class="g" data-act="col:del">Delete…</button></div>
 ${coverPanel()}<div class="cdetail cd-${esc(it.type)}" style="--tc:${t.color}"><div><div class="cbig${it.cover&&on('cover')?' hasc':''}">${cimg(it,1)}</div>${on('cover')?`<div class="row" style="justify-content:center"><button class="g" data-act="col:alts">${CALT&&CALT.k===it.k?'Hide covers':it.cover?'Change cover':'Add cover'}</button>${it.cover?'<button class="x" data-act="col:nocover">Remove</button>':''}</div>`:''}</div><div class="cinfo">
-<input class="ntitle" data-colf="title" value="${esc(it.title)}" aria-label="Title"><button class="cfavbig ${it.fav?'on':''}" data-act="col:fav" data-k="${esc(it.k)}" aria-pressed="${it.fav}" title="${it.fav?'Remove from favorites':'Add to favorites'}">${heartIco(it.fav)}${it.fav?'Favorite':'Add to favorites'}</button>
+<textarea class="ntitle ctitle" data-colf="title" rows="1" aria-label="Title" spellcheck="false">${esc(it.title)}</textarea><button class="cfavbig ${it.fav?'on':''}" data-act="col:fav" data-k="${esc(it.k)}" aria-pressed="${it.fav}" title="${it.fav?'Remove from favorites':'Add to favorites'}">${heartIco(it.fav)}${it.fav?'Favorite':'Add to favorites'}</button>
 <div class="cfields">
 <label class="meta">Type <select data-colf="type">${CTYPES.map(x=>`<option value="${x.id}" ${x.id===it.type?'selected':''}>${x.one[0].toUpperCase()+x.one.slice(1)}</option>`).join('')}</select></label>
 ${on('creator')?text('creator'):''}${on('year')?text('year','',' inputmode="numeric"'):''}
@@ -3542,6 +3545,7 @@ function colAct(a,b){colFlush();const v=b.dataset.val;if(a==='back'||a==='open'|
  save();render()}
 document.addEventListener('input',e=>{const t=e.target,f=t.dataset&&t.dataset.colf;
  if(f==='type'&&CD){colFlush();CD.type=t.value;colPut(CD);save();render();return}
+ if(f==='title'&&t.tagName==='TEXTAREA'){if(/\n/.test(t.value)){const p=t.selectionStart;t.value=t.value.replace(/\s*\n\s*/g,' ');t.setSelectionRange(p,p)}ctitleFit(t)}
  if(f){colField(f,t.value);return}
  if(t.id==='jq'){jq=t.value;const p=t.selectionStart;redraw();const n=$('jq');if(n){n.focus();n.setSelectionRange(p,p)}jqWatch();return}
  if(t.id==='setq'){setQ=t.value;const p=t.selectionStart;render();const n=$('setq');if(n){n.focus();n.setSelectionRange(p,p)}return}
@@ -4060,7 +4064,7 @@ if(!visTabs().some(t=>t[0]===view))view=visTabs()[0][0];if(view!=='settings'){se
  if(view!==lastView){fromHome=lastView==='today'&&view!=='today'&&Date.now()-mainClickAt<1500;lastView=view}
 const pst=$('pgrid')&&$('pgrid').scrollTop;exsHide();navTrack();{const pg=V[view]();$('main').innerHTML=(view!=='today'&&secRoot()?`<button class="backhome" data-act="nav" data-v="today" title="Home">${lineIco('M15 5l-7 7 7 7')}<span>Home</span></button>`:NAVH.length&&view!=='today'&&!/data-act="navBack"/.test(pg)?`<button class="backhome" data-act="navBack" title="Back">${lineIco('M15 5l-7 7 7 7')}<span data-notr>${esc(navLabel(NAVH[NAVH.length-1]))}</span></button>`:'')+pg}if(pst&&$('pgrid'))$('pgrid').scrollTop=pst;$('main').style.setProperty('--pc',secColor(view));// Page width (Settings → Appearance): on big windows pages stop growing and are centered, with space on both sides.
  const pw={comfortable:'1280px',wide:'1600px',full:'none'}[CFG.pageWidth]||'1600px';$('main').style.maxWidth=view==='settings'?'':pw;$('main').classList.toggle('mcenter',view==='settings'||pw!=='none');
- if(document.querySelectorAll)document.querySelectorAll('.ncard .md').forEach(e=>{if(e.scrollHeight>e.clientHeight+2)e.classList.add('clip')});stMasonry();colHeadFit();fmFit();if(view==='today'){if(boardMode())hbFit();else layoutHome(homeColsCfg())}if(view==='health'&&hv==='overview')layoutHome(+CFG.healthCols||2);if(view==='calendar')calScroll();if(view==='collections')setTimeout(gamesAuto,400);hydrateImgs();hydratePdf();qcButton();showRem();if(keepY&&Math.abs(window.scrollY-keepY)>1)window.scrollTo(0,keepY)}
+ if(document.querySelectorAll)document.querySelectorAll('.ncard .md').forEach(e=>{if(e.scrollHeight>e.clientHeight+2)e.classList.add('clip')});stMasonry();colHeadFit();document.querySelectorAll('textarea.ctitle').forEach(ctitleFit);fmFit();if(view==='today'){if(boardMode())hbFit();else layoutHome(homeColsCfg())}if(view==='health'&&hv==='overview')layoutHome(+CFG.healthCols||2);if(view==='calendar')calScroll();if(view==='collections')setTimeout(gamesAuto,400);hydrateImgs();hydratePdf();qcButton();showRem();if(keepY&&Math.abs(window.scrollY-keepY)>1)window.scrollTo(0,keepY)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(b.tagName==='A')e.preventDefault();if(b.dataset.act!=='undoN'&&b.dataset.act!=='redoN')flushNote();const a=b.dataset.act,k=b.dataset.k,i=+b.dataset.i,j=+b.dataset.j,v=id=>$(id)?$(id).value.trim():'';
 if(a!=='delF'&&a!=='wipe'&&a!=='delP'&&a!=='delT'&&a!=='delH'&&a!=='delQ'&&a!=='delList'&&a!=='col:del'&&a!=='hl:wkdel'&&a!=='hl:rtdel'&&a!=='ccDel'&&a!=='tcDel'&&a!=='thDel'&&a!=='bkRestore')armed=null;
 if(a.startsWith('hl:')){hlAct(a.slice(3),b);return}
@@ -5022,10 +5026,11 @@ const cloudJson=async(method,path,obj)=>{const r=await cloudApi(method,path,obj=
 async function csLoad(){if(CS)return CS;CS={base:{},rev:{},ids:{}};try{const raw=store.get('prodify.cloudbase'+USUF);if(raw&&DK)Object.assign(CS,JSON.parse(isEncT(raw)?await decText(raw):raw))}catch(e){}return CS}
 async function csSave(){if(CS&&DK)store.set('prodify.cloudbase'+USUF,await encText(JSON.stringify(CS)))}
 const cloudId=async k=>k===ACCK?'account':'r/'+await nameHash(k);
-const attRefs=()=>[...new Set(Object.values(FS).flatMap(t=>[...String(t).matchAll(/attachments\/([^)\s"'<>]+)/g)].map(m=>decodeURIComponent(m[1]))))].filter(n=>/^[A-Za-z0-9._-]{1,200}$/.test(n));
+// Attachments the files use: "attachments/<name>" (journal photos, Storage) and "[[<name>.jpg]]" (collection covers).
+const attRefs=()=>[...new Set(Object.values(FS).flatMap(t=>[...[...String(t).matchAll(/attachments\/([^)\s"'<>]+)/g)].map(m=>{try{return decodeURIComponent(m[1])}catch(e){return m[1]}}),...[...String(t).matchAll(/\[\[([A-Za-z0-9._-]{1,200}\.(?:jpe?g|png|webp|gif|avif|pdf))\]\]/gi)].map(m=>m[1])]))].filter(n=>/^[A-Za-z0-9._-]{1,200}$/.test(n));
 function cloudSoon(ms){if(!cloudOn())return;clearTimeout(cloudTimer);cloudTimer=setTimeout(cloudSync,ms==null?3000:ms)}
 // One round: pull, merge, push. Returns true when the data here changed.
-async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||cloudBusy||cloudMismatch)return false;cloudBusy=true;let changed=false,again=false;
+async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||cloudBusy||cloudMismatch)return false;cloudBusy=true;let changed=false,again=false,gotAtt=false;
  try{await csLoad();const was=JSON.stringify(Object.keys(FS).map(k=>[k,FS[k].length]));
   // 1. pull
   let since=CFG.cloud.seq||0,more=true;
@@ -5034,7 +5039,7 @@ async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||clou
     if(id==='account'){const t=await (await cloudApi('GET','/obj/account')).text(),a=accParse(t);
      if(a&&a.kid&&ACCT.kid&&a.kid!==ACCT.kid){cloudMismatch={text:t,name:a.name};throw new Error('This cloud belongs to another Prodify account')}
      if(a&&t!==FS[ACCK]&&!it.deleted){FS[ACCK]=t;ACCT=a;changed=true}CS.base[ACCK]=t;CS.rev[id]=it.rev;continue}
-    if(id.startsWith('a/')){if(!it.deleted){const u=new Uint8Array(await (await cloudApi('GET','/obj/'+encodeURIComponent(id))).arrayBuffer());await attWrite(id.slice(2),u);delete ATTURL[id.slice(2)]}CS.rev[id]=it.rev;continue}
+    if(id.startsWith('a/')){if(!it.deleted){const u=new Uint8Array(await (await cloudApi('GET','/obj/'+encodeURIComponent(id))).arrayBuffer());await attWrite(id.slice(2),u);delete ATTURL[id.slice(2)];gotAtt=true}CS.rev[id]=it.rev;continue}
     if(it.deleted){const k=CS.ids[id];if(k!==undefined){if(FS[k]===CS.base[k]){delete FS[k];changed=true}delete CS.base[k]}CS.rev[id]=it.rev;continue}
     const res=await cloudApi('GET','/obj/'+encodeURIComponent(id));if(!res.ok)continue;
     const d=await decText(await res.text()),i=d.indexOf('\n'),k=d.slice(0,i),t=d.slice(i+1),base=CS.base[k],mine=FS[k];
@@ -5056,7 +5061,7 @@ async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||clou
   try{CFG.cloud.me=await cloudJson('GET','/me')}catch(e){}
   CFG.cloud.last=Date.now();cloudErr='';await csSave();saveCfg();
   if(changed){save();if(view!=='settings'||!document.activeElement||document.activeElement===document.body)rerenderKeep();else if(view==='settings')rerenderKeep()}
-  else if(view==='settings')rerenderKeep();
+  else if(view==='settings'||gotAtt)rerenderKeep();
   if(again)cloudSoon(500);return changed}
  catch(e){cloudErr=String(e&&e.message||e);if(view==='settings')rerenderKeep();return false}
  finally{cloudBusy=false}}

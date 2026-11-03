@@ -2570,3 +2570,6 @@ body.shine-rainbow .ccov::after{
 .szt{display:flex;flex-direction:column;min-width:0}.szt b{font-size:14px}.szt .meta{font-size:12px}
 .szfoot{align-items:center;gap:12px}
 .szman{display:inline-flex;align-items:center;gap:8px}.szman .cx{width:30px;height:30px;padding:0;border-radius:50%;font-size:17px}.szman b{min-width:20px;text-align:center}
+/* Collection item title: wraps onto as many lines as it needs, a little smaller on phones */
+textarea.ctitle{display:block;width:100%;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;min-height:0;box-sizing:border-box}
+@media (max-width:760px){textarea.ctitle{font-size:23px;line-height:1.25}}
