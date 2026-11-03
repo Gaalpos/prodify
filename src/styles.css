@@ -2573,3 +2573,19 @@ body.shine-rainbow .ccov::after{
 /* Collection item title: wraps onto as many lines as it needs, a little smaller on phones */
 textarea.ctitle{display:block;width:100%;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;min-height:0;box-sizing:border-box}
 @media (max-width:760px){textarea.ctitle{font-size:23px;line-height:1.25}}
+/* Adding to collections. Desktop: types, then Select several · Add by hand · close; the search row below.
+   Phones: the types swipe sideways on one line with close at its end, then the search, then the two small buttons. */
+.caddtools .caddhand{display:inline-flex;align-items:center;gap:6px}
+@media (max-width:760px){
+.cadd{padding:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.cadd>*{grid-column:1/-1;margin:0!important}
+.caddhead,.caddtools{display:contents}
+.caddhead>.moods.seg{grid-column:1;grid-row:1;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;justify-content:flex-start;min-width:0}
+.caddhead>.moods.seg::-webkit-scrollbar{display:none}
+.caddhead>.moods.seg button{flex:none;white-space:nowrap}
+.caddtools .cclose{grid-column:2;grid-row:1;width:36px;height:36px;align-self:center}
+.cadd>.row:first-of-type{grid-row:2;flex-wrap:nowrap}.cadd>.row:first-of-type input{min-width:0;flex:1}
+.caddtools .msel,.caddtools .caddhand{grid-row:3;font-size:13px;padding:6px 12px;min-height:0;align-self:center}
+.caddtools .msel{grid-column:1;justify-self:start}.caddtools .caddhand{grid-column:2;justify-self:end}
+}
+}
