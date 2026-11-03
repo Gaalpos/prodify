@@ -3264,9 +3264,9 @@ const colKeys=()=>Object.keys(FS).filter(k=>k.startsWith('collections/')&&k.ends
 function colRead(k){const n=readNote(FS[k]),f=n.fm,g=f.genres;
  return{k,type:CTYPES.some(t=>t.id===f.type)?f.type:(k.split('/')[1]||'book'),title:String(f.title||noteTitle(k)),creator:String(f.creator||''),year:String(f.year||''),
   status:CSTAT.includes(f.status)?f.status:'want',rating:/^[1-5]$/.test(String(f.rating))?+f.rating:0,genres:Array.isArray(g)?g.map(String):g?[String(g)]:[],
-  cover:String(f.cover||'').replace(/^\[\[|\]\]$/g,''),length:String(f.length||''),source:String(f.source||''),added:String(f.added||''),started:String(f.started||''),finished:String(f.finished||''),order:+f.order||0,platform:String(f.platform||''),downloaded:/^(yes|no)$/.test(f.downloaded)?f.downloaded:'',store:String(f.store||''),device:String(f.device||''),fav:String(f.favorite)==='true',raId:String(f.ra_id||''),raGot:+f.ra_got||0,raHard:+f.ra_hardcore||0,raTotal:+f.ra_total||0,raAward:String(f.ra_award||''),raPlayed:String(f.ra_played||''),smId:String(f.steam_id||''),smGot:+f.steam_got||0,smTotal:f.steam_total!=null&&String(f.steam_total)!==''?+f.steam_total:-1,smMin:+f.steam_minutes||0,smPlayed:String(f.steam_played||''),body:n.body}}
+  cover:String(f.cover||'').replace(/^\[\[|\]\]$/g,''),length:String(f.length||''),source:String(f.source||''),added:String(f.added||''),started:String(f.started||''),finished:String(f.finished||''),order:+f.order||0,platform:String(f.platform||''),downloaded:/^(yes|no)$/.test(f.downloaded)?f.downloaded:'',store:String(f.store||''),device:String(f.device||''),fav:String(f.favorite)==='true',raId:String(f.ra_id||''),raGot:+f.ra_got||0,raHard:+f.ra_hardcore||0,raTotal:+f.ra_total||0,raAward:String(f.ra_award||''),raPlayed:String(f.ra_played||''),smId:String(f.steam_id||''),smGot:+f.steam_got||0,smTotal:f.steam_total!=null&&String(f.steam_total)!==''?+f.steam_total:-1,smMin:+f.steam_minutes||0,sTot:+f.seasons_total||0,sw:String(f.seasons_watched||'').split(/[\s,]+/).map(Number).filter(n=>n>0).sort((a,b)=>a-b),smPlayed:String(f.steam_played||''),body:n.body}}
 const colWrite=it=>writeNote({fm:{type:it.type,title:it.title,creator:it.creator,year:it.year,status:it.status,rating:it.rating?String(it.rating):'',genres:it.genres,
- cover:it.cover?(/^https?:/.test(it.cover)?it.cover:`[[${it.cover}]]`):'',length:it.length,source:it.source,added:it.added,started:it.started,finished:it.finished,...(it.order?{order:String(it.order)}:{}),...Object.fromEntries(['platform','downloaded','store','device'].filter(x=>it[x]).map(x=>[x,it[x]])),...(it.fav?{favorite:'true'}:{}),...(it.raId?{ra_id:it.raId,ra_got:String(it.raGot||0),ra_hardcore:String(it.raHard||0),ra_total:String(it.raTotal||0),...(it.raAward?{ra_award:it.raAward}:{}),...(it.raPlayed?{ra_played:it.raPlayed}:{})}:{}),...(it.smId?{steam_id:it.smId,steam_minutes:String(it.smMin||0),...(it.smTotal>=0?{steam_got:String(it.smGot||0),steam_total:String(it.smTotal)}:{}),...(it.smPlayed?{steam_played:it.smPlayed}:{})}:{})},body:it.body||''});
+ cover:it.cover?(/^https?:/.test(it.cover)?it.cover:`[[${it.cover}]]`):'',length:it.length,source:it.source,added:it.added,started:it.started,finished:it.finished,...(it.order?{order:String(it.order)}:{}),...Object.fromEntries(['platform','downloaded','store','device'].filter(x=>it[x]).map(x=>[x,it[x]])),...(it.fav?{favorite:'true'}:{}),...(it.type==='series'&&(it.sTot||(it.sw||[]).length)?{seasons_total:String(it.sTot||0),seasons_watched:(it.sw||[]).join(', ')}:{}),...(it.raId?{ra_id:it.raId,ra_got:String(it.raGot||0),ra_hardcore:String(it.raHard||0),ra_total:String(it.raTotal||0),...(it.raAward?{ra_award:it.raAward}:{}),...(it.raPlayed?{ra_played:it.raPlayed}:{})}:{}),...(it.smId?{steam_id:it.smId,steam_minutes:String(it.smMin||0),...(it.smTotal>=0?{steam_got:String(it.smGot||0),steam_total:String(it.smTotal)}:{}),...(it.smPlayed?{steam_played:it.smPlayed}:{})}:{})},body:it.body||''});
 function colKeyFor(it,cur){const base=`collections/${it.type}/${safeName(it.title||'Untitled')}${it.year?` (${it.year})`:''}`;let k=base+'.md',n=2;while(FS[k]&&k!==cur)k=`${base} ${n++}.md`;return k}
 // Writes an item, renaming its file when the title, year or type changed. Returns the (new) key.
 function colPut(it){const k=colKeyFor(it,it.k);if(it.k&&it.k!==k)delete FS[it.k];FS[k]=colWrite(it)+(it.body&&!it.body.endsWith('\n')?'\n':'');if(colSel===it.k)colSel=k;it.k=k;return k}
@@ -3391,6 +3391,27 @@ async function colAddResult(i,many){const r=colRes&&colRes[i];if(!r||r.adding)re
 function pickCover(it){const f=document.createElement('input');f.type='file';f.accept='image/*';
  f.onchange=async()=>{const file=f.files[0];if(!file)return;try{const blob=await prepImage(file),name=attName();await saveAtt(name,blob);ATTURL[name]=URL.createObjectURL(blob);it.cover=name;colPut(it);if(CD&&CD!==it&&CD.k===it.k)CD=null;if(CALT&&CALT.k===it.k)CALT=null;save();render();toast('Cover updated')}catch(e){toast('Could not use that image')}};f.click()}
 // Rating an item marks it as finished (Read / Watched / Played), unless it was dropped.
+/* Series seasons: which seasons you've watched (seasons_watched: 1, 2, 3) out of how many (seasons_total). The list
+   comes from TVmaze (episodes and years per season) when the series is found there; otherwise the number of seasons
+   is set by hand. Checking the first season marks the series Watching, checking them all marks it Watched. */
+let SZN={};// TVmaze seasons by item key: {busy} | {list:[{n,eps,y1,y2}]} | {err}
+async function szLoad(it){const k=it.k;if(SZN[k])return;SZN[k]={busy:true};
+ try{let id=(it.source.match(/tvmaze\.com\/shows\/(\d+)/)||[])[1];if(!id){const r=await getJSON(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(it.title)}`).catch(()=>null);id=r&&r.id}
+  if(!id)throw new Error('not found');const se=await getJSON(`https://api.tvmaze.com/shows/${id}/seasons`);
+  const list=se.filter(x=>x.number>0).map(x=>({n:x.number,eps:x.episodeOrder||0,y1:(x.premiereDate||'').slice(0,4),y2:(x.endDate||'').slice(0,4)}));SZN[k]={list};
+  const cur=FS[k]&&colRead(k);if(cur&&list.length&&cur.sTot!==list.length){cur.sTot=list.length;cur.sw=cur.sw.filter(n=>n<=list.length);colPut(cur);save();if(CD&&CD.k===k){CD.sTot=cur.sTot;CD.sw=cur.sw}}}
+ catch(e){SZN[k]={err:true}}
+ if(view==='collections'&&CD&&CD.k===k)render()}
+const szProg=it=>{const t=it.sTot||0,w=(it.sw||[]).filter(n=>n<=t).length;return{t,w}};
+function szDetail(it){const c=SZN[it.k];if(!c)setTimeout(()=>szLoad(it),0);const {t,w}=szProg(it),list=c&&c.list&&c.list.length?c.list:[...Array(t)].map((_,i)=>({n:i+1}));
+ const head=`<div class="head" style="margin:0 0 8px"><h2 style="margin:0">Seasons</h2>${t?`<span class="meta">${w} of ${t} watched</span>`:''}</div>`;
+ const bar=t?`<div class="szbar" title="${w} of ${t} seasons"><i style="width:${Math.round(w/t*100)}%"></i></div>`:'';
+ const manual=!(c&&c.list&&c.list.length);
+ return `<section class="szsec">${head}${bar}${c&&c.busy?'<p class="meta">Looking up the seasons…</p>':''}
+${list.length?`<div class="szgrid">${list.map(x=>{const on=(it.sw||[]).includes(x.n);return `<button class="szc ${on?'on':''}" data-act="col:sz" data-val="${x.n}" aria-pressed="${on}"><span class="szck">${on?lineIco('M5 12.5l4.5 4.5L19 7'):''}</span><span class="szt"><b>Season ${x.n}</b>${x.eps||x.y1?`<span class="meta">${[x.eps?`${x.eps} episodes`:'',x.y1?(x.y2&&x.y2!==x.y1?`${x.y1}–${x.y2}`:x.y1):''].filter(Boolean).join(' · ')}</span>`:''}</span></button>`}).join('')}</div>`:''}
+<div class="row szfoot" style="margin:10px 0 0">${list.length?`<button class="x" data-act="col:szAll">${w===t&&t?'Clear all':'Mark all watched'}</button>`:''}${manual?`<span class="szman"><span class="meta">${c&&c.err?'Not found on TVmaze. ':''}Seasons</span><button class="cx" data-act="col:szN" data-val="-1" aria-label="One season fewer">−</button><b>${t}</b><button class="cx" data-act="col:szN" data-val="1" aria-label="One season more">+</button></span>`:''}</div></section>`}
+function szToggle(it,n){const w=new Set(it.sw||[]);w.has(n)?w.delete(n):w.add(n);it.sw=[...w].sort((a,b)=>a-b);const {t,w:cnt}=szProg(it);
+ if(cnt&&it.status==='want')colSetStatus(it,'doing');if(t&&cnt===t&&it.status!=='done'){colSetStatus(it,'done');toast(statLabel(it.type,'done'))}}
 function rateDone(it){if(it.rating&&it.status!=='done'&&it.status!=='dropped'){colSetStatus(it,'done');toast(statLabel(it.type,'done'))}}
 function colSetStatus(it,s){it.status=s;if(!fieldOn(it.type,'dates'))return;if(s==='doing'&&!it.started)it.started=TD();if(s==='done'){if(!it.finished)it.finished=TD();if(!it.started)it.started=it.finished}}
 
@@ -3469,7 +3490,7 @@ ${on('genres')?`<div class="meta cwide">Genres<div class="pval" style="margin-to
 ${L('Status')}<div class="moods seg">${CSTAT.map((s,i)=>`<button data-act="col:status" data-val="${s}" class="${it.status===s?'on':''}">${t.st[i]}</button>`).join('')}</div>
 ${on('rating')?L('Your rating')+stars(it.rating,1):''}
 ${on('dates')?`<div class="row"><label class="meta lab">Started <input type="date" data-colf="started" value="${esc(it.started)}"></label><label class="meta lab">Finished <input type="date" data-colf="finished" value="${esc(it.finished)}"></label></div>`:''}
-${it.type==='game'&&it.raId?raDetail(it):''}${it.type==='game'&&it.smId?smDetail(it):''}
+${it.type==='series'?szDetail(it):''}${it.type==='game'&&it.raId?raDetail(it):''}${it.type==='game'&&it.smId?smDetail(it):''}
 ${on('notes')?L('Notes')+`<textarea data-colf="body" class="cnotes" placeholder="Your thoughts, quotes, where you left off…">${esc(it.body)}</textarea>`:''}
 ${(qs=>`${L('Quotes and highlights')}${qs.map(x=>quoteCard(x,0)).join('')}<div class="qadd"><textarea id="qnew" placeholder="Add a quote or a moment you want to remember…" rows="2"></textarea><div class="row" style="margin:6px 0 0"><input id="qat" placeholder="${it.type==='book'?'Page (e.g. p. 42)':'Time or episode (e.g. 1:12:05)'}" style="flex:0 0 220px"><button class="g" data-act="col:quoteAdd">${lineIco('M12 5v14M5 12h14')}Add quote</button></div></div>`)(quotesRead().filter(x=>x.k===it.k))}
 <p class="meta">Added ${it.added?fmt(it.added):''}${on('source')&&/^https?:\/\//.test(it.source)?` · <button class="x" data-act="col:link" data-val="${esc(it.source)}" style="margin-left:-6px">Open on ${esc(hostOf(it.source))} ${sym('arrow-square-out')}</button>`:''}</p></div></div>`}
@@ -3511,6 +3532,9 @@ function colAct(a,b){colFlush();const v=b.dataset.val;if(a==='back'||a==='open'|
  else if(a==='altuse'){coverUse(+b.dataset.i);return}
  else if(a==='altsrc'){if(CALT)CALT.src=b.dataset.val||''}
  else if(a==='nocover'&&CD){CD.cover='';colPut(CD)}
+ else if(a==='sz'&&CD){szToggle(CD,+v);colPut(CD)}
+ else if(a==='szAll'&&CD){const {t,w}=szProg(CD);if(w===t){CD.sw=[]}else{CD.sw=[...Array(t)].map((_,i)=>i+1);if(CD.status!=='done'){colSetStatus(CD,'done');toast(statLabel(CD.type,'done'))}}colPut(CD)}
+ else if(a==='szN'&&CD){CD.sTot=Math.max(0,Math.min(99,(CD.sTot||0)+(+v)));CD.sw=(CD.sw||[]).filter(n=>n<=CD.sTot);colPut(CD)}
  else if(a==='dl'&&CD){CD.downloaded=CD.downloaded===v?'':v;colPut(CD)}
  else if(a==='fld'){const tp=b.dataset.type,id=b.dataset.id,cur=fieldsFor(tp).filter(f=>fieldOn(tp,f.id)).map(f=>f.id);CFG.colFields={...CFG.colFields,[tp]:cur.includes(id)?cur.filter(x=>x!==id):[...cur,id]};saveCfg()}
  else if(a==='fldReset'){CFG.colFields={};saveCfg()}
@@ -5170,7 +5194,7 @@ async function smLoadGame(appid,force){if(!smOn()||(!force&&SMG[appid]))return;S
   SMG[appid]={list:sch.map(a=>{const m=mine.get(a.name)||{};return{title:a.displayName||a.name,desc:a.description||(+a.hidden?'Hidden achievement':''),icon:+m.achieved===1?a.icon:a.icongray,got:+m.achieved===1,when:+m.unlocktime?new Date(m.unlocktime*1000).toISOString().slice(0,10):'',pct:pct.get(a.name)}})}}
  catch(e){SMG[appid]={err:String(e&&e.message||e)}}
  if(view==='collections')rerenderKeep()}
-const gameCoverBar=it=>{if(it.type!=='game')return '';const ra=it.raTotal>0,sm=!ra&&it.smTotal>0,got=ra?it.raGot:it.smGot,tot=ra?it.raTotal:it.smTotal,perfect=sm&&got===tot,medal=ra?raRank(it.raAward)>=3:perfect;
+const gameCoverBar=it=>{if(it.type==='series'){const {t,w}=szProg(it);return t&&w?`<span class="raprog ${w===t?'mast':''}" title="${w} of ${t} seasons watched"><i style="width:${Math.round(w/t*100)}%"></i></span>`:''}if(it.type!=='game')return '';const ra=it.raTotal>0,sm=!ra&&it.smTotal>0,got=ra?it.raGot:it.smGot,tot=ra?it.raTotal:it.smTotal,perfect=sm&&got===tot,medal=ra?raRank(it.raAward)>=3:perfect;
  if(!ra&&!sm)return '';return `<span class="raprog ${(ra&&raRank(it.raAward)>=4)||perfect?'mast':''}" title="${got} of ${tot} achievements${ra&&it.raAward?' · '+raAwardLabel(it.raAward):perfect?' · Perfect':''}"><i style="width:${Math.round(got/tot*100)}%"></i></span>${medal?`<span class="ramedal" title="${ra?raAwardLabel(it.raAward):'Perfect'}">${uiIco('trophy','🏆')}</span>`:''}`};
 function smDetail(it){const c=SMG[it.smId];if(!c&&smOn()&&TAURI)setTimeout(()=>smLoadGame(it.smId),0);const list=c&&c.list?c.list.slice().sort((a,b)=>(b.got-a.got)||(b.got?String(b.when).localeCompare(String(a.when)):(b.pct||0)-(a.pct||0))):[];
  const tot=it.smTotal>0?it.smTotal:0,pct=tot?Math.round(it.smGot/tot*100):0;
