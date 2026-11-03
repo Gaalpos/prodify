@@ -212,10 +212,10 @@ const setMood=(d,n)=>{let s=FS[jp(d)]||'';
  FS[jp(d)]=s};
 const addEntry=(d,p,t,time)=>{const s=FS[jp(d)]||`---\ndate: ${d}\n---\n`;
  FS[jp(d)]=s.replace(/\n+$/,'')+`\n\n## ${time||clock()}${p?' — '+p:''}\n\n${t.trim()}\n`};
-const TRE=/^- \[([ xX])\] (.*?)(?: \(due: (\d{4}-\d{2}-\d{2})\))?(?: \(remind: (\d{4}-\d{2}-\d{2} \d{2}:\d{2})\))?(?: \(project: ([^)]+)\))?(?: \(list: ([^)]+)\))?(?: \(added: (\d{4}-\d{2}-\d{2})\))?(?: \(done: (\d{4}-\d{2}-\d{2})\))?(?: \(status: (doing)\))?(?: \(repeat: (daily|weekdays|weekly|monthly|yearly)\))?(?: \(priority: (high|medium|low)\))?\s*$/,ERE=/^- (\d{4}-\d{2}-\d{2}): (.*)$/;
+const TRE=/^- \[([ xX])\] (.*?)(?: \(due: (\d{4}-\d{2}-\d{2})\))?(?: \(remind: (\d{4}-\d{2}-\d{2} \d{2}:\d{2})\))?(?: \(project: ([^)]+)\))?(?: \(list: ([^)]+)\))?(?: \(added: (\d{4}-\d{2}-\d{2})\))?(?: \(done: (\d{4}-\d{2}-\d{2})\))?(?: \(status: ([a-z0-9-]{1,40})\))?(?: \(repeat: (daily|weekdays|weekly|monthly|yearly)\))?(?: \(priority: (high|medium|low)\))?\s*$/,ERE=/^- (\d{4}-\d{2}-\d{2}): (.*)$/;
 const SRE=/^\s+- \[([ xX])\] (.*?)\s*$/;
 function parseTasks(s){const out=[];for(const l of s.split('\n')){const m=l.match(TRE);
- if(m)out.push({i:out.length,done:m[1]!==' ',title:m[2],due:m[3]||'',rem:m[4]||'',proj:m[5]||'',list:m[6]||'',added:m[7]||'',doneOn:m[8]||'',doing:m[9]==='doing',rep:m[10]||'',pri:m[11]||'',subs:[]});
+ if(m)out.push({i:out.length,done:m[1]!==' ',title:m[2],due:m[3]||'',rem:m[4]||'',proj:m[5]||'',list:m[6]||'',added:m[7]||'',doneOn:m[8]||'',col:m[9]||'',doing:m[9]==='doing',rep:m[10]||'',pri:m[11]||'',subs:[]});
  else{const x=l.match(SRE);if(x&&out.length)out[out.length-1].subs.push({done:x[1]!==' ',title:x[2]})}}return out}
 const tasks=()=>parseTasks(FS['tasks.md']||'');
 /* Recurring tasks: "(repeat: daily|weekdays|weekly|monthly|yearly)". Checking one off adds the next one (same title,
@@ -241,7 +241,7 @@ const nlSummary=n=>[n.due?(n.due===TD()?'Today':n.due===dAdd(TD(),1)?'Tomorrow':
 document.addEventListener('input',e=>{const el=e.target;if(!(el.id==='tt'||el.id==='ptt'||(el.dataset&&el.dataset.tca!==undefined)))return;const n=nlTask(el.value),sm=el.value.trim()?nlSummary(n):'';
  const host=el.closest('.rnline,.row')||el.parentElement;let h=host.parentElement.querySelector(':scope > .nlhint');if(!sm){if(h)h.remove();return}
  if(!h){h=document.createElement('div');h.className='nlhint meta';host.insertAdjacentElement('afterend',h)}h.textContent='→ '+n.title+' · '+sm});
-const putTasks=ts=>{FS['tasks.md']='# Tasks\n\n'+ts.map(t=>`- [${t.done?'x':' '}] ${t.title}${t.due?` (due: ${t.due})`:''}${t.rem?` (remind: ${t.rem})`:''}${t.proj?` (project: ${t.proj})`:''}${t.list?` (list: ${t.list})`:''}${t.added?` (added: ${t.added})`:''}${t.done&&t.doneOn?` (done: ${t.doneOn})`:''}${!t.done&&t.doing?' (status: doing)':''}${t.rep?` (repeat: ${t.rep})`:''}${t.pri?` (priority: ${t.pri})`:''}\n`+(t.subs||[]).map(s=>`  - [${s.done?'x':' '}] ${s.title}\n`).join('')).join('')};
+const putTasks=ts=>{FS['tasks.md']='# Tasks\n\n'+ts.map(t=>`- [${t.done?'x':' '}] ${t.title}${t.due?` (due: ${t.due})`:''}${t.rem?` (remind: ${t.rem})`:''}${t.proj?` (project: ${t.proj})`:''}${t.list?` (list: ${t.list})`:''}${t.added?` (added: ${t.added})`:''}${t.done&&t.doneOn?` (done: ${t.doneOn})`:''}${!t.done&&(t.col||(t.doing?'doing':''))?` (status: ${t.col||'doing'})`:''}${t.rep?` (repeat: ${t.rep})`:''}${t.pri?` (priority: ${t.pri})`:''}\n`+(t.subs||[]).map(s=>`  - [${s.done?'x':' '}] ${s.title}\n`).join('')).join('')};
 // Events: "- 2026-10-22: Title" (all day) or "- 2026-10-22: 09:00-10:30 Title" (timed; the end time is optional).
 const ETM=/^(\d{1,2}:\d{2})(?:\s*[-–]\s*(\d{1,2}:\d{2}))?\s+(.+)$/,h5=x=>x?x.padStart(5,'0'):'';
 // Weekly repeats can skip weeks and pick weekdays: "(repeat: every 2 weeks on mon,tue,wed,thu,fri)" (rotating shifts).
@@ -2343,7 +2343,7 @@ const swCustom=(cur,attr,cls)=>{const own=!!cur&&!LCOLORS.includes(cur);return `
 const listKey=id=>'lists/'+id+'.md';
 function getList(id){const f=FS[listKey(id)]?readNote(FS[listKey(id)]).fm:{},l={id,...(LDEF[id]||{name:id,symbol:'list-bullets',emoji:'📋',color:'#6f7fb0',pinned:'false',order:'99'}),...f};
  if(!/^#[0-9a-f]{3,8}$/i.test(l.color))l.color='#6f7fb0';return l}
-const putList=l=>{FS[listKey(l.id)]=writeNote({fm:{name:l.name,symbol:l.symbol,emoji:l.emoji,color:l.color,pinned:String(l.pinned),order:String(l.order)},body:''})};
+const putList=l=>{FS[listKey(l.id)]=writeNote({fm:{name:l.name,symbol:l.symbol,emoji:l.emoji,color:l.color,pinned:String(l.pinned),order:String(l.order),...(l.columns?{columns:String(l.columns)}:{})},body:''})};
 const userLists=()=>keys('lists/').map(k=>k.slice(6,-3)).filter(id=>!SMART.includes(id)).map(getList).sort((a,b)=>(+a.order||99)-(+b.order||99)||alpha(a.name,b.name));
 const allLists=()=>[...SMART.map(getList),...userLists()].sort((a,b)=>(+a.order||99)-(+b.order||99)||alpha(a.name,b.name));
 const listOpts=sel=>'<option value="">No list</option>'+userLists().map(l=>`<option value="${esc(l.id)}" ${l.id===sel?'selected':''}>${esc(l.name)}</option>`).join('');
@@ -2426,12 +2426,35 @@ function eqSet(i,q){const ts=tasks(),t=ts[i];if(!t||eqOf(t)===q)return;const msg
  if(urg&&!tUrgent(t)){t.due=TD();msg.push('due today')}
  else if(!urg&&tUrgent(t)){if(q===4&&!t.rep){t.due='';msg.push('no due date')}else{t.due=dAdd(TD(),7);msg.push('due '+fmt(t.due))}if(t.rem&&t.rem.slice(0,10)<=dAdd(TD(),2))t.rem=''}
  putTasks(ts);save();toast(`${EQ[q-1][1]} · ${msg.join(', ')}`)}
-const KCOLS=[['todo','To do',x=>!x.done&&!x.doing],['doing','Doing',x=>!x.done&&x.doing],['done','Done',x=>x.done]];
-const kcard=(x,col)=>{const c=x.list&&FS[listKey(x.list)]?vivid(getList(x.list).color):'var(--tc,var(--ac))',subs=x.subs||[];
+/* Board columns, per list (and per project): the first column holds tasks with no status, the last one ("done") the
+   completed ones, and any columns in between are a task's "(status: <id>)". A user list keeps its columns in its list
+   file ("columns: todo:To do|doing:Doing|done:Done"); built-in lists and projects keep theirs in settings. Columns can
+   be renamed (double-click the name), added (before Done) and deleted (not the first or Done; their tasks go back to the
+   first column). A status no column of this board has shows in the first column. */
+const KDEF=[{id:'todo',name:'To do'},{id:'doing',name:'Doing'},{id:'done',name:'Done'}];
+const kFile=key=>key.startsWith('l:')&&FS[listKey(key.slice(2))]?key.slice(2):null;
+const kParse=t=>String(t||'').split('|').map(x=>{const i=x.indexOf(':');return i>0?{id:x.slice(0,i).trim(),name:x.slice(i+1).trim()}:null}).filter(c=>c&&/^[a-z0-9-]{1,40}$/.test(c.id)&&c.name);
+function kCols(key){const f=kFile(key);let c=f?kParse(getList(f).columns):((CFG.kbCols||{})[key]||[]).map(x=>({...x}));
+ if(!c.length)c=KDEF.map(x=>({...x}));if(c[c.length-1].id!=='done')c.push({id:'done',name:'Done'});if(c[0].id==='done')c.unshift({id:'todo',name:'To do'});return c}
+function kColsSave(key,cols){const f=kFile(key);if(f){const l=getList(f);l.columns=cols.map(c=>`${c.id}:${c.name.replace(/[|:]/g,' ')}`).join('|');putList(l);save()}else{CFG.kbCols={...(CFG.kbCols||{}),[key]:cols};saveCfg()}}
+let KED=null;// the column being renamed: {key, id}
+const kcCtx=()=>{const [key,id]=ctxK.slice(3).split('|'),cols=kCols(key),fixed=cols[0].id===id||id==='done';return `<button role="menuitem" data-ctx="kcren">Rename</button>${fixed?'':`<hr class="ctxhr"><button role="menuitem" class="danger" data-ctx="kcdel">Delete column</button>`}`};
+document.addEventListener('dblclick',e=>{const n=e.target.closest&&e.target.closest('[data-kcolname]');if(!n)return;KED={key:kKeyOf(n),id:n.dataset.kcolname};render();const i=$('kren');if(i){i.focus();i.select()}});
+document.addEventListener('keydown',e=>{if(e.target.id!=='kren'||!KED)return;if(e.key==='Enter'){e.preventDefault();kColRename(KED.key,KED.id,e.target.value)}else if(e.key==='Escape'){e.preventDefault();KED=null;render()}});
+document.addEventListener('focusout',e=>{if(e.target.id==='kren'&&KED)kColRename(KED.key,KED.id,e.target.value)});
+const kcard=(x,col,cols)=>{const c=x.list&&FS[listKey(x.list)]?vivid(getList(x.list).color):'var(--tc,var(--ac))',subs=x.subs||[],ix=cols.findIndex(y=>y.id===col),L0=cols[ix-1],R0=cols[ix+1];
  return `<div class="kcard" data-ki="${x.i}" data-tk="${x.i}" style="--kc:${c}"><span class="kt" data-notr>${esc(x.title)}</span>${x.due||x.rem||subs.length?`<span class="kmeta">${remDue(x)}${subs.length?`<span class="meta">${subs.filter(y=>y.done).length}/${subs.length}</span>`:''}</span>`:''}
-<span class="kmv">${col!=='todo'?`<button class="cx" data-act="kMove" data-i="${x.i}" data-val="${col==='done'?'doing':'todo'}" aria-label="Move left" title="Move left">${lineIco('M15 5l-7 7 7 7')}</button>`:''}${col!=='done'?`<button class="cx" data-act="kMove" data-i="${x.i}" data-val="${col==='todo'?'doing':'done'}" aria-label="Move right" title="Move right">${lineIco('M9 5l7 7-7 7')}</button>`:''}</span></div>`};
-const kBoard=ts=>`<div class="kanban">${KCOLS.map(([id,l,f])=>{const it=ts.filter(f).sort(id==='done'?(a,b)=>(b.doneOn||'').localeCompare(a.doneOn||''):(a,b)=>(a.due||'9')<(b.due||'9')?-1:1);return `<div class="kcol k-${id}" data-kcol="${id}"><div class="khead"><b>${l}</b><span class="meta">${it.length}</span></div><div class="kdrop">${it.map(x=>kcard(x,id)).join('')||'<p class="kempty meta">Drop tasks here</p>'}</div></div>`}).join('')}</div>`;
-function kSet(i,col){const ts=tasks(),t=ts[i];if(!t)return;if(col==='done'){if(!t.done){t.done=true;t.doneOn=TD()}t.doing=false}else{t.done=false;t.doneOn='';t.doing=col==='doing'}putTasks(ts)}
+<span class="kmv">${L0?`<button class="cx" data-act="kMove" data-i="${x.i}" data-val="${esc(L0.id)}" aria-label="Move to ${esc(L0.name)}" title="Move to ${esc(L0.name)}">${lineIco('M15 5l-7 7 7 7')}</button>`:''}${R0?`<button class="cx" data-act="kMove" data-i="${x.i}" data-val="${esc(R0.id)}" aria-label="Move to ${esc(R0.name)}" title="Move to ${esc(R0.name)}">${lineIco('M9 5l7 7-7 7')}</button>`:''}</span></div>`};
+const kBoard=(ts,key='l:all')=>{const cols=kCols(key),first=cols[0].id,known=new Set(cols.map(c=>c.id)),colOf=x=>x.done?'done':x.col&&known.has(x.col)&&x.col!=='done'?x.col:first;
+ return `<div class="kanban" data-kkey="${esc(key)}">${cols.map((c,ci)=>{const it=ts.filter(x=>colOf(x)===c.id).sort(c.id==='done'?(a,b)=>(b.doneOn||'').localeCompare(a.doneOn||''):(a,b)=>(a.due||'9')<(b.due||'9')?-1:1),fixed=ci===0||c.id==='done',ed=KED&&KED.key===key&&KED.id===c.id;
+  return `<div class="kcol k-${c.id==='todo'||c.id==='doing'||c.id==='done'?c.id:'custom'}" data-kcol="${esc(c.id)}"><div class="khead">${ed?`<input class="kren" id="kren" value="${esc(c.name)}" aria-label="Column name" maxlength="40">`:`<b class="kname" data-kcolname="${esc(c.id)}" title="Double-click to rename" data-notr>${esc(c.name)}</b>`}<span class="meta">${it.length}</span><button class="cx kcolm" data-act="kColMenu" data-val="${esc(c.id)}" aria-label="Column options" title="Rename${fixed?'':' or delete'}">${lineIco('M5 12h.01M12 12h.01M19 12h.01')}</button></div><div class="kdrop">${it.map(x=>kcard(x,c.id,cols)).join('')||'<p class="kempty meta">Drop tasks here</p>'}</div></div>`}).join('')}<button class="kaddcol" data-act="kColAdd" title="Add a column before Done">${lineIco('M12 5v14M5 12h14')}<span>Add column</span></button></div>`};
+const kKeyOf=el=>(el.closest('[data-kkey]')||{dataset:{}}).dataset.kkey||'l:all';
+function kColRename(key,id,name){name=String(name||'').replace(/[|:]/g,' ').trim().slice(0,40);KED=null;if(!name){render();return}const cols=kCols(key),c=cols.find(x=>x.id===id);if(c&&c.name!==name){c.name=name;kColsSave(key,cols)}render()}
+function kColAdd(key){const cols=kCols(key),base=(CFG.lang==='es'?'Columna':'Column'),n=cols.length-1;let id='c'+Date.now().toString(36);cols.splice(cols.length-1,0,{id,name:`${base} ${n}`});kColsSave(key,cols);KED={key,id};render();const i=$('kren');if(i){i.focus();i.select()}}
+function kColDel(key,id){const cols=kCols(key),c=cols.find(x=>x.id===id),ts=tasks(),n=ts.filter(t=>!t.done&&t.col===id).length;if(!c||id==='done'||cols[0].id===id)return;
+ askConfirm({title:`Delete the “${c.name}” column?`,text:n?(n===1?`Its task moves back to “${cols[0].name}”.`:`Its ${n} tasks move back to “${cols[0].name}”.`):'It has no tasks.',ok:'Delete'}).then(ok=>{if(!ok)return;
+  if(n){ts.forEach(t=>{if(!t.done&&t.col===id){t.col='';t.doing=false}});putTasks(ts);save()}kColsSave(key,cols.filter(x=>x.id!==id));render();toast('Column deleted')})}
+function kSet(i,col,key){const ts=tasks(),t=ts[i];if(!t)return;const first=key?kCols(key)[0].id:'todo';if(col==='done'){if(!t.done){t.done=true;t.doneOn=TD()}t.doing=false;t.col=''}else{t.col=col===first||col==='todo'?'':col;t.doing=t.col==='doing';t.done=false;t.doneOn='';t.doing=col==='doing'}putTasks(ts)}
 // Dragging a card uses pointer events (native drag and drop is unreliable inside the app window).
 let kDrag=null;
 document.addEventListener('pointerdown',e=>{const c=e.button===0&&e.target.closest&&e.target.closest('.kcard,.emq .rrow');if(!c||e.target.closest('button,input,textarea,select'))return;kDrag={c,i:+(c.dataset.ki||c.dataset.tk),x:e.clientX,y:e.clientY,on:false,g:null}});
@@ -2439,7 +2462,7 @@ document.addEventListener('pointermove',e=>{if(!kDrag)return;const dx=e.clientX-
  if(!kDrag.on){if(Math.hypot(dx,dy)<6)return;kDrag.on=true;const r=kDrag.c.getBoundingClientRect(),g=kDrag.c.cloneNode(true);g.classList.add('kghost');const z=cz();g.style.width=r.width/z+'px';g.style.left=r.left/z+'px';g.style.top=r.top/z+'px';document.body.appendChild(g);kDrag.g=g;kDrag.r=r;kDrag.c.classList.add('dragging');document.body.classList.add('kdragging')}
  kDrag.g.style.transform=`translate(${dx/cz()}px,${dy/cz()}px) rotate(1.5deg)`;const t=document.elementFromPoint(e.clientX,e.clientY),col=t&&t.closest&&t.closest('.kcol,.emq');document.querySelectorAll('.kcol.over,.emq.over').forEach(x=>x!==col&&x.classList.remove('over'));if(col)col.classList.add('over')});
 document.addEventListener('pointerup',e=>{if(!kDrag)return;const d=kDrag;kDrag=null;if(!d.on)return;d.g.remove();document.body.classList.remove('kdragging');document.querySelectorAll('.kcol.over,.emq.over').forEach(x=>x.classList.remove('over'));d.c.classList.remove('dragging');
- const t=document.elementFromPoint(e.clientX,e.clientY),col=t&&t.closest&&t.closest('.kcol,.emq');if(col&&col.dataset.kcol){kSet(d.i,col.dataset.kcol);save();render()}else if(col&&col.dataset.eq){eqSet(d.i,+col.dataset.eq);render()}
+ const t=document.elementFromPoint(e.clientX,e.clientY),col=t&&t.closest&&t.closest('.kcol,.emq');if(col&&col.dataset.kcol){kSet(d.i,col.dataset.kcol,kKeyOf(col));save();render()}else if(col&&col.dataset.eq){eqSet(d.i,+col.dataset.eq);render()}
  const stop=ev=>{ev.stopPropagation();ev.preventDefault()};document.addEventListener('click',stop,{capture:true,once:true});setTimeout(()=>document.removeEventListener('click',stop,{capture:true}),50)});
 const listView=id=>{if(id==='completed')return doneView(getList(id));if(boardOn('l:'+id))return listBoard(id);if(matrixOn('l:'+id))return listMatrix(id);const l=getList(id),all=tasks(),ts=listTasks(id,all),o=ts.filter(x=>!x.done).sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1),d=ts.filter(x=>x.done).sort((a,b)=>(b.doneOn||'').localeCompare(a.doneOn||'')),lab='display:flex;gap:8px;align-items:center;flex:1;min-width:200px';
  return `<div class="rlist" style="--tc:${vivid(l.color)}">${remHead(l,`${o.length} open`)}
@@ -2457,7 +2480,7 @@ ${eMatrix(ts)}</div>`};
 const listBoard=id=>{const l=getList(id),ts=listTasks(id,tasks()),o=ts.filter(x=>!x.done);
  return `<div class="rlist" style="--tc:${vivid(l.color)}">${remHead(l,`${o.length} open`)}${kbTog('l:'+id)}
 <div class="rrow rnew"><span class="rchk ghost" aria-hidden="true"></span><div class="rt"><div class="rnline"><input id="tt" class="rin" placeholder="New task" aria-label="New task"><button class="b tick" data-act="addT" aria-label="Add task" title="Add task">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div><input id="tl" type="hidden" value="${SMART.includes(id)?'':esc(id)}"><input id="td" type="hidden" value="${id==='today'?TD():''}"></div></div>
-${kBoard(ts)}</div>`};
+${kBoard(ts,'l:'+id)}</div>`};
 V.tasks=()=>{if(curList&&!SMART.includes(curList)&&!FS[listKey(curList)])curList=null;return LD?newListModal():curList?listView(curList):tasksHome()};
 
 /* Calendar: Month, Week and Day views (CFG.calView). Week and Day show a time grid: all-day events and tasks due on top,
@@ -2808,7 +2831,7 @@ ${(pk=>`${L('Icon')}<div class="row" style="margin:0"><button class="g" data-act
  const pb=boardOn('p:'+p.id),pm=matrixOn('p:'+p.id);
  const tk=secOn('tasks')?`<div class="head" style="margin:0 0 6px"><h2 class="lhead" style="margin:0">Tasks</h2>${kbTog('p:'+p.id)}</div>${pb||pm?'':open.map(remRow).join('')}
 <div class="rrow rnew"><span class="rchk ghost" aria-hidden="true"></span><div class="rt"><div class="rnline"><input id="ptt" class="rin" placeholder="New task" aria-label="New task"><input id="ptd" type="date" class="pdue" aria-label="Due date" title="Due date"><button class="b tick" data-act="addPT" aria-label="Add task" title="Add task">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div></div></div>
-${pb?kBoard(ts):pm?eMatrix(ts):done.length?`<button class="x pdonet" data-act="pDoneT" aria-expanded="${pDone}">${pDone?'Hide':'Show'} ${done.length} completed</button>${pDone?done.map(remRow).join(''):''}`:''}
+${pb?kBoard(ts,'p:'+p.id):pm?eMatrix(ts):done.length?`<button class="x pdonet" data-act="pDoneT" aria-expanded="${pDone}">${pDone?'Hide':'Show'} ${done.length} completed</button>${pDone?done.map(remRow).join(''):''}`:''}
 ${free.length?`<div class="row plink"><select id="lt" aria-label="Existing task">${free.map(t=>`<option value="${t.i}">${esc(t.title)}</option>`).join('')}</select><button class="g" data-act="linkT">Link task</button></div>`:''}`:'';
  const pf=pfSection(p),msx=msSection(p);
  const nt2=secOn('notes')?`<div class="head" style="margin:26px 0 10px"><h2 class="lhead" style="margin:0">Notes</h2><button class="circ" data-act="pNoteT" aria-label="New note" title="New note" aria-pressed="${pNoteNew}">${lineIco('M12 5v14M5 12h14')}</button></div>
@@ -4318,7 +4341,9 @@ else if(a==='tog'){const ts=tasks(),t=ts[i];t.done=!t.done;t.doneOn=t.done?TD():
  if(t.done&&t.rep){const base=t.due||TD(),nd=repNext(base<TD()&&t.rep!=='yearly'&&t.rep!=='monthly'?TD():base,t.rep);ts.push({...t,done:false,doneOn:'',doing:false,due:nd,rem:t.rem?`${nd} ${t.rem.slice(11)}`:'',added:TD(),subs:(t.subs||[]).map(x=>({...x,done:false}))});t.rep='';toast(`Next: ${fmt(nd)}`)}
  putTasks(ts)}
 else if(a==='boardTog'){CFG.boards={...(CFG.boards||{})};const md=b.dataset.mode;if(md==='board')CFG.boards[b.dataset.val]=true;else if(md==='matrix')CFG.boards[b.dataset.val]='matrix';else delete CFG.boards[b.dataset.val];saveCfg()}
-else if(a==='kMove'){kSet(i,b.dataset.val)}
+else if(a==='kMove'){kSet(i,b.dataset.val,kKeyOf(b))}
+else if(a==='kColAdd'){kColAdd(kKeyOf(b));return}
+else if(a==='kColMenu'){const r=b.getBoundingClientRect();openCtx('kc:'+kKeyOf(b)+'|'+b.dataset.val,r.left,r.bottom+4);return}
 else if(a==='delT'){if(CFG.confirmTask&&armed!=='task:'+i)armed='task:'+i;else{const ts=tasks();ts.splice(i,1);putTasks(ts);armed=null}}
 else if(a==='set'&&!ONB&&b.dataset.s==='homeLayout'){homeLayoutSet(b.dataset.val);return}
 else if(a==='set'&&ONB){const s2=b.dataset.s;let val=b.dataset.val;if(s2==='week'||s2==='size')val=+val;CFG[s2]=val;saveCfg();apply();render();onbShow();return}
@@ -4546,7 +4571,7 @@ function taskCtxAct(i,a,v){const ts=tasks(),t=ts[i];if(!t){closeCtx();return}
  if(a==='tdel'&&!ctxArm){ctxArm=true;const m=$('ctx');m.innerHTML=ctxHTML();m.querySelector('[data-ctx="tdel"]').focus();return}
  closeCtx();
  if(a==='tdone'){runAct('tog',i);return}if(a==='tedit'){runAct('editT',i);return}if(a==='tsub'){runAct('subT',i);return}
- if(a==='tdoing'){t.doing=!t.doing;toast(t.doing?'In progress':'No longer in progress')}
+ if(a==='tdoing'){t.doing=!t.doing;t.col=t.doing?'doing':'';toast(t.doing?'In progress':'No longer in progress')}
  else if(a==='tfocus'){const ids=prioToday().slice(),k=tKey(t);CFG.prio={d:TD(),ids:ids.includes(k)?ids.filter(x=>x!==k):[...ids,k].slice(0,3)};saveCfg();toast(ids.includes(k)?'Removed from focus session':'Added to focus session');render();return}
  else if(a==='tdue'){const hadRep=!v&&!!t.rep;t.due=v;if(hadRep)t.rep='';toast(v?`Due ${v===TD()?'today':v===dAdd(TD(),1)?'tomorrow':fmt(v)}`:hadRep?'Due date removed · it no longer repeats':'Due date removed')}
  else if(a==='timp'){t.pri=t.pri==='high'?'':'high';toast(t.pri?'Marked as important':'No longer important')}
@@ -4562,7 +4587,7 @@ const projCtx=()=>{const p=getP(ctxK.slice(3)),c=pColor(p),own=/^#[0-9a-f]{6}$/i
 async function projDel(id){const p=getP(id);if(!FS['projects/'+id+'.md'])return;
  if(CFG.confirmProject!==false&&!await askConfirm({title:'Delete this project?',text:`“${p.name}” will be deleted. Its tasks and notes are kept.`}))return;
  putTasks(tasks().map(t=>t.proj===id?{...t,proj:''}:t));delete FS['projects/'+id+'.md'];if(curP===id){curP=null;edP=false}armed=null;save();render();toast('Project deleted')}
-const ctxHTML=()=>ctxK==='hl'?hlCtx():ctxK.startsWith('hp:')?hpCtx():ctxK==='navbar'?navbarCtx():ctxK.startsWith('pj:')?projCtx():ctxK.startsWith('bi:')?hbCtx():ctxK.startsWith('hc:')?homeCtx():ctxK.startsWith('task:')?taskCtx():ctxK.startsWith('st:')?stCtx():ctxK.startsWith('cat:')?catCtx():ctxK.startsWith('nav:')?navCtx():ctxK.startsWith('col:')?colCtx():ctxK.startsWith('list:')?(l=>`<button role="menuitem" data-ctx="ledit">Edit details</button><button role="menuitem" data-ctx="lpin">${l.pinned==='true'?'Unpin':'Pin'}</button>${SMART.includes(l.id)?'':`<button role="menuitem" class="danger" data-ctx="ldel">${ctxArm?'Click again to delete':'Delete list'}</button>`}`)(getList(ctxK.slice(5))):`<button role="menuitem" data-ctx="pin">${isPinned(ctxK)?'Unpin':'Pin'}</button><button role="menuitem" data-ctx="arch">${isArch(ctxK)?'Unarchive':'Archive'}</button><button role="menuitem" class="danger" data-ctx="del">${trashable(ctxK)?'Move to Trash…':'Delete…'}</button>`;
+const ctxHTML=()=>ctxK.startsWith('kc:')?kcCtx():ctxK==='hl'?hlCtx():ctxK.startsWith('hp:')?hpCtx():ctxK==='navbar'?navbarCtx():ctxK.startsWith('pj:')?projCtx():ctxK.startsWith('bi:')?hbCtx():ctxK.startsWith('hc:')?homeCtx():ctxK.startsWith('task:')?taskCtx():ctxK.startsWith('st:')?stCtx():ctxK.startsWith('cat:')?catCtx():ctxK.startsWith('nav:')?navCtx():ctxK.startsWith('col:')?colCtx():ctxK.startsWith('list:')?(l=>`<button role="menuitem" data-ctx="ledit">Edit details</button><button role="menuitem" data-ctx="lpin">${l.pinned==='true'?'Unpin':'Pin'}</button>${SMART.includes(l.id)?'':`<button role="menuitem" class="danger" data-ctx="ldel">${ctxArm?'Click again to delete':'Delete list'}</button>`}`)(getList(ctxK.slice(5))):`<button role="menuitem" data-ctx="pin">${isPinned(ctxK)?'Unpin':'Pin'}</button><button role="menuitem" data-ctx="arch">${isArch(ctxK)?'Unarchive':'Archive'}</button><button role="menuitem" class="danger" data-ctx="del">${trashable(ctxK)?'Move to Trash…':'Delete…'}</button>`;
 // Saves a copy of a Storage image or PDF, named after its title (the desktop app asks where to save it).
 async function stDownload(x){const ext=(x.att.match(/\.[a-z0-9]+$/i)||[''])[0],name=((x.title||'').replace(/[\\/:*?"<>|]+/g,' ').trim()||'file')+ext;
  try{if(TAURI&&(ACCT||STORE_DB)){const u=await attPlain(x.att);if(u&&await TAURI.invoke('save_download',{name,data:u8b64(u)}))toast('Saved '+name);return}if(TAURI){if(await TAURI.invoke('export_attachment',{name:x.att,saveAs:name}))toast('Saved '+name);return}
@@ -4616,6 +4641,7 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
   else if(a==='hcwx'){CFG.wxShow=CFG.wxShow===false;saveCfg();render();return}
   CFG[hcKey()]=o;saveCfg();render();return}
  if(k&&k.startsWith('hp:')){const i=+k.slice(3),a=c.dataset.ctx;closeCtx();if(a==='hpren'){hpEdit=i;render();const n=$('hpname');if(n){n.focus();n.select()}}else if(a==='hpdel')hpDel(i);else if(a==='hpleft')hpMove(i,-1);else if(a==='hpright')hpMove(i,1);return}
+ if(k&&k.startsWith('kc:')){const [key,id]=k.slice(3).split('|'),a=c.dataset.ctx;closeCtx();if(a==='kcren'){KED={key,id};render();const i=$('kren');if(i){i.focus();i.select()}}else if(a==='kcdel')kColDel(key,id);return}
  if(k==='hl'){closeCtx();CFG.hlColor=c.dataset.v;saveCfg();document.querySelectorAll('[data-md="mark"]').forEach(b=>b.innerHTML=hlIco());const ta=$('nb');if(ta&&ta.selectionEnd>ta.selectionStart)mdDo('mark');else if(ta)ta.focus();return}
  if(k==='navbar'){const a=c.dataset.ctx;closeCtx();if(a==='nunhid'){navHidSet(c.dataset.v,false);render();return}if(a==='nbshow'&&CFG.navAuto)navAutoSet(false);if(a==='nbhide'&&!CFG.navAuto)navAutoSet(true);return}
  if(k&&k.startsWith('cat:')){const n=k.slice(4),a=c.dataset.ctx;

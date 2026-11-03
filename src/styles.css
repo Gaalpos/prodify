@@ -2539,3 +2539,19 @@ body.shine-rainbow .ccov::after{
 .colbar .coltop{flex:1 1 220px;max-width:300px}
 .colctl .cardsz input[type=range]{width:96px}
 .colctl .moods.seg button{padding:5px 11px;font-size:14px}
+/* Boards with any number of columns: a row that scrolls sideways when it gets long, "Add column" at its end */
+.kanban{display:flex;align-items:flex-start;overflow-x:auto;padding-bottom:4px}
+.kanban>.kcol{flex:1 0 240px;min-width:240px}
+.k-custom .khead b::before{background:#5b9bd5}
+.khead{gap:6px}.khead .kname{flex:1;min-width:0;cursor:text;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.khead>.meta{flex:none}
+.kcolm{width:26px;height:26px;padding:0;display:grid;place-items:center;border-radius:50%;opacity:.55;flex:none}.kcolm:hover,.kcolm:focus-visible{opacity:1}.kcolm .sym{width:16px;height:16px}
+.kren{flex:1;min-width:0;padding:4px 8px;font-size:14px;font-weight:700;border-radius:8px}
+.kaddcol{all:unset;cursor:pointer;flex:0 0 auto;display:flex;align-items:center;gap:6px;align-self:stretch;min-height:120px;padding:0 14px;border-radius:14px;border:1px dashed var(--line);color:var(--mut);font-size:14px;writing-mode:horizontal-tb}
+.kaddcol:hover{color:var(--ink);border-color:var(--ac)}.kaddcol .sym{width:16px;height:16px}
+@media (max-width:700px){.kanban{flex-direction:column;align-items:stretch;overflow-x:visible}.kanban>.kcol{flex:none;min-width:0}.kaddcol{min-height:0;padding:12px 14px;justify-content:center}}
+/* the main area may shrink below wide content (a long board), which then scrolls inside itself */
+#main{min-width:0}
+.kanban>.kcol{flex:1 0 210px;min-width:210px}
+.kaddcol{padding:0;width:44px;justify-content:center}.kaddcol span{display:none}
+@media (max-width:700px){.kaddcol{width:auto;padding:12px 14px}.kaddcol span{display:inline}}
