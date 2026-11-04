@@ -1787,8 +1787,8 @@ const propRow=(k,v,tpl)=>{const t=ptype(k,v),e=esc(k);let val;
  else val=`<input class="pinp" data-np="${e}" value="${esc(v)}"${t==='number'?' inputmode="decimal"':''} placeholder="Empty" aria-label="${e}">`;
  return `<div class="prow"><span class="pname">${sym(PICON[t])}<span title="${e}">${e}</span><button class="cx prm" data-act="npRm" data-p="${e}" aria-label="Remove property ${e}" title="Remove property">×</button></span><span class="pval">${val}</span></div>`};
 const propsPanel=()=>{const n=draft(),tpl=isTplKey(n.k||'');
- return `<div class="props"><h3 class="ptitle">Properties</h3>${Object.entries(n.fm).filter(([k])=>k!=='pinned').map(([k,v])=>propRow(k,v,tpl)).join('')}
-${addProp?`<div class="prow"><span class="pname"><input id="npName" class="pinp" value="${esc(npNameDraft)}" placeholder="Property name" list="dl-pnames" aria-label="Property name"></span><span class="pval"><div class="moods seg">${['text','list','number','checkbox','date'].map(t=>`<button type="button" data-act="npType" data-val="${t}" class="${npT===t?'on':''}" aria-pressed="${npT===t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div><button class="g" data-act="npAdd">Add</button><button class="x" data-act="npCancel">Cancel</button></span></div>`:`<button class="x padd" data-act="npNew">+ Add property</button>`}</div>`};
+ return `<div class="props"><h3 class="ptitle">Properties</h3><div class="pcard">${Object.entries(n.fm).filter(([k])=>k!=='pinned').map(([k,v])=>propRow(k,v,tpl)).join('')}
+${addProp?`<div class="prow pnew"><span class="pname"><input id="npName" class="pinp" value="${esc(npNameDraft)}" placeholder="Property name" list="dl-pnames" aria-label="Property name"></span><span class="pval"><div class="moods seg">${['text','list','number','checkbox','date'].map(t=>`<button type="button" data-act="npType" data-val="${t}" class="${npT===t?'on':''}" aria-pressed="${npT===t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div><button class="g" data-act="npAdd">Add</button><button class="x" data-act="npCancel">Cancel</button></span></div>`:`<button class="x padd" data-act="npNew">+ Add property</button>`}</div></div>`};
 const dataLists=()=>{const names=new Set(Object.keys(CFG.propTypes||{}));[...keys('notes/'),...keys('templates/')].forEach(k=>Object.keys(readNote(FS[k]).fm).forEach(x=>names.add(x)));
  const opts=a=>a.map(x=>`<option value="${esc(x)}">`).join('');
  return `<datalist id="dl-tags">${opts([...propIndex('tags').values()].map(x=>x.name))}</datalist><datalist id="dl-categories">${opts([...allCats().values()].map(x=>x.name).sort(alpha))}</datalist><datalist id="dl-pnames">${opts([...names].filter(x=>x!=='pinned'))}</datalist>`};
@@ -2229,7 +2229,7 @@ const wlBack=k=>{if(!k||!FS[k])return '';const f=fold(noteTitle(k)),re=/\[\[([^\
  return from.length?`<div class="wlback"><p class="meta">Linked from</p>${from.map(x=>`<button class="wl wl-${isJE(x)?'journal':'note'}" data-act="wlGo" data-kind="note" data-v="${esc(x)}"><span class="wli">${symbols()?sym(isJE(x)?'notebook':'note'):'📝'}</span><span class="wlt">${esc(noteTitle(x))}</span></button>`).join('')}</div>`:''};
 const noteViewer=n=>{const props=Object.entries(n.fm).filter(([k])=>k!=='pinned'&&k!=='daily').map(([k,v])=>propView(k,v)).join(''),ai=aiTools(edN);
  return `<section class="neditor nview"><div class="head" style="margin:0 0 10px;gap:12px;align-items:flex-start"><h1 class="ntitle">${esc(n.title)||'<span style="color:var(--mut)">Untitled</span>'}</h1><span class="ntools">${edN&&!isJE(edN)?`<button class="cx rbtn ${histOpen?'on':''}" data-act="histT" aria-label="Version history" title="Version history">${lineIco('M12 7v5l3 2M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4')}</button>`:''}${ai.menu}${modeSeg()}<button class="cx nclosem" data-act="nClose" aria-label="Close" title="Close">${lineIco('M6 6l12 12M18 6L6 18')}</button></span></div>
-${dailyNav(n)}${props?`<div class="props">${props}</div>`:''}${histPanel(edN)}${ai.panel}<div class="md mdview" title="Double-click to edit">${n.body.trim()?md(n.body):'<p class="empty">This note is empty. Switch to Edit to write.</p>'}</div>${wlBack(edN)}
+${dailyNav(n)}${props?`<div class="props"><div class="pcard">${props}</div></div>`:''}${histPanel(edN)}${ai.panel}<div class="md mdview" title="Double-click to edit">${n.body.trim()?md(n.body):'<p class="empty">This note is empty. Switch to Edit to write.</p>'}</div>${wlBack(edN)}
 ${edN&&CFG.notesView==='panel'?`<div class="row"><span style="flex:1"></span><button class="x" data-act="pin" data-k="${esc(edN)}">${isPinned(edN)?'Unpin':'Pin'}</button><button class="x" data-act="delF" data-k="${esc(edN)}">${armed===edN?'Click again to delete':'Delete'}</button></div>`:''}</section>`};
 const noteEditor=()=>{const n=draft(),isT=!!edN&&isTplKey(edN),tpls=keys('templates/').sort(),panel=CFG.notesView==='panel'&&!isT;
  if(nViewK!==edN){nViewK=edN;nView=!!edN&&!isT&&CFG.noteOpen==='view'}
@@ -4764,7 +4764,7 @@ const clearOver=()=>document.querySelectorAll('.over').forEach(x=>x.classList.re
 const dndEl=(g,id)=>document.querySelector(`[data-dnd="${g}"][data-id="${CSS.escape(id)}"]`);
 let drg=null,suppressClick=false;
 document.addEventListener('pointerdown',e=>{if(e.button!==0||drg)return;const el=e.target.closest&&e.target.closest('[data-dnd]');
- if(!el||e.target.closest('input,textarea,select,.epick')||(el.dataset.dnd==='home'&&(!homeEdit||boardMode())))return;
+ if(!el||e.target.closest('input,textarea,select,.epick')||(el.dataset.dnd==='home'&&(!homeEdit||boardMode()))||((el.dataset.dnd==='tab'||el.dataset.dnd==='mtab')&&!el.classList.contains('drow')&&!homeEdit))return;
  drg={el,g:el.dataset.dnd,id:el.dataset.id,x:e.clientX,y:e.clientY,started:false,lastT:null}});
 // Moves the dragged item next to the one under the pointer (after it when moving forward, before it when moving back).
 function dragOver(tg){const o=drg.order,si=o.indexOf(drg.id),ti=o.indexOf(tg.dataset.id);if(si<0||ti<0||si===ti)return;
@@ -4923,6 +4923,12 @@ function csPick(i){const x=csItems[i],inp=csIn;if(!x||!inp)return;
  setTimeout(()=>{const el=document.querySelector(`[data-npadd="${CSS.escape(p)}"]`);if(el){el.focus();csShow(el)}},0)}
 const csFor=t=>t&&t.dataset&&(t.dataset.npadd==='categories'||t.dataset.npadd==='tags'||t.dataset.jcat!==undefined);
 document.addEventListener('focusin',e=>{if(csFor(e.target))csShow(e.target)});
+// Phones: while writing a note, pin the Markdown toolbar just above the on-screen keyboard
+const kbPhone=matchMedia('(max-width:760px)');
+const kbSync=()=>{const vv=window.visualViewport;const inset=vv?Math.max(0,innerHeight-vv.height-vv.offsetTop):0;document.body.style.setProperty('--kb',inset+'px')};
+document.addEventListener('focusin',e=>{if(e.target.id==='nb'&&kbPhone.matches){document.body.classList.add('kbedit');kbSync()}});
+document.addEventListener('focusout',e=>{if(e.target.id==='nb')setTimeout(()=>{if(document.activeElement?.id!=='nb')document.body.classList.remove('kbedit')},0)});
+window.visualViewport?.addEventListener('resize',kbSync);window.visualViewport?.addEventListener('scroll',kbSync);
 document.addEventListener('input',e=>{if(csFor(e.target))csShow(e.target)});
 document.addEventListener('focusout',e=>{if(e.target===csIn)setTimeout(()=>{if(document.activeElement!==csIn)csHide()},120)});
 document.addEventListener('scroll',()=>{if(csBox)csDraw()},true);
