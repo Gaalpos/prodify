@@ -4993,7 +4993,7 @@ function stCtxAct(id,a){const[k,i]=id.split(':'),l=stRead(k),x=l[+i];if(!x){clos
  else if(a==='stren'){stRen=id;save();render();const r=$('stren');if(r){r.focus();r.select()}return}
  else if(a==='stdel'){l.splice(+i,1);stWrite(k,l);if(stPrev===x.att)stPrev=null;toast(k==='links'?'Link deleted':k==='images'?'Image deleted':'PDF deleted')}
  save();render()}
-const closeCtx=()=>{const m=$('ctx');if(m)m.hidden=true;ctxK=null;ctxArm=false};
+const closeCtx=()=>{const m=$('ctx');if(m)m.hidden=true;const bg=$('ctxbg');if(bg)bg.hidden=true;ctxK=null;ctxArm=false};
 // Menu options drawn as check-mark lists (role="menuitemradio" in a row) become one segmented selector, like the
 // app's other choices; ctxSet() redraws the menu and does this every time.
 function ctxSeg(m){let run=[];const flush=()=>{if(run.length>1){const g=document.createElement('div');g.className='ctxseg';g.setAttribute('role','radiogroup');run[0].before(g);
@@ -5007,7 +5007,12 @@ function ctxEven(g){g.querySelectorAll('.ctxbr').forEach(x=>x.remove());const bs
  let parts=split(n);for(let rows=1;rows<=n;rows++){const p=split(rows);if(p.every(row=>row.reduce((a,b)=>a+w[bs.indexOf(b)],0)<=room)){parts=p;break}}
  bs.forEach(b=>b.style.flex='1 1 auto');parts.slice(1).forEach(row=>{const br=document.createElement('i');br.className='ctxbr';row[0].before(br)})}
 const ctxSet=m=>{m.innerHTML=ctxHTML();ctxSeg(m);m.querySelectorAll('.ctxseg,.ctxpills').forEach(ctxEven)};
-function openCtx(k,x,y){ctxK=k;ctxArm=false;const m=$('ctx');m.hidden=false;ctxSet(m);
+// On phones (a long press) the menu opens in the middle of the screen over a dimmed backdrop, above the search bar
+// and tab bar, and scrolls when it's taller than the screen.
+let ctxAt=0;
+function openCtx(k,x,y){ctxK=k;ctxArm=false;ctxAt=Date.now();const m=$('ctx'),mob=innerWidth<=760;m.classList.toggle('ctxmob',mob);
+ let bg=$('ctxbg');if(mob&&!bg){bg=document.createElement('div');bg.id='ctxbg';bg.setAttribute('aria-hidden','true');document.body.appendChild(bg)}if(bg)bg.hidden=!mob;
+ m.hidden=false;ctxSet(m);if(mob){m.style.left='';m.style.top='';m.scrollTop=0;m.tabIndex=-1;m.focus({preventScroll:true});return}
  const r=m.getBoundingClientRect(),z=cz();m.style.left=Math.max(8,Math.min(x,innerWidth-r.width-8))/z+'px';m.style.top=Math.max(8,Math.min(y,innerHeight-r.height-8))/z+'px';m.tabIndex=-1;m.focus({preventScroll:true})}
 document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest('[data-md="mark"]')){e.preventDefault();openCtx('hl',e.clientX,e.clientY);return}const hpb=e.target.closest&&e.target.closest('.hpages [data-hp]');if(hpb){e.preventDefault();openCtx('hp:'+hpb.dataset.hp,e.clientX,e.clientY);return}const nb=e.target.closest&&e.target.closest('#nav .navb');if(nb){e.preventDefault();openCtx('nav:'+nb.dataset.v,e.clientX,e.clientY);return}
  const na=e.target.closest&&e.target.closest('#nav,#navgrip,#navedge');if(na&&CFG.navLayout!=='top'){e.preventDefault();openCtx('navbar',e.clientX,e.clientY);return}
@@ -5023,7 +5028,7 @@ document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closes
  const el=e.target.closest&&e.target.closest('[data-note]');if(!el||!FS[el.dataset.note]){closeCtx();return}
  if(el.matches('textarea,input')||e.target.closest('textarea,input'))return;e.preventDefault();openCtx(el.dataset.note,e.clientX,e.clientY)});
 document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest('[data-ctx]');
- if(!c){if(ctxK&&!(e.target.closest&&e.target.closest('#ctx')))closeCtx();return}
+ if(!c){if(ctxK&&!(e.target.closest&&e.target.closest('#ctx'))&&Date.now()-ctxAt>400)closeCtx();return}
  e.stopPropagation();flushNote();const k=ctxK;
  if((k==='navbar'||(k&&k.startsWith('nav:')))&&c.dataset.ctx==='nlayout'){closeCtx();CFG.navLayout=c.dataset.v;saveCfg();apply();render();return}
  if(k&&k.startsWith('st:')){stCtxAct(k.slice(3),c.dataset.ctx);return}
