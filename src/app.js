@@ -663,6 +663,7 @@ const editRow=t=>{const L0=allLists().find(l=>l.id===t.list),lc=L0?vivid(L0.colo
 <div><p class="tdh">Organization</p><div class="tdg">
 <div class="tdr"><div class="tdrow">${tdIco('M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',lc)}<span class="tdl"><b>List</b></span>${tdSel('elst',listOpts(t.list))}</div></div>
 <div class="tdr"><div class="tdrow">${tdIco('M3 7h6l2 2h10v10H3z')}<span class="tdl"><b>Project</b></span>${tdSel('epj',projOpts(t.proj))}</div></div>
+${secOn('projects')&&t.i!=null?`<div class="tdr"><div class="tdrow">${tdIco('M3 7h6l2 2h10v10H3zM12 11v6M9 14h6')}<span class="tdl"><b>Turn into a project</b><span class="tdv">${(t.subs||[]).length?'Its subtasks become the project’s tasks':'It moves into a new project of its own'}</span></span><button type="button" class="g" data-act="tToProj" data-i="${t.i}">Create</button></div></div>`:''}
 <div class="tdr"><div class="tdrow">${tdIco('M5 21V4h11l-2 4 2 4H5')}<span class="tdl"><b>Priority</b></span>${tdSel('epri',`<option value="">None</option>${[['high','High'],['medium','Medium'],['low','Low']].map(([k,l])=>`<option value="${k}" ${t.pri===k?'selected':''}>${l}</option>`).join('')}`)}</div></div></div></div></div>
 </section></div>`};
 // Date / Remind me switches: show or hide the picker without redrawing (so nothing typed is lost).
@@ -4760,6 +4761,7 @@ else if(a==='tgl'){const g2=b.dataset.g,id=b.dataset.id,key=g2==='tab'?'tabOff':
 else if(a==='mv'){const g2=b.dataset.g,id=b.dataset.id,o=orderOf(g2),i0=o.indexOf(id),i1=i0+(+b.dataset.dir);if(i0<0||i1<0||i1>=o.length)return;[o[i0],o[i1]]=[o[i1],o[i0]];setOrder(g2,o)}
 else if(a==='expN'){expd.has(k)?expd.delete(k):expd.add(k)}
 else if(a==='editT')edT=i;
+else if(a==='tToProj'){taskToProj(i);return}
 else if(a==='subT')addSubT=i;
 else if(a==='addS'){const n=v('sin');if(!n)return;const ts=tasks();ts[i].subs.push({done:false,title:n});putTasks(ts)}
 else if(a==='togS'){const ts=tasks(),s=ts[i].subs[j];s.done=!s.done;putTasks(ts)}
@@ -4923,16 +4925,25 @@ const navbarCtx=()=>`${layoutItems()}<hr class="ctxhr">${sidebarItems()}`;
 const taskCtx=()=>{const t=tasks()[+ctxK.slice(5)];if(!t)return '';const d=TD(),pf=prioToday(),inF=pf.includes(tKey(t)),ck=on=>`<span class="ctxchk">${on?'✓':''}</span>`,ls=userLists();
  const pill=(a,v,l,on)=>`<button data-ctx="${a}" data-v="${v}" class="${on?'on':''}" aria-pressed="${on}">${l}</button>`;
  return `<button role="menuitem" data-ctx="tdone">${t.done?'Mark as not done':'Mark as done'}</button><button role="menuitem" data-ctx="timp">${t.pri==='high'?'Not important':'Mark as important'}</button>${t.done?'':`<button role="menuitem" data-ctx="tdoing">${t.doing?'Not in progress':'Mark as in progress'}</button><button role="menuitem" data-ctx="tfocus" ${!inF&&pf.length>=3?'disabled title="The focus session already has 3 tasks"':''}>${inF?'Remove from focus session':'Add to focus session'}</button>`}
-<button role="menuitem" data-ctx="tedit">Edit…</button><button role="menuitem" data-ctx="tsub">Add a subtask</button>
+<button role="menuitem" data-ctx="tedit">Edit…</button><button role="menuitem" data-ctx="tsub">Add a subtask</button>${secOn('projects')?`<button role="menuitem" data-ctx="tproj">Turn into a project</button>`:''}
 <p class="ctxlab">Due</p><div class="ctxpills" role="group" aria-label="Due date">${pill('tdue',d,'Today',t.due===d)}${pill('tdue',dAdd(d,1),'Tomorrow',t.due===dAdd(d,1))}${pill('tdue',dAdd(d,7),'Next week',t.due===dAdd(d,7))}${pill('tdue','','None',!t.due)}</div>
 ${ls.length?`<p class="ctxlab">List</p>${[{id:'',name:'No list'},...ls].map(l=>`<button role="menuitemradio" aria-checked="${(t.list||'')===l.id}" data-ctx="tlist" data-v="${esc(l.id)}">${ck((t.list||'')===l.id)}<span data-notr>${esc(l.name)}</span></button>`).join('')}`:''}
 <hr class="ctxhr"><button role="menuitem" class="danger" data-ctx="tdel">${ctxArm?'Click again to delete':'Delete task'}</button>`};
+/* A task becomes a project named after it: its subtasks become the project's tasks (checked ones stay done) and the
+   task goes away; a task without subtasks moves into the new project as its first task. A due date becomes a
+   milestone. Undo puts tasks.md back and removes the project. */
+function taskToProj(i){const ts=tasks(),t=ts[i];if(!t||!secOn('projects'))return;const before=FS['tasks.md'],name=t.title.trim()||'New project';
+ let id=slug(name),c=2;while(FS['projects/'+id+'.md'])id=slug(name)+'-'+c++;
+ const subs=t.subs||[],p={id,name,status:'active',created:TD(),desc:'',notes:[],ms:t.due&&subs.length?[{d:t.due,t:name,done:false}]:[]};
+ if(subs.length){ts.splice(i,1,...subs.map(s=>({done:!!s.done,title:s.title,due:'',rem:'',proj:id,list:t.list||'',added:TD(),doneOn:s.done?TD():'',subs:[]})))}else t.proj=id;
+ putP(p);putTasks(ts);save();edT=null;view='projects';curP=id;edP=false;pNew=false;render();window.scrollTo(0,0);
+ toastAct(`Project “${name}” created${subs.length?` with ${subs.length} task${subs.length===1?'':'s'}`:''}`,[['Undo',()=>{FS['tasks.md']=before;delete FS['projects/'+id+'.md'];save();if(curP===id){curP=null;view='tasks'}render()}]])}
 // Runs a task action through the normal click handler (so repeats, toasts and re-rendering work the same).
 const runAct=(act,i)=>{const x=document.createElement('button');x.hidden=true;x.dataset.act=act;x.dataset.i=i;document.body.appendChild(x);x.click();x.remove()};
 function taskCtxAct(i,a,v){const ts=tasks(),t=ts[i];if(!t){closeCtx();return}
  if(a==='tdel'&&!ctxArm){ctxArm=true;const m=$('ctx');ctxSet(m);m.querySelector('[data-ctx="tdel"]').focus();return}
  closeCtx();
- if(a==='tdone'){runAct('tog',i);return}if(a==='tedit'){runAct('editT',i);return}if(a==='tsub'){runAct('subT',i);return}
+ if(a==='tdone'){runAct('tog',i);return}if(a==='tedit'){runAct('editT',i);return}if(a==='tproj'){taskToProj(i);return}if(a==='tsub'){runAct('subT',i);return}
  if(a==='tdoing'){t.doing=!t.doing;t.col=t.doing?'doing':'';toast(t.doing?'In progress':'No longer in progress')}
  else if(a==='tfocus'){const ids=prioToday().slice(),k=tKey(t);CFG.prio={d:TD(),ids:ids.includes(k)?ids.filter(x=>x!==k):[...ids,k].slice(0,3)};saveCfg();toast(ids.includes(k)?'Removed from focus session':'Added to focus session');render();return}
  else if(a==='tdue'){const hadRep=!v&&!!t.rep;t.due=v;if(hadRep)t.rep='';toast(v?`Due ${v===TD()?'today':v===dAdd(TD(),1)?'tomorrow':fmt(v)}`:hadRep?'Due date removed · it no longer repeats':'Due date removed')}
