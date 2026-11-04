@@ -2608,3 +2608,7 @@ body.sblow2 #toast{bottom:calc(140px + env(safe-area-inset-bottom,0px))!importan
 }
 /* Shortcuts tiles only take over touches (for dragging) while being edited; otherwise a swipe on them scrolls */
 .shtile:not([data-dnd]){touch-action:manipulation}
+/* Phones: the notes list on its own until a note is opened or New note is pressed */
+@media (max-width:760px){.npanel.noed>.nedit{display:none}.npanel.noed .nlist{max-height:none}}
+.nclosem{display:none;width:32px;height:32px;padding:0;border-radius:50%}.nclosem .sym{width:16px;height:16px}
+@media (max-width:760px){.nclosem{display:grid;place-items:center}}

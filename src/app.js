@@ -1623,6 +1623,8 @@ ${!homeEdit&&focusHides()?`<div class="fmfocus">${wrap('focus')}<p class="meta f
    Either can be sorted by date created (newest first) or alphabetically by title. */
 /* Archive: archiving moves notes/<name>.md to archive/<name>.md (and back), keeping project links pointing at it. */
 /* Notes has five views: notes, categories, tags, templates and archived notes. */
+/* Phones show the notes list on its own; the editor appears once a note is opened or a new one is started (nNew). */
+let nNew=false;
 let nmode='notes',selCat=null,tagF=null,ND=null,tplSel=null,addProp=false,pendingFocus=null,npT='text',npNameDraft='';
 const isArch=k=>k.startsWith('archive/');
 function archiveNote(k){const base=k.replace(/^[^/]+\//,'').slice(0,-3),dir=isArch(k)?'notes/':'archive/';let nk=dir+base+'.md',n=2;
@@ -2128,7 +2130,7 @@ document.addEventListener('keydown',e=>{if(PWLOCK||ONB)return;const mod=(e.ctrlK
  if(KSH&&e.key==='Escape'){KSH=false;kbShow();e.preventDefault();return}
  if(mod&&!e.shiftKey&&k==='/'){e.preventDefault();KSH=!KSH;kbShow();return}
  if(mod&&!e.shiftKey&&k===','){e.preventDefault();KSH=false;kbShow();kGoTo('settings');return}
- if(mod&&!e.shiftKey&&k.toLowerCase()==='n'&&secOn('notes')){e.preventDefault();KSH=false;kbShow();kGoTo('notes');edN=null;ND=null;tplSel=null;addProp=false;render();setTimeout(focusNew);return}
+ if(mod&&!e.shiftKey&&k.toLowerCase()==='n'&&secOn('notes')){e.preventDefault();KSH=false;kbShow();kGoTo('notes');nNew=true;edN=null;ND=null;tplSel=null;addProp=false;render();setTimeout(focusNew);return}
  if(mod&&!e.shiftKey&&/^[1-9]$/.test(k)){const t=visTabs().filter(x=>!navHid(x[0]))[+k-1];if(t){e.preventDefault();KSH=false;kbShow();kGoTo(t[0])}return}
  if(e.altKey&&!e.ctrlKey&&!e.metaKey&&k==='ArrowLeft'&&!(e.target.closest&&e.target.closest('input,textarea,[contenteditable="true"]'))){e.preventDefault();if(!appBack())history.back();return}});
 // Single keys: only when not typing in a field.
@@ -2161,7 +2163,7 @@ let hqNT=null;
 const hqMode=()=>['pause','enter','off'].includes(CFG.hqMode)?CFG.hqMode:CFG.hqNote===false?'off':'pause';
 const hqNothing=(min=3)=>{const q=hq.trim();return q.length>=min&&!q.startsWith('/')&&!(HQP&&HQP.files)&&!hqOffer()&&secOn('notes')&&/class="empty">Nothing found/.test(homeResults())};
 function hqWatch(){clearTimeout(hqNT);if(hqMode()!=='pause'||!hqNothing())return;const q0=hq;hqNT=setTimeout(()=>{const a=document.activeElement;if(view==='today'&&hq===q0&&a&&a.id==='hq'&&hqNothing())hqToNote(hq)},550)}
-function hqToNote(text){clearTimeout(hqNT);flushNote();hq='';view='notes';nmode='notes';edN=null;ND=null;tplSel=null;addProp=false;render();window.scrollTo(0,0);
+function hqToNote(text){clearTimeout(hqNT);flushNote();hq='';view='notes';nmode='notes';nNew=true;edN=null;ND=null;tplSel=null;addProp=false;render();window.scrollTo(0,0);
  const ta=$('nb'),m=$('main');if(!ta){hq=text;view='today';render();return}
  if(m){m.classList.remove('hq2note');void m.offsetWidth;m.classList.add('hq2note');setTimeout(()=>m.classList.remove('hq2note'),400)}
  ta.value=(ta.value?ta.value.replace(/\s+$/,'')+'\n\n':'')+text;ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length);ta.dispatchEvent(new Event('input',{bubbles:true}));
@@ -2212,7 +2214,7 @@ ${edN&&CFG.notesView==='panel'?`<div class="row"><span style="flex:1"></span><bu
 const noteEditor=()=>{const n=draft(),isT=!!edN&&isTplKey(edN),tpls=keys('templates/').sort(),panel=CFG.notesView==='panel'&&!isT;
  if(nViewK!==edN){nViewK=edN;nView=!!edN&&!isT&&CFG.noteOpen==='view'}
  if(nView&&edN)return noteViewer(n);
- return `<section class="neditor">${isT?`<p class="meta" style="margin:0 0 2px">Template: ${esc(tplName(edN))}</p>`:''}<div class="head" style="margin:0 0 10px;gap:12px;align-items:flex-start"><input id="ntitle" class="ntitle" value="${esc(n.title)}" placeholder="${isT?'Title new notes start with (optional)':'Untitled'}" aria-label="${isT?'Template title':'Note title'}"><span class="ntools">${edN&&!isT?modeSeg():''}<span id="nstat" class="meta" aria-live="polite">${n.k?'Saved':''}</span></span>${!edN&&tpls.length?`<label class="meta" style="display:flex;gap:8px;align-items:center">Template <select id="ntpl"><option value="">Blank</option>${tpls.map(k=>`<option value="${esc(k)}" ${n.tpl===k?'selected':''}>${esc(tplName(k))}</option>`).join('')}</select></label>`:''}</div>
+ return `<section class="neditor">${isT?`<p class="meta" style="margin:0 0 2px">Template: ${esc(tplName(edN))}</p>`:''}<div class="head" style="margin:0 0 10px;gap:12px;align-items:flex-start"><input id="ntitle" class="ntitle" value="${esc(n.title)}" placeholder="${isT?'Title new notes start with (optional)':'Untitled'}" aria-label="${isT?'Template title':'Note title'}"><span class="ntools">${edN&&!isT?modeSeg():''}<span id="nstat" class="meta" aria-live="polite">${n.k?'Saved':''}</span>${!edN?`<button class="cx nclosem" data-act="nClose" aria-label="Close" title="Close">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span>${!edN&&tpls.length?`<label class="meta" style="display:flex;gap:8px;align-items:center">Template <select id="ntpl"><option value="">Blank</option>${tpls.map(k=>`<option value="${esc(k)}" ${n.tpl===k?'selected':''}>${esc(tplName(k))}</option>`).join('')}</select></label>`:''}</div>
 ${propsPanel()}${mdBar()}<textarea id="nb" class="mono" placeholder="${isT?'Text that new notes start with (optional)':'Write in Markdown'}">${esc(n.body)}</textarea>
 <div class="row">${edN?`<button class="g" data-act="cancel">${isT?'Close':'New note'}</button>`:''}${edN&&panel?`<span style="flex:1"></span><button class="x" data-act="pin" data-k="${esc(edN)}">${isPinned(edN)?'Unpin':'Pin'}</button><button class="x" data-act="delF" data-k="${esc(edN)}">${armed===edN?'Click again to delete':'Delete'}</button>`:''}</div>${dataLists()}</section>`};
 const noteChips=k=>{const f=readNote(FS[k]).fm,c=f.categories||[],t=f.tags||[];if(!c.length&&!t.length)return '';
@@ -2224,7 +2226,7 @@ const wlPlain=t=>String(t).replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g,(_,a,
 const nItem=k=>{const l=noteLines(k).map(wlPlain),d=noteDate(k);return `<button class="nli ${edN===k?'on':''}" data-act="editN" data-k="${esc(k)}" data-note="${esc(k)}"><b>${esc(wlPlain(noteTitle(k)))}</b><span class="meta">${d?fmt(d):esc(k.replace(/^[^/]+\//,'').slice(0,-3))}${l.length>1?' · '+esc(l.slice(1).join(' ').slice(0,80)):''}</span></button>`};
 const arch=()=>nmode==='archive';
 const notePanel=ks=>{const p=ks.filter(isPinned),o=ks.filter(k=>!isPinned(k)),lab=t=>`<p class="meta nlab">${t}</p>`;
- return `<div class="npanel"><aside class="nlist"><span class="sbox secsearch"><input id="q" placeholder="Search notes" value="${esc(q)}">${q?`<button class="sclr" data-act="sclr" data-for="q" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span>${arch()?'':'<button class="g" data-act="newN">+ New note</button>'}${sortBar()}
+ return `<div class="npanel${!edN&&!nNew?' noed':''}"><aside class="nlist"><span class="sbox secsearch"><input id="q" placeholder="Search notes" value="${esc(q)}">${q?`<button class="sclr" data-act="sclr" data-for="q" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span>${arch()?'':'<button class="g" data-act="newN">+ New note</button>'}${sortBar()}
 ${p.length?lab('Pinned')+p.map(nItem).join('')+(o.length?lab('Notes'):''):''}${o.map(nItem).join('')}${ks.length?'':`<p class="empty" style="padding:8px">${q||tagF?'No notes match.':'No notes yet.'}</p>`}</aside>
 <div class="nedit">${arch()&&!edN?'<section><p class="empty">Select an archived note to read or edit it. Right-click it to unarchive or delete it.</p></section>':noteEditor()}</div></div>`};
 // A category's page lists every note in it, like an Obsidian category note.
@@ -4057,7 +4059,7 @@ document.addEventListener('keydown',e=>{if(e.target.id!=='navgrip'||(e.key!=='Ar
 let fromHome=false,lastView=null,mainClickAt=0;
 document.addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('#main'))mainClickAt=Date.now()},true);
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest&&e.target.closest('#main'))mainClickAt=Date.now()},true);
-function render(){if(['today','habits','insights'].includes(view))try{hLinkSync()}catch(e){}
+function render(){if(view!=='notes')nNew=false;if(['today','habits','insights'].includes(view))try{hLinkSync()}catch(e){}
 setTimeout(()=>{try{sndPaint()}catch(e){}try{nBell()}catch(e){}});
 if(!visTabs().some(t=>t[0]===view))view=visTabs()[0][0];if(view!=='settings'){setQ='';SETIX=null}if(!inBack)backArm();renderNav();renderMTabs();
  // Re-drawing the same page keeps the scroll position (swapping the page's content would otherwise jump to the top);
@@ -4361,10 +4363,11 @@ else if(a==='ccDel'){if(!ccEd||!ccEd.id)return;if(armed!=='cc:'+ccEd.id){armed='
 else if(a==='ccView'){const c=(CFG.colCards||[]).find(x=>x.id===b.dataset.id);if(c){view='collections';colSel=null;CD=null;colAdd=false;colType=c.type||'all';colStat=c.status||'';colFav=!!c.fav;colQ='';if(c.sort&&c.sort!=='started'){colSort=CFG.colSort=c.sort;saveCfg()}window.scrollTo(0,0)}}
 else if(a==='backHome'){view='today';fromHome=false;window.scrollTo(0,0)}
 else if(a==='navAuto'){navAutoSet(!CFG.navAuto);return}
-else if(a==='newN'){edN=null;ND=null;tplSel=null;addProp=false;setTimeout(focusNew)}
+else if(a==='nClose'){flushNote();nNew=false;edN=null;ND=null;window.scrollTo(0,0)}
+else if(a==='newN'){nNew=true;edN=null;ND=null;tplSel=null;addProp=false;setTimeout(focusNew)}
 else if(a==='editJ')edJ=k;
 else if(a==='saveJE'){FS[k]=$('je').value;edJ=null}
-else if(a==='cancel'){hNew=false;if(view==='notes'&&nmode==='notes'&&edN)setTimeout(focusNew);edN=null;ND=null;tplSel=null;addProp=false;edJ=null;edT=null;ansQ=null;edS=null;addSubT=null;edH=null;HD=freshHD()}
+else if(a==='cancel'){hNew=false;nNew=false;if(view==='notes'&&nmode==='notes'&&edN)setTimeout(focusNew);edN=null;ND=null;tplSel=null;addProp=false;edJ=null;edT=null;ansQ=null;edS=null;addSubT=null;edH=null;HD=freshHD()}
 else if(a==='delF'){noteDel(k);return}
 else if(a==='addT'){if(!v('tt'))return;const n=nlTask(v('tt'));putTasks(tasks().concat([{done:false,title:n.title,due:v('td')||n.due,rem:v('tr').replace('T',' ')||n.rem,proj:v('tp')||n.proj,list:n.list||($('tl')?v('tl'):''),rep:n.rep,pri:n.pri,added:TD()}]));{const sm=nlSummary(n);if(sm)toast('Task added · '+sm)}if(view==='tasks'&&curList)pendingFocus='#tt'}
 else if(a==='tog'){const ts=tasks(),t=ts[i];t.done=!t.done;t.doneOn=t.done?TD():'';if(t.done)t.doing=false;
@@ -4995,6 +4998,7 @@ function appBack(){
  const cx=$('ctx');if(cx&&!cx.hidden){closeCtx();return true}
  if(mSheet){mSheet=mSheet==='edit'?'more':null;render();return true}
  if(QC){QC=null;qcShow();return true}
+ if(view==='notes'&&nNew&&!edN){flushNote();nNew=false;ND=null;render();return true}
  if(NP){npToggle(false);return true}
  if(PWLOCK||WHO)return false;
  const b=document.querySelector('#main [data-act="navBack"],#main .backhome,#main .lnav .circ');
