@@ -2802,7 +2802,7 @@ dependencies = [
 
 [[package]]
 name = "prodify"
-version = "1.15.1"
+version = "1.15.2"
 dependencies = [
  "base64 0.22.1",
  "rusqlite",

@@ -4,5 +4,5 @@
   "description": "Phone-only permissions: fingerprint or face unlock",
   "platforms": ["android", "iOS"],
   "windows": ["main"],
-  "permissions": ["biometric:default"]
+  "permissions": ["biometric:default", "biometric:allow-biometric-cipher"]
 }
