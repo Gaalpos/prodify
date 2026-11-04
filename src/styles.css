@@ -187,8 +187,8 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 .tcard.on .tname{color:var(--ac)}
 /* Note properties (Obsidian-style) */
 .props{margin:0 0 14px}
-.pcard{padding:4px 12px;border-radius:16px;background:color-mix(in srgb,var(--ink) 5%,var(--sf));border:1px solid var(--line)}
-.pcard .padd{margin:4px 0 6px}
+.propcard{padding:4px 12px;border-radius:16px;background:color-mix(in srgb,var(--ink) 5%,var(--sf));border:1px solid var(--line)}
+.propcard .padd{margin:4px 0 6px}
 .ptitle{font-size:15px;font-weight:700;margin:0 0 6px}
 .prow{display:grid;grid-template-columns:minmax(110px,170px) minmax(0,1fr);gap:10px;align-items:center;min-height:34px;padding:2px 0}
 .pname{display:flex;align-items:center;gap:8px;color:var(--mut);min-width:0}
@@ -216,7 +216,7 @@ button.chip.tagc{padding:2px 10px}
 .clist li{padding:4px 0}
 .catrow{all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:12px;width:100%;box-sizing:border-box;padding:9px 10px;border-radius:8px}
 .catrow:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}
-@media (max-width:760px){.prow{grid-template-columns:minmax(112px,38%) minmax(0,1fr);gap:8px;min-height:40px}.prow.pnew{grid-template-columns:1fr;gap:4px;padding:6px 0}.pcard{padding:2px 10px}}
+@media (max-width:760px){.prow{grid-template-columns:minmax(112px,38%) minmax(0,1fr);gap:8px;min-height:40px}.prow.pnew{grid-template-columns:1fr;gap:4px;padding:6px 0}.propcard{padding:2px 10px}}
 @media (max-width:760px){body.kbedit .mdbar{position:fixed;left:0;right:0;top:auto;bottom:var(--kb,0px);margin:0;border-radius:0;border-width:1px 0 0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:5px 8px;z-index:60;background:var(--sf)}body.kbedit .mdbar::-webkit-scrollbar{display:none}body.kbedit .mdbar button{flex:none}body.kbedit #mtabs{display:none!important}body.kbedit #nb{padding-bottom:64px}}
 .ntitle{flex:1;min-width:0;width:auto;font:600 28px/1.25 Literata,Georgia,serif;color:var(--ink);background:none;border:0;border-radius:0;padding:2px 0;border-bottom:1px solid transparent}
 .ntitle:hover{border-bottom-color:var(--line)}
