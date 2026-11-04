@@ -2574,18 +2574,18 @@ body.shine-rainbow .ccov::after{
 .kaddcol{padding:0;width:44px;justify-content:center}.kaddcol span{display:none}
 @media (max-width:700px){.kaddcol{width:auto;padding:12px 14px}.kaddcol span{display:inline}}
 /* Series: seasons watched */
-.szsec{margin-top:14px}
-.szbar{height:6px;border-radius:99px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden;margin:0 0 12px}
-.szbar i{display:block;height:100%;border-radius:inherit;background:var(--tc,var(--ac));transition:width .25s}
-.szgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
-.szc{all:unset;cursor:pointer;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--ink) 4%,transparent)}
-.szc:hover{border-color:color-mix(in srgb,var(--tc,var(--ac)) 55%,var(--line))}
-.szc:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
-.szck{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line);color:#fff}
-.szck .sym{width:13px;height:13px}
-.szc.on{border-color:color-mix(in srgb,var(--tc,var(--ac)) 55%,var(--line));background:color-mix(in srgb,var(--tc,var(--ac)) 12%,transparent)}
-.szc.on .szck{background:var(--tc,var(--ac));border-color:var(--tc,var(--ac))}
-.szt{display:flex;flex-direction:column;min-width:0}.szt b{font-size:14px}.szt .meta{font-size:12px}
+.szsec{margin:0}
+.szhead{display:flex;align-items:baseline;justify-content:space-between;gap:12px}.szhead .meta{font-size:13px}
+.szbar{height:6px;border-radius:99px;background:var(--segtr);overflow:hidden;margin:0 0 8px}
+.szbar i{display:block;height:100%;border-radius:inherit;background:var(--ac);transition:width .25s}
+.moods.szgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));width:100%}
+.moods.szgrid button{padding:9px 12px;gap:10px}
+.szck{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;border:2px solid color-mix(in srgb,var(--mut) 60%,transparent);box-sizing:border-box}
+.szck .sym{width:12px;height:12px}
+.moods.szgrid button.on .szck{background:var(--ac);border-color:var(--ac);color:var(--onac,#fff)}
+:root:is([data-style="colorful"],[data-style="accent"]) .moods.szgrid button.on .szck{background:var(--onac);border-color:var(--onac);color:var(--ac)}
+:root:is([data-style="colorful"],[data-style="accent"]) .moods.szgrid button.on .meta{color:inherit;opacity:.8}
+.szt{display:flex;flex-direction:column;min-width:0}.szt b{font-size:14px}.szt .meta{font-size:12px;font-weight:400}
 .szfoot{align-items:center;gap:12px}
 .szman{display:inline-flex;align-items:center;gap:8px}.szman .cx{width:30px;height:30px;padding:0;border-radius:50%;font-size:17px}.szman b{min-width:20px;text-align:center}
 /* Collection item title: wraps onto as many lines as it needs, a little smaller on phones */
