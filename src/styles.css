@@ -2769,3 +2769,4 @@ input[type=range]:disabled{opacity:.45;cursor:default}
 .ctx{max-width:248px;box-sizing:border-box}
 .ctx .ctxseg button,.ctx .ctxpills button{flex:1 1 auto;text-align:center;padding:6px 8px;font-size:13px}
 .ctx .ctxseg,.ctx .ctxpills{gap:2px}
+.ctx .ctxseg button,.ctx .ctxpills button{box-sizing:border-box;min-width:0}
