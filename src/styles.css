@@ -2594,3 +2594,15 @@ textarea.ctitle{display:block;width:100%;resize:none;overflow:hidden;white-space
 .colctl .segsel>.dsel{flex:none;min-width:max-content;max-width:none}
 .colctl .segsel>.dsel .dsl{overflow:visible;text-overflow:clip}
 }
+/* Phones, "Search bar above the tab bar": each section's own search bar (Notes, Journal, Collections, Storage, Settings)
+   sits just above the bottom icons too, like Home's. */
+@media (max-width:760px){
+body.sblow2 #main .secsearch{position:fixed;left:12px;right:12px;bottom:calc(80px + env(safe-area-inset-bottom,0px));z-index:63;margin:0!important;max-width:none;width:auto;box-shadow:0 6px 20px rgba(0,0,0,.25);border-radius:14px;background:var(--bg)}
+body.sblow2 #main .secsearch input{background:var(--sf)}
+body.sblow2 #main .stsrow.secsearch{display:flex;gap:8px;padding:0;background:none;box-shadow:none}
+body.sblow2 #main .stsrow.secsearch>.sbox{flex:1;box-shadow:0 6px 20px rgba(0,0,0,.25);border-radius:14px}
+body.sblow2 #main{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))!important}
+body.sblow2 .qcbtn,body.sblow2 .fab{bottom:calc(142px + env(safe-area-inset-bottom,0px))!important}
+body.sblow2 .qcap{bottom:calc(204px + env(safe-area-inset-bottom,0px))!important}
+body.sblow2 #toast{bottom:calc(140px + env(safe-area-inset-bottom,0px))!important}
+}
