@@ -1329,6 +1329,8 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            #[cfg(mobile)]
+            app.handle().plugin(tauri_plugin_biometric::init())?;
             // photos in a custom folder are outside the default scope in tauri.conf.json
             // decrypted copies opened last time are removed
             if let Ok(dir) = open_temp_dir(app.handle()) {

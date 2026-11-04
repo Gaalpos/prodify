@@ -1915,8 +1915,8 @@ async function accConvertExtra(on){let n=0;
 // Turns encryption on or off: every file is rewritten in the new form, then attachments and backups.
 async function accSetEnc(on){ACCT.enc=on;FS[ACCK]=accText(ACCT);Object.keys(FS).forEach(k=>{if(k!==ACCK)NEEDW.add(k)});save();await SQ;await accConvertExtra(on);if(typeof mirReset==='function')mirReset()}
 async function accCreate(name,pw,enc){DKRAW=crypto.getRandomValues(new Uint8Array(32));NHK=null;DK=await aesKey(DKRAW);const rk=recNew(),a={name,enc:false,iter:600000,riter:100000,created:TD()};
- await accSeal(a,pw,rk);a.kid=await keyId();ACCT=a;ACCREADY=true;FS[ACCK]=accText(a);delete CFG.lock;saveCfg();save();if(enc)await accSetEnc(true);return rk}
-async function accRemove(){if(ACCT.enc)await accSetEnc(false);delete FS[ACCK];save();await SQ;ACCT=null;DK=null;DKRAW=null;NEEDW.clear();if(typeof mirReset==='function')mirReset()}
+ await accSeal(a,pw,rk);a.kid=await keyId();ACCT=a;ACCREADY=true;FS[ACCK]=accText(a);delete CFG.lock;delete CFG.bio;saveCfg();save();if(enc)await accSetEnc(true);return rk}
+async function accRemove(){bioOff();if(ACCT.enc)await accSetEnc(false);delete FS[ACCK];save();await SQ;ACCT=null;DK=null;DKRAW=null;NEEDW.clear();if(typeof mirReset==='function')mirReset()}
 const userSave=()=>store.set('prodify.users',JSON.stringify(USERS));
 const uInit=u=>esc((String(u.name||'?').trim()[0]||'?').toUpperCase());
 const uColor=u=>['#5cb8c2','#d4a43a','#9a5fa0','#5fa57f','#e0566f','#6f7fb0','#c9733d'][[...String(u.id)].reduce((a,c)=>a+c.charCodeAt(0),0)%7];
@@ -1942,11 +1942,44 @@ function whoShow(){let o=$('whoscr');document.body.classList.toggle('locked',PWL
  if(!o){o=document.createElement('div');o.id='whoscr';o.className='lockscr whoscr';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label','Who’s using Prodify?');document.body.appendChild(o)}
  o.innerHTML=`<div class="whobox"><h2>Who’s using Prodify?</h2><div class="whogrid">${userTiles(false)}</div></div>`}
 function lockShow(){let o=$('lockscr');document.body.classList.toggle('locked',PWLOCK||WHO);if(!PWLOCK){if(o)o.remove();return}
+ if(!o&&bioOn()&&!WHO)setTimeout(bioUnlock,300);
  if(!o){o=document.createElement('div');o.id='lockscr';o.className='lockscr';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label','Prodify is locked');document.body.appendChild(o)}
- o.innerHTML=`<form class="lockbox" id="lockform"><span class="lockico">${lineIco('M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z')}</span><h2>${ACCT?(ACCT.name?`Welcome back, <span data-notr>${esc(ACCT.name)}</span>`:'Welcome back'):'Prodify is locked'}</h2>${ACCT&&!ACCREADY&&ACCT.enc?'<p class="lockinfo">Your data is encrypted. Unlock to open it.</p>':''}${lockRec?'<input type="text" id="lockpw" placeholder="Recovery key (XXXX-XXXX-…)" autocomplete="off" spellcheck="false" aria-label="Recovery key">':'<input type="password" id="lockpw" placeholder="Password" autocomplete="current-password" aria-label="Password">'}<button class="b" type="submit">Unlock</button><p class="meta" id="lockmsg"></p>${ACCT?`<button type="button" class="x" data-act="lockRec">${lockRec?'Use my password':'Forgot your password? Use your recovery key'}</button>`:''}${USERS.length>1?`<div class="lockusers"><span class="lockinfo">Not you? Switch user</span><div class="whogrid sm">${userTiles(true)}</div></div>`:''}</form>`;
- setTimeout(()=>{const i=$('lockpw');if(i)i.focus()},30)}
+ o.innerHTML=`<form class="lockbox" id="lockform"><span class="lockico">${lineIco('M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z')}</span><h2>${ACCT?(ACCT.name?`Welcome back, <span data-notr>${esc(ACCT.name)}</span>`:'Welcome back'):'Prodify is locked'}</h2>${ACCT&&!ACCREADY&&ACCT.enc?'<p class="lockinfo">Your data is encrypted. Unlock to open it.</p>':''}${lockRec?'<input type="text" id="lockpw" placeholder="Recovery key (XXXX-XXXX-…)" autocomplete="off" spellcheck="false" aria-label="Recovery key">':'<input type="password" id="lockpw" placeholder="Password" autocomplete="current-password" aria-label="Password">'}<button class="b" type="submit">Unlock</button>${bioOn()&&!lockRec?`<button type="button" class="g biobtn" data-act="bioUnlock">${lineIco('M12 11v3M8.5 8.5a5 5 0 0 1 8.5 3.5v1M7 12a5 5 0 0 1 .3-1.7M9 18a9 9 0 0 0 1-6 2 2 0 0 1 4 0c0 2.6-.4 4.6-1.3 6.5M16.6 17.5c.3-1 .4-2.1.4-3.5M5 9a8 8 0 0 1 14 0M4.5 15c.3-1 .5-2 .5-3')}<span>Use ${bioName()}</span></button>`:''}<p class="meta" id="lockmsg"></p>${ACCT?`<button type="button" class="x" data-act="lockRec">${lockRec?'Use my password':'Forgot your password? Use your recovery key'}</button>`:''}${USERS.length>1?`<div class="lockusers"><span class="lockinfo">Not you? Switch user</span><div class="whogrid sm">${userTiles(true)}</div></div>`:''}</form>`;
+ if(!bioOn()||lockRec)setTimeout(()=>{const i=$('lockpw');if(i)i.focus()},30)}
 document.addEventListener('submit',async e=>{if(e.target.id!=='lockform')return;e.preventDefault();if(lockBusy)return;lockBusy=true;const m0=$('lockmsg');if(m0&&ACCT&&!ACCREADY)m0.textContent=ACCT.enc?'Unlocking and decrypting…':'Unlocking…';const v=($('lockpw')||{}).value||'',ok=ACCT?await accUnlock(v,lockRec):await lockCheck(v);lockBusy=false;
- if(ok){PWLOCK=false;lockLast=Date.now();if(lockRec){lockRec=false;accViaRec=true;ACCUI='pw';view='settings';SETG='account';toast('Unlocked with your recovery key · set a new password')}lockShow();render();if(ACCUI==='pw')setTimeout(()=>{const x=document.querySelector('.accsec');if(x)x.scrollIntoView({block:'center'});const i=$('accpw');if(i)i.focus()},50)}else{const m=$('lockmsg');if(m)m.textContent=lockRec?'That recovery key doesn’t match':'Wrong password';const i=$('lockpw');if(i){i.value='';i.focus();i.classList.remove('shake');void i.offsetWidth;i.classList.add('shake')}}});
+ if(ok)lockDone();else{const m=$('lockmsg');if(m)m.textContent=lockRec?'That recovery key doesn’t match':'Wrong password';const i=$('lockpw');if(i){i.value='';i.focus();i.classList.remove('shake');void i.offsetWidth;i.classList.add('shake')}}});
+function lockDone(){PWLOCK=false;lockLast=Date.now();if(lockRec){lockRec=false;accViaRec=true;ACCUI='pw';view='settings';SETG='account';toast('Unlocked with your recovery key · set a new password')}lockShow();render();if(ACCUI==='pw')setTimeout(()=>{const x=document.querySelector('.accsec');if(x)x.scrollIntoView({block:'center'});const i=$('accpw');if(i)i.focus()},50)}
+/* Fingerprint or face unlock (phones). CFG.bio = {on, key, kid}, kept on this device only. With an account, the data
+   key is sealed by the phone's keystore behind the fingerprint (key), so even the first unlock after a restart can
+   decrypt without the password; kid tells whether it still belongs to the current account. The plain password lock
+   only needs the phone to confirm it's you. The password always works too. */
+const bioPhone=()=>!!TAURI&&/Android|iPhone|iPad/i.test(navigator.userAgent);
+let BIO=null,bioBusy=false;
+async function bioCheck(){if(!bioPhone())return BIO={ok:false};try{const s=await TAURI.invoke('plugin:biometric|status');BIO={ok:!!s.isAvailable,type:s.biometryType}}catch(e){BIO={ok:false}}return BIO}
+const bioName=()=>BIO&&BIO.type===2?'face':'fingerprint';
+const bioOn=()=>!!(CFG.bio&&CFG.bio.on&&bioPhone()&&lockOn());
+const bioOpts=reason=>{const t=x=>i18nText(x)||x;return {reason:t(reason),title:'Prodify',subtitle:t(reason),cancelTitle:t('Use password'),allowDeviceCredential:false}};
+const bioCancel=e=>/cancel|negative/i.test(String(e&&(e.code||e.message)||e));
+async function bioEnable(){if(!BIO)await bioCheck();if(!BIO.ok){toast('Set up a fingerprint or face in your phone’s settings first');return}
+ try{if(ACCT){if(!DKRAW)return;const r=await TAURI.invoke('plugin:biometric|biometric_cipher',{...bioOpts('Turn on '+bioName()+' unlock'),dataToEncrypt:u8b64(DKRAW)});CFG.bio={on:true,key:r.data,kid:ACCT.kid||''}}
+  else{await TAURI.invoke('plugin:biometric|authenticate',bioOpts('Turn on '+bioName()+' unlock'));CFG.bio={on:true}}
+  saveCfg();toast(`Prodify now unlocks with your ${bioName()}`)}catch(e){if(!bioCancel(e))toast('Couldn’t turn it on: '+(e&&e.message||e))}}
+function bioOff(){if(!CFG.bio)return;delete CFG.bio;saveCfg()}
+async function bioUnlock(){if(!PWLOCK||lockBusy||bioBusy||!bioOn())return;bioBusy=true;const m=$('lockmsg');
+ try{if(ACCT&&!ACCREADY){const b=CFG.bio;if(!b.key||(ACCT.kid&&b.kid&&b.kid!==ACCT.kid))throw{stale:1};
+   const r=await TAURI.invoke('plugin:biometric|biometric_cipher',{...bioOpts('Unlock Prodify'),dataToDecrypt:b.key});
+   lockBusy=true;if(m)m.textContent=ACCT.enc?'Unlocking and decrypting…':'Unlocking…';
+   DKRAW=b64u8(r.data);DK=await aesKey(DKRAW);if(ACCT.kid&&await keyId()!==ACCT.kid){DKRAW=null;DK=null;throw{stale:1}}
+   await accLoad(BOOTRAW);accAfterLoad()}
+  else await TAURI.invoke('plugin:biometric|authenticate',bioOpts('Unlock Prodify'));
+  bioBusy=false;lockBusy=false;lockDone()}
+ catch(e){bioBusy=false;lockBusy=false;if(m)m.textContent='';if(bioCancel(e))return;
+  // a fingerprint added or removed on the phone retires the sealed key; the password still works
+  if(e&&e.stale||/invalidat|permanently/i.test(String(e&&e.message||e))){bioOff();lockShow();toast(`${bioName()[0].toUpperCase()+bioName().slice(1)} unlock was turned off because it no longer matches. Unlock with your password and turn it on again in Settings.`)}
+  else if(m)m.textContent=`Couldn’t unlock with your ${bioName()}. Use your password.`}}
+if(bioPhone())bioCheck().then(()=>{const b=document.querySelector('.biobtn span');if(b)b.textContent='Use '+bioName()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&PWLOCK&&bioOn())setTimeout(bioUnlock,250)});
+const bioRow=()=>bioPhone()?`<div class="swrow" style="margin-top:10px"><span>Unlock with ${BIO&&BIO.ok?bioName():'fingerprint or face'} <span class="meta">${BIO&&!BIO.ok?'Set up a fingerprint or face in your phone’s settings first.':'Your password still works too. Stays on this phone.'}</span></span>${swBtn(bioOn(),`data-act="bioT"${BIO&&!BIO.ok&&!bioOn()?' disabled':''}`,'Unlock with fingerprint or face')}</div>`:'';
 ['pointerdown','keydown'].forEach(t=>document.addEventListener(t,()=>{if(!PWLOCK)lockLast=Date.now()},true));
 setInterval(()=>{if(!PWLOCK&&lockOn()&&lockIdleMin()>0&&Date.now()-lockLast>lockIdleMin()*60000){PWLOCK=true;lockShow()}},10000);
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='l'&&lockOn()&&!PWLOCK){e.preventDefault();PWLOCK=true;lockShow()}});
@@ -1955,7 +1988,7 @@ const aiKeyBody=()=>TAURI?`<div class="aikey">${L('Anthropic API key')}<div clas
 ${L('AI model')}${seg('aiModel',AIMODELS,CFG.aiModel||'claude-haiku-5-5')}<div class="row" style="margin:10px 0 0"><button class="g" data-act="aiTest" ${CFG.aiKey?'':'disabled'}>Test connection</button></div></div>`:'';
 const lockSettings=()=>{const on=!!(CFG.lock&&CFG.lock.hash);
  return `<section><h2>Privacy</h2>${on?`<div class="swrow"><span>Password lock is on <span class="meta">Prodify asks for the password when it opens. Press Ctrl+L to lock it now.</span></span><button class="g" data-act="lockNow">Lock now</button></div>
-${L('Lock after')}${seg('lockIdle',[['0','Only at start'],['5','5 min idle'],['15','15 min'],['30','30 min'],['60','1 hour']],String(CFG.lock.idle||0)).replace(/data-act="set" data-s="lockIdle"/g,'data-act="lockIdle"')}
+${L('Lock after')}${seg('lockIdle',[['0','Only at start'],['5','5 min idle'],['15','15 min'],['30','30 min'],['60','1 hour']],String(CFG.lock.idle||0)).replace(/data-act="set" data-s="lockIdle"/g,'data-act="lockIdle"')}${bioRow()}
 ${lockSet?`<div class="lockfields">${L('Current password')}<input type="password" id="lkold" autocomplete="current-password" aria-label="Current password"><div class="row"><button class="x" data-act="lockOff">Turn off the lock</button><button class="g" data-act="lockCancel">Cancel</button></div></div>`:'<div class="row" style="margin-top:10px"><button class="x" data-act="lockAsk">Turn off the lock…</button></div>'}`
  :lockSet?`<div class="lockfields">${L('New password')}<input type="password" id="lknew" autocomplete="new-password" aria-label="New password">${L('Repeat it')}<input type="password" id="lknew2" autocomplete="new-password" aria-label="Repeat the password"><div class="row"><button class="b" data-act="lockOn">Turn on the lock</button><button class="g" data-act="lockCancel">Cancel</button></div></div>`
  :`<div class="swrow"><span>Lock with a password <span class="meta">Hides your notes behind a password when Prodify opens.</span></span><button class="g" data-act="lockAsk">Set a password</button></div>`}
@@ -2016,7 +2049,7 @@ ${own?accChoice(fresh,'accFreshSet'):''}${nm}${fresh?`<p class="meta" style="mar
   :ACCUI==='rk'?`<div class="accpanel"><p style="margin:0 0 6px">The old recovery key stops working.</p>${accField('accpw0','Your password','current-password')}<div class="row"><button class="b" data-act="accRkGo" ${dis}>Make a new recovery key</button><button class="g" data-act="accCancel" ${dis}>Cancel</button></div></div>`
   :ACCUI==='del'?`<div class="accpanel"><p style="margin:0 0 6px">${a.enc?'Your data is decrypted first, so it stays readable without the account. ':''}Prodify won’t ask for a password anymore.</p>${accField('accpw0','Your password','current-password')}<div class="row"><button class="b" data-act="accDelGo" ${dis}>${accBusy?'Removing…':'Remove account'}</button><button class="g" data-act="accCancel" ${dis}>Cancel</button></div></div>`:'';
  return `<section class="accsec"><h2>Account</h2><div class="acchead"><span class="accav">${esc((a.name||'?').trim()[0]||'?').toUpperCase()}</span><div class="accwho"><b data-notr>${esc(a.name||'Your account')}</b><span class="meta">Local account · ${a.enc?'data encrypted':'not encrypted'}</span></div><button class="g" data-act="lockNow">Lock now</button></div>
-${L('Lock after')}${seg('accIdle',[['0','Only at start'],['5','5 min idle'],['15','15 min'],['30','30 min'],['60','1 hour']],String(CFG.accIdle||0))}
+${L('Lock after')}${seg('accIdle',[['0','Only at start'],['5','5 min idle'],['15','15 min'],['30','30 min'],['60','1 hour']],String(CFG.accIdle||0))}${bioRow()}
 <div class="swrow" style="margin-top:10px"><span>Encrypt my data <span class="meta">${a.enc?'Your files, photos and backups are encrypted. They open only in Prodify, with your password or recovery key.':'Your files are plain Markdown that any app can read.'}</span></span>${swBtn(a.enc,'data-act="accUi" data-v="enc"','Encrypt my data')}</div>
 <div class="row" style="margin-top:12px"><button class="g" data-act="accUi" data-v="pw">Change password…</button><button class="g" data-act="accUi" data-v="rk">New recovery key…</button><button class="x" data-act="accUi" data-v="del">Remove account…</button></div>${panel}
 <p class="meta" style="margin:10px 0 0">Press Ctrl+L to lock Prodify. ${a.enc?'Your data key never leaves this device unencrypted. If you lose both your password and your recovery key, your data can’t be recovered.':'Your password protects the app, but your files stay readable in '+(TAURI?'your Prodify folder':'this browser’s storage')+'.'}</p></section>`};
@@ -4275,9 +4308,11 @@ else if(a==='lockAsk'){lockSet=true;pendingFocus=CFG.lock&&CFG.lock.hash?'#lkold
 else if(a==='lockCancel'){lockSet=false}
 else if(a==='lockOn'){const p1=($('lknew')||{}).value||'',p2=($('lknew2')||{}).value||'';if(p1.length<4){toast('Use at least 4 characters');return}if(p1!==p2){toast('The passwords don’t match');return}
  const salt=b64(crypto.getRandomValues(new Uint8Array(16)));lockHash(p1,salt).then(h=>{CFG.lock={salt,hash:h,idle:0};saveCfg();lockSet=false;render();toast('Password lock is on')});return}
-else if(a==='lockOff'){const p=($('lkold')||{}).value||'';lockCheck(p).then(ok=>{if(!ok){toast('Wrong password');return}delete CFG.lock;saveCfg();lockSet=false;render();toast('Password lock is off')});return}
+else if(a==='lockOff'){const p=($('lkold')||{}).value||'';lockCheck(p).then(ok=>{if(!ok){toast('Wrong password');return}delete CFG.lock;bioOff();saveCfg();lockSet=false;render();toast('Password lock is off')});return}
 else if(a==='lockIdle'){if(CFG.lock){CFG.lock.idle=+b.dataset.val;saveCfg()}}
 else if(a==='lockNow'){PWLOCK=true;lockShow();return}
+else if(a==='bioUnlock'){bioUnlock();return}
+else if(a==='bioT'){if(bioOn()){bioOff();toast(`${bioName()[0].toUpperCase()+bioName().slice(1)} unlock is off`);render()}else bioEnable().then(()=>render());return}
 else if(a==='onbFreshSet'){onbAccSync();onbA().fresh=b.dataset.val==='1';onbShow();return}
 else if(a==='onbFreshGo'){onbSave();CFG.onboarded=true;saveCfg();ONB=null;onbShow();userFresh(CFG.name||'New user','onb');return}
 else if(a==='onbConn'){ONB.cx=ONB.cx===b.dataset.val?'':b.dataset.val;onbShow();return}

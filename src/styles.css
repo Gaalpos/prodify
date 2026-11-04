@@ -1290,6 +1290,7 @@ body.locked #app{visibility:hidden}
 .lockico{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;background:var(--acs);color:var(--ac)}.lockico .sym{width:30px;height:30px}
 .lockbox input{width:100%;text-align:center}.lockbox .b{width:100%;justify-content:center}
 .lockbox .meta{min-height:1.2em;margin:0;color:#e0566f}
+.lockbox .biobtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%}.biobtn .sym{width:20px;height:20px}
 .shake{animation:shake .35s}
 @keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
 .lockfields{max-width:360px}.lockfields input{width:100%}
