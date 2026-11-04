@@ -2403,7 +2403,7 @@ const newListModal=()=>{const l=LD,s=symbols();
 </div></div>`};
 const tasksHome=()=>{const ts=tasks(),ls=allLists(),pin=ls.filter(l=>l.pinned==='true'),rest=ls.filter(l=>l.pinned!=='true');
  return `<div class="lnav"><h1 style="margin:0">Tasks</h1><button class="circ" data-act="newList" aria-label="New list" title="New list">${lineIco('M12 5v14M5 12h14')}</button></div>${pin.length?`<div class="ntabs ltabs">${pin.map(l=>lcard(l,ts)).join('')}</div>`:''}
-${rest.length?`<h2 class="lhead">My lists</h2><section class="lrows">${rest.map(l=>lrow(l,ts)).join('')}</section>`:''}`};
+${rest.length?`<h2 class="lhead">My lists</h2><section class="lrows tlrows">${rest.map(l=>lrow(l,ts)).join('')}</section>`:''}`};
 const listEditor=l=>{const builtin=SMART.includes(l.id),pk='list:'+l.id;
  return `<section><h2>List settings</h2>
 ${L('Name')}<input id="lname" value="${esc(l.name)}" style="max-width:320px" aria-label="List name">

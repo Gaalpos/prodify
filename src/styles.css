@@ -2617,3 +2617,14 @@ body.sblow2 #toast{bottom:calc(140px + env(safe-area-inset-bottom,0px))!importan
 @keyframes swr{from{opacity:.4;transform:translateX(-28px)}to{opacity:1;transform:none}}
 #main.swl{animation:swl .26s ease-out}#main.swr{animation:swr .26s ease-out}
 @media (prefers-reduced-motion:reduce){#main.swl,#main.swr{animation:none}}
+/* Tasks: pinned lists as big cards (icon and count on top, name below), the other lists as compact rows */
+.ntabs.ltabs{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin:14px 0 18px}
+.ltabs .ntab:not(.cattile){display:grid;grid-template-columns:1fr auto;grid-template-areas:"i c" "n n";align-items:start;min-width:0;max-width:none;min-height:96px;padding:14px 16px;border-radius:18px;gap:0}
+.ltabs .ntab .nti{grid-area:i;width:40px;height:40px}.ltabs .ntab .nti .sym{width:21px;height:21px}
+.ltabs .ntab .ntc{grid-area:c;font-size:30px;line-height:1;margin:0;align-self:start}
+.ltabs .ntab .ntl{grid-area:n;align-self:end;margin-top:14px;font-size:16px}
+@media (max-width:760px){.ntabs.ltabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ltabs .ntab:not(.cattile){min-height:88px;padding:12px 14px}}
+.tlrows .lrow{padding:9px 14px;gap:12px}
+.tlrows .lri,.tlrows .lri.big{width:30px;height:30px;font-size:16px}.tlrows .lri .sym,.tlrows .lri.big .sym{width:17px;height:17px}
+.tlrows .lrow+.lrow::before{left:56px}
+.tlrows .lrc{font-size:14px}.tlrows .lrch{font-size:18px}
