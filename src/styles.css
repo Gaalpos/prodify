@@ -2297,6 +2297,11 @@ body.vivid .shico{background:linear-gradient(135deg,var(--tc),color-mix(in srgb,
 .raat{flex:1;min-width:0;display:flex;flex-direction:column}.raat .meta{font-size:12px}
 .raap{display:flex;flex-direction:column;align-items:flex-end;flex:none;text-align:right}.raap b{color:#e3b341}.raap .meta{font-size:11px}
 .rasettings .lab input{width:100%;max-width:360px;box-sizing:border-box}
+.conh{margin:0 0 4px;font-size:17px;font-weight:700;color:var(--ink)}
+.consec+.consec{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.consec .lab{flex-direction:column;align-items:stretch;gap:6px;font-size:14px;font-weight:600;color:var(--ink);margin-bottom:12px!important}
+.consec .lab input{width:100%;max-width:360px;box-sizing:border-box;font-weight:400}
+.onbconnbody .conh{display:none}.onbconnbody .consec+.consec{margin-top:0;padding-top:0;border-top:0}
 .raimg{width:40px;height:40px;border-radius:6px;flex:none;background:color-mix(in srgb,var(--ink) 8%,transparent)}
 /* Setup: Connect your accounts */
 .onbconn{display:flex;flex-direction:column}.onbconn>.onbopt{align-items:center}.onbconn>.onbopt>.sym{width:16px;height:16px;color:var(--mut);flex:none}
