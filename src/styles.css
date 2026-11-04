@@ -2612,3 +2612,8 @@ body.sblow2 #toast{bottom:calc(140px + env(safe-area-inset-bottom,0px))!importan
 @media (max-width:760px){.npanel.noed>.nedit{display:none}.npanel.noed .nlist{max-height:none}}
 .nclosem{display:none;width:32px;height:32px;padding:0;border-radius:50%}.nclosem .sym{width:16px;height:16px}
 @media (max-width:760px){.nclosem{display:grid;place-items:center}}
+/* Swiping between sections on phones: the new section slides in from the side it came from */
+@keyframes swl{from{opacity:.4;transform:translateX(28px)}to{opacity:1;transform:none}}
+@keyframes swr{from{opacity:.4;transform:translateX(-28px)}to{opacity:1;transform:none}}
+#main.swl{animation:swl .26s ease-out}#main.swr{animation:swr .26s ease-out}
+@media (prefers-reduced-motion:reduce){#main.swl,#main.swr{animation:none}}
