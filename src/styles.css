@@ -2210,7 +2210,7 @@ body.vivid .shico{background:linear-gradient(135deg,var(--tc),color-mix(in srgb,
 .setico{display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:12px;font-size:22px;background:color-mix(in srgb,var(--ac) 16%,transparent);color:var(--ac)}.setico .sym{width:22px;height:22px}
 .settxt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.settxt b{font-size:16px}.settxt .meta{font-size:12.5px;line-height:1.35}
 .settile>.sym{width:16px;height:16px;color:var(--mut);flex:none}
-.h1i{display:flex;align-items:center;gap:12px}.h1i .sym{width:28px;height:28px;color:var(--ac)}
+.h1i{display:flex;align-items:center;gap:12px;margin-bottom:22px}.h1i .sym{width:28px;height:28px;color:var(--ac)}
 @media (max-width:760px){.setgrid{grid-template-columns:minmax(0,1fr);gap:8px}.settile{padding:12px 14px}}
 /* Phones: theme cards three to a row */
 @media (max-width:760px){
