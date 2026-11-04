@@ -2242,10 +2242,11 @@ body.vivid .shico{background:linear-gradient(135deg,var(--tc),color-mix(in srgb,
 .cplan.on{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 10%,var(--sf))}
 .cuse{height:8px;border-radius:999px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden}.cuse span{display:block;height:100%;background:var(--ac);border-radius:999px}
 .cadv{margin-top:10px}.cadv summary{cursor:pointer}.cadv input{flex:1;min-width:0}
-.cloudsec #cloudemail{flex:1;min-width:0}.cloudsec #cloudcode{width:160px;letter-spacing:.3em;font-size:18px;text-align:center}
-.cloudsec .accav .sym{width:22px;height:22px}
+.accsec #cloudemail{flex:1;min-width:0}.accsec #cloudcode{width:160px;letter-spacing:.3em;font-size:18px;text-align:center}
+.accav.cloudav .sym{width:22px;height:22px}.acckind{display:inline-flex;align-items:center;gap:4px}.acckind .sym{width:14px;height:14px}
+.accsec .onbacc{margin:0 0 4px}
 .cloudin{display:flex;flex-direction:column;gap:8px;max-width:420px}.cloudin input{width:100%;box-sizing:border-box}
-.cloudsec #cloudmfa,#mfacode,#onbmfa{width:180px;letter-spacing:.2em;font-size:18px;text-align:center}
+.accsec #cloudmfa,#mfacode,#onbmfa{width:180px;letter-spacing:.2em;font-size:18px;text-align:center}
 .mfaqr{display:inline-grid;padding:10px;border-radius:14px;background:#fff;line-height:0}.mfaqr svg{width:184px;height:184px}
 .mfaopen{display:inline-flex;margin:10px 0 0;text-decoration:none}
 .mfakey{font:600 14px/1.4 ui-monospace,monospace;letter-spacing:.06em;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--ink) 7%,transparent);word-break:break-all}
