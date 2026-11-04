@@ -2691,7 +2691,6 @@ input[type=range]:disabled{opacity:.45;cursor:default}
 .pudet .putiles{margin:6px 0 4px}
 .punew{margin-bottom:16px}.punew #pun{flex:1;min-width:0}
 .puico{background:color-mix(in srgb,var(--tc,var(--ac)) 22%,transparent);color:var(--tc,var(--ac))}
-.puicons{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}.puicons .circ{width:38px;height:38px}.puicons .circ.on{background:color-mix(in srgb,var(--ac) 22%,transparent);color:var(--ac);outline:2px solid var(--ac)}
 .pubar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px}
 .pubar .moods.seg button{padding:7px 12px;font-size:14px}
 .pugrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}

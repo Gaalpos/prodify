@@ -706,12 +706,13 @@ function vivid(hex){if(CFG.cardColors!=='vibrant'||!/^#[0-9a-f]{6}$/i.test(hex))
 const secColor=id=>(CFG.navColors||{})[id]||NAVC[id]||'#7a8794';
 const NAVC={health:'#e0566f',collections:'#b0794a',today:'#5b9bd5',notes:'#d4a43a',journal:'#9a5fa0',tasks:'#5fa57f',projects:'#6f7fb0',habits:'#d4605a',hobbies:'#e07b3c',skills:'#6f9a3c',achievements:'#d9a521',calendar:'#3f9aa5',insights:'#9a7fd0',files:'#7a8794',music:'#c9629b',settings:'#6b7280'};
 const EMOJIS=['🏠','📝','📓','📔','❓','💭','✅','📌','📁','🗂️','🎯','🔁','💪','🌱','📅','🗓️','📊','📈','⚙️','🔧','💡','⭐','❤️','🔥','🌙','☀️','🧠','🧘','📚','🎨','🎵','✈️','💼','🏃','🍎','☕','🔒','🔔','📎','🧩','🚀','🌟'];
-const ico=id=>id==='newlist'?(LD&&LD.emoji)||'':id==='catedit'?(catEd&&catEd.emoji)||'':id.startsWith('habit:')?getH(id.slice(6)).emoji||'':id.startsWith('list:')?getList(id.slice(5)).emoji||'':id==='newproj'?PN.emoji||'':id.startsWith('proj:')?getP(id.slice(5)).emoji||'':CFG.icons&&id in CFG.icons?CFG.icons[id]:(DEFICO[id]||'');
+const ico=id=>id.startsWith('pu:')||id.startsWith('punew:')?((puById(id)||{}).emoji||''):id==='newlist'?(LD&&LD.emoji)||'':id==='catedit'?(catEd&&catEd.emoji)||'':id.startsWith('habit:')?getH(id.slice(6)).emoji||'':id.startsWith('list:')?getList(id.slice(5)).emoji||'':id==='newproj'?PN.emoji||'':id.startsWith('proj:')?getP(id.slice(5)).emoji||'':CFG.icons&&id in CFG.icons?CFG.icons[id]:(DEFICO[id]||'');
 /* Symbol icons (see icons.js): an alternative to emoji, chosen in Settings → Appearance. */
 const DEFSYM={health:'heartbeat',collections:'books',today:'house',notes:'note',journal:'notebook',tasks:'check-square',projects:'folder',habits:'repeat',hobbies:'palette',skills:'wrench',achievements:'trophy',calendar:'calendar-blank',insights:'chart-bar',files:'files',music:'music-notes',settings:'gear'};
-const symName=id=>id==='newlist'?(LD&&LD.symbol)||'':id==='catedit'?(catEd&&catEd.sym)||'':id.startsWith('habit:')?getH(id.slice(6)).symbol||'':id.startsWith('list:')?getList(id.slice(5)).symbol||'':id==='newproj'?PN.symbol||'':id.startsWith('proj:')?getP(id.slice(5)).symbol||'':CFG.syms&&id in CFG.syms?CFG.syms[id]:(DEFSYM[id]||'');
+const symName=id=>id.startsWith('pu:')||id.startsWith('punew:')?((puById(id)||{}).symbol||''):id==='newlist'?(LD&&LD.symbol)||'':id==='catedit'?(catEd&&catEd.sym)||'':id.startsWith('habit:')?getH(id.slice(6)).symbol||'':id.startsWith('list:')?getList(id.slice(5)).symbol||'':id==='newproj'?PN.symbol||'':id.startsWith('proj:')?getP(id.slice(5)).symbol||'':CFG.syms&&id in CFG.syms?CFG.syms[id]:(DEFSYM[id]||'');
 // Saves a picked icon: kind 'emoji' or 'symbol'; val null restores the default.
-function setIcon(id,kind,val){if(id.startsWith('habit:')){const x=getH(id.slice(6));x[kind]=val===null?'':val;putH(x);return}
+function setIcon(id,kind,val){if(id.startsWith('pu:')||id.startsWith('punew:')){const x=puById(id);if(!x)return;x[kind]=val===null?'':val;if(id.startsWith('pu:')){puPut(x);save()}return}
+ if(id.startsWith('habit:')){const x=getH(id.slice(6));x[kind]=val===null?'':val;putH(x);return}
  if(id==='catedit'&&catEd){catEd[kind==='symbol'?'sym':'emoji']=val===null?{symbol:'folder',emoji:'📁'}[kind]:val;return}
  if(id==='newlist'&&LD){LD[kind]=val===null?{symbol:'list-bullets',emoji:'📋'}[kind]:val;return}
  if(id==='newproj'){PN[kind]=val===null?'':val;return}
@@ -2967,7 +2968,8 @@ const PUK={
  skills:{dir:'skills/',T:'Skills',one:'skill',st:[['active','Learning'],['want','Want to learn'],['paused','Paused'],['done','Learned']],ph:'New skill: soldering, woodworking, Spanish…',empty:'No skills yet. Add the ones you want to learn, then raise your level and check off milestones as you go.',log:'Log practice'}};
 const SKLV=['Not started','Beginner','Novice','Intermediate','Advanced','Expert'];
 const PUIMP=['Nice to have','Somewhat','Important','Very important','Essential'];
-const PUICO=[['palette','🎨'],['paint-brush','🖌️'],['camera','📷'],['guitar','🎸'],['piano-keys','🎹'],['microphone','🎤'],['headphones','🎧'],['book-open','📖'],['pen-nib','✒️'],['code','💻'],['cpu','🔌'],['circuitry','🔧'],['hammer','🔨'],['wrench','🔧'],['scissors','✂️'],['needle','🪡'],['cooking-pot','🍲'],['chef-hat','👨‍🍳'],['plant','🌱'],['tree','🌳'],['mountains','⛰️'],['bicycle','🚲'],['person-simple-run','🏃'],['barbell','🏋️'],['basketball','🏀'],['soccer-ball','⚽'],['swimming-pool','🏊'],['chess-knight','♟️'],['puzzle-piece','🧩'],['game-controller','🎮'],['translate','🗣️'],['globe','🌍'],['airplane','✈️'],['fish','🎣'],['bird','🐦'],['star','⭐']].filter(([s])=>SYM[s]);
+// The icon picker ids: "pu:<kind>:<id>" for a saved hobby or skill, "punew:<kind>" for the new one being added.
+const puById=id=>id.startsWith('punew:')?(PUN&&PUN.kind===id.slice(6)?PUN:null):(([,kd,...r])=>PUK[kd]?puGet(kd,r.join(':')):null)(id.split(':'));
 function puParse(kind,k){const P=PUK[kind],s=FS[k]||'',m=s.match(/^---\n([\s\S]*?)\n---\n?/),fm={};
  if(m)m[1].split('\n').forEach(l=>{const x=l.match(/^([a-z]+):[ \t]*(.*)$/);if(x)fm[x[1]]=x[2].trim()});
  const parts={desc:[],Milestones:[],Resources:[],Log:[]};let cur='desc';
@@ -3001,9 +3003,9 @@ const puNewD=kind=>({kind,name:'',status:kind==='skills'?'want':'active',imp:3,l
 const puImp=n=>`<span class="puimp" title="${PUIMP[n-1]}" aria-label="Importance: ${PUIMP[n-1]}">${[1,2,3,4,5].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</span>`;
 const puSteps=n=>`<span class="pusteps" aria-hidden="true">${[1,2,3,4,5].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</span>`;
 const puSeg=(act,kind,opts,cur,extra)=>`<div class="moods seg ${extra||''}">${opts.map(([v,l])=>`<button type="button" data-act="${act}" data-kind="${kind}" data-val="${v}" class="${String(cur)===String(v)?'on':''}" aria-pressed="${String(cur)===String(v)}">${l}</button>`).join('')}</div>`;
-// Icon and color choice (new form and the edit panel): a grid of fitting icons and the usual color row.
-const puLook=(kind,x)=>`<div class="puicons">${PUICO.map(([s,e])=>`<button type="button" class="circ ${x.symbol===s?'on':''}" data-act="pu:icon" data-kind="${kind}" data-val="${s}|${e}" aria-label="${s.replace(/-/g,' ')}" aria-pressed="${x.symbol===s}">${symbols()?sym(s):e}</button>`).join('')}</div>
-<div class="row" style="margin:10px 0 0;gap:8px">${LCOLORS.map(c=>`<button type="button" class="lsw ${x.color===c?'on':''}" data-act="pu:color" data-kind="${kind}" data-val="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${x.color===c}"></button>`).join('')}</div>`;
+// Icon and color (new form and the edit panel): the app's icon picker, then the usual color row.
+const puLook=(kind,x,pk)=>`<div class="row" style="margin:12px 0 0"><button class="g" data-act="icoPick" data-id="${pk}"><span class="lri" style="background:${vivid(x.color||secColor(kind))};width:26px;height:26px;display:inline-grid;vertical-align:middle;margin-right:8px">${puIcon({...x,kind})}</span>${icoPick===pk?'Close':'Choose icon'}</button></div>${icoPick===pk?picker(pk,x.emoji||''):''}
+<div class="row" style="margin:12px 0 0;gap:8px">${LCOLORS.map(c=>`<button type="button" class="lsw ${x.color===c?'on':''}" data-act="pu:color" data-kind="${kind}" data-val="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${x.color===c}"></button>`).join('')}</div>`;
 function puCard(x){const P=PUK[x.kind],s=puStats(x),stl=P.st.find(y=>y[0]===x.status)[1],td=x.log.find(l=>l.d===TD()),q=PUQ&&PUQ.kind===x.kind&&PUQ.id===x.id,qt=td?`Today: ${td.min?puMin(td.min):'logged'} · change`:P.log+' today';
  const sub=x.kind==='skills'?`<span class="pulv"><span class="meta">${SKLV[x.level]}</span>${puSteps(x.level)}</span>`
   :`<span class="meta">${[x.goal?`${s.wk}/${x.goal} this week`:s.wk?`${s.wk} this week`:'',s.last?puAgo(s.last):'No sessions yet'].filter(Boolean).join(' · ')}</span>`;
@@ -3016,7 +3018,7 @@ function puList(kind){const P=PUK[kind],S=PU[kind],all=puAll(kind),cnt=st=>all.f
   :[[cnt('active'),'Learning'],[all.reduce((a,x)=>a+x.level,0),'Levels gained'],[`${all.reduce((a,x)=>a+x.ms.filter(m=>m.done).length,0)}/${all.reduce((a,x)=>a+x.ms.length,0)}`,'Milestones done']];
  const D=PUN&&PUN.kind===kind?PUN:null;
  const form=S.add&&D?`<section class="punew"><div class="row" style="margin:0"><button type="button" class="circ puico" style="--tc:${vivid(D.color||secColor(kind))}" data-act="pu:icoT" data-kind="${kind}" aria-label="Icon and color" title="Icon and color" aria-pressed="${S.ico}">${puIcon(D)}</button><input id="pun" value="${esc(D.name)}" placeholder="${P.ph}" autocomplete="off" aria-label="Name"><button class="b tick" data-act="pu:add" data-kind="${kind}" aria-label="Add ${P.one}" title="Add">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div>
-${S.ico?puLook(kind,D):''}${L('Status')}${puSeg('pu:nst',kind,P.st,D.status)}${L('How important is it to you?')}${puSeg('pu:nimp',kind,PUIMP.map((l,i)=>[i+1,l]),D.imp,'puimpseg')}${kind==='skills'?L('Your level now')+puSeg('pu:nlv',kind,SKLV.map((l,i)=>[i,l]),D.level,'pulvseg'):''}</section>`:'';
+${S.ico?puLook(kind,D,'punew:'+kind):''}${L('Status')}${puSeg('pu:nst',kind,P.st,D.status)}${L('How important is it to you?')}${puSeg('pu:nimp',kind,PUIMP.map((l,i)=>[i+1,l]),D.imp,'puimpseg')}${kind==='skills'?L('Your level now')+puSeg('pu:nlv',kind,SKLV.map((l,i)=>[i,l]),D.level,'pulvseg'):''}</section>`:'';
  return `<div class="lnav"><h1 style="margin:0">${P.T}</h1><button class="circ" data-act="pu:new" data-kind="${kind}" aria-label="New ${P.one}" title="New ${P.one}" aria-pressed="${S.add}">${lineIco('M12 5v14M5 12h14')}</button></div>
 ${all.length?`<div class="putiles">${tiles.map(([n,l])=>`<div class="putile"><b>${n}</b><span class="meta">${l}</span></div>`).join('')}</div>`:''}${form}
 ${all.length?`<div class="pubar">${puSeg('pu:f',kind,[['all','All'],...P.st].map(([v,l])=>[v,l+(v==='all'?'':cnt(v)?' '+cnt(v):'')]),S.f)}${puSeg('pu:sort',kind,[['imp','Importance'],['recent','Recent'],...(kind==='skills'?[['level','Level']]:[]),['name','Name']],S.sort,'pusort')}</div>
@@ -3025,7 +3027,7 @@ function puDetail(x){const P=PUK[x.kind],S=PU[x.kind],s=puStats(x),k=x.kind,c=pu
  const tiles=k==='hobbies'?[[s.wk+(x.goal?'/'+x.goal:''),'This week'],[x.log.length,'Sessions'],[puMin(s.mmin),'This month'],[s.streak,x.goal?'Weeks on goal':'Weeks in a row']]
   :[[SKLV[x.level],'Level'],[`${s.msd}/${x.ms.length}`,'Milestones'],[x.log.length,'Practice sessions'],[puMin(s.min),'Practice time']];
  const ed=S.ed?`<section class="psettings"><h2>${P.one[0].toUpperCase()+P.one.slice(1)} settings</h2>${L('Name')}<div class="row" style="margin:0"><input id="puname" value="${esc(x.name)}" aria-label="Name" style="max-width:420px"><button class="b tick" data-act="pu:rename" ${A} aria-label="Save name" title="Save name">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div>
-${L('Icon and color')}${puLook(k,x)}<div class="row" style="margin-top:16px"><button class="g" data-act="pu:edit" ${A}>Done</button><span style="flex:1"></span><button class="x" data-act="pu:del" ${A}>Delete ${P.one}…</button></div></section>`:'';
+${L('Icon and color')}${puLook(k,x,'pu:'+k+':'+x.id)}<div class="row" style="margin-top:16px"><button class="g" data-act="pu:edit" ${A}>Done</button><span style="flex:1"></span><button class="x" data-act="pu:del" ${A}>Delete ${P.one}…</button></div></section>`:'';
  const msRows=x.ms.map((m,i)=>`<div class="rrow pums"><button class="rchk ${m.done?'on':''}" data-act="pu:ms" ${A} data-i="${i}" aria-label="${m.done?'Not done':'Done'}" aria-pressed="${m.done}">${m.done?lineIco('M5 12.5l4.5 4.5L19 7'):''}</button><div class="rt"><span class="${m.done?'pumsd':''}" data-notr>${esc(m.t)}</span></div><button class="cx" data-act="pu:msDel" ${A} data-i="${i}" aria-label="Remove milestone">${lineIco('M6 6l12 12M18 6L6 18')}</button></div>`).join('');
  const isUrl=r=>/^https?:\/\/\S+$/.test(r);
  const resRows=x.res.map((r,i)=>`<div class="pures">${isUrl(r)?`<button class="clink" data-act="col:link" data-val="${esc(r)}" data-notr>${esc(host(r))}${sym('arrow-square-out')}</button><span class="meta" data-notr>${esc(r)}</span>`:`<span data-notr>${esc(r)}</span>`}<button class="cx" data-act="pu:resDel" ${A} data-i="${i}" aria-label="Remove">${lineIco('M6 6l12 12M18 6L6 18')}</button></div>`).join('');
@@ -3047,18 +3049,17 @@ const puView=kind=>{const S=PU[kind];if(S.sel&&!puGet(kind,S.sel))S.sel=null;ret
 V.hobbies=()=>puView('hobbies');V.skills=()=>puView('skills');
 // Clicks on data-act="pu:…" (from the dispatcher); the page is redrawn afterwards.
 function puAct(a,b){const kind=b.dataset.kind,S=PU[kind],id=b.dataset.k,x=id?puGet(kind,id):null,val=b.dataset.val,P=PUK[kind],put=()=>{puPut(x);save()};
- if(a==='new'){S.add=!S.add;S.ico=false;PUN=S.add?puNewD(kind):null;if(S.add)pendingFocus='#pun'}
- else if(a==='icoT'){if(PUN)PUN.name=($('pun')||{}).value||PUN.name;S.ico=!S.ico}
- else if(a==='icon'){const [sy,em]=val.split('|');if(x){x.symbol=sy;x.emoji=em;put()}else if(PUN){PUN.name=($('pun')||{}).value||PUN.name;PUN.symbol=sy;PUN.emoji=em}}
+ if(a==='new'){S.add=!S.add;S.ico=false;icoPick=null;PUN=S.add?puNewD(kind):null;if(S.add)pendingFocus='#pun'}
+ else if(a==='icoT'){if(PUN)PUN.name=($('pun')||{}).value||PUN.name;S.ico=!S.ico;icoPick=S.ico?'punew:'+kind:null;pq=''}
  else if(a==='color'){if(x){x.color=val;put()}else if(PUN){PUN.name=($('pun')||{}).value||PUN.name;PUN.color=val}}
  else if(a==='nst'||a==='nimp'||a==='nlv'){if(!PUN)return;PUN.name=($('pun')||{}).value||PUN.name;PUN[a==='nst'?'status':a==='nimp'?'imp':'level']=a==='nst'?val:+val}
  else if(a==='add'){const nm=(($('pun')||{}).value||'').trim();if(!nm){toast('Type a name');return}let nid=slug(nm),n=2;while(FS[P.dir+nid+'.md'])nid=slug(nm)+'-'+n++;
-  puPut({...PUN,name:nm,id:nid,kind,created:TD(),goal:0,desc:'',ms:[],res:[],log:[]});save();S.add=false;S.ico=false;PUN=null;toast(`${nm} added to ${P.T.toLowerCase()}`)}
+  puPut({...PUN,name:nm,id:nid,kind,created:TD(),goal:0,desc:'',ms:[],res:[],log:[]});save();S.add=false;S.ico=false;icoPick=null;PUN=null;toast(`${nm} added to ${P.T.toLowerCase()}`)}
  else if(a==='f'){S.f=val}else if(a==='sort'){S.sort=val}
  else if(a==='open'){S.sel=id;S.ed=false;S.allLog=false;window.scrollTo(0,0)}
  else if(a==='go'){hq='';view=kind;S.sel=id;S.ed=false;window.scrollTo(0,0)}
  else if(a==='back'){S.sel=null;S.ed=false}
- else if(a==='edit'){S.ed=!S.ed}
+ else if(a==='edit'){S.ed=!S.ed;icoPick=null}
  else if(a==='allLog'){S.allLog=!S.allLog}
  else if(a==='quick'&&x){PUQ=PUQ&&PUQ.kind===kind&&PUQ.id===id?null:{kind,id}}
  else if(a==='qset'&&x){const mn=+val,c=x.log.find(l=>l.d===TD());PUQ=null;
@@ -3078,6 +3079,7 @@ function puAct(a,b){const kind=b.dataset.kind,S=PU[kind],id=b.dataset.k,x=id?puG
   const c=x.log.find(l=>l.d===d);if(c){c.min+=mn;if(note)c.note=c.note?c.note+'; '+note:note}else x.log.push({d,min:mn,note});if(x.status==='want')x.status='active';put();toast(mn?`${puMin(mn)} logged`:'Session logged')}
  else if(a==='logDel'){x.log.splice(+b.dataset.i,1);put()}
  else if(a==='del'){askConfirm({title:`Delete “${x.name}”?`,text:'Its log, milestones and resources are deleted too.',ok:'Delete'}).then(ok=>{if(!ok)return;delete FS[x.key];save();S.sel=null;S.ed=false;render();toast(`${x.name} deleted`)})}}
+document.addEventListener('input',e=>{if(e.target.id==='pun'&&PUN)PUN.name=e.target.value});
 document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||t.dataset.puf!=='desc')return;const x=puGet(t.dataset.kind,t.dataset.k);if(!x||x.desc===t.value.trim())return;x.desc=t.value;puPut(x);save()});
 
 /* ---------- Achievements: 20 kinds, six tiers each, counted from what's already in the app ----------
