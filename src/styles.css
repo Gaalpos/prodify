@@ -2615,7 +2615,7 @@ body.sblow2 #toast{bottom:calc(140px + env(safe-area-inset-bottom,0px))!importan
 /* Phones: the notes list on its own until a note is opened or New note is pressed */
 @media (max-width:760px){.npanel.noed>.nedit{display:none}.npanel.noed .nlist{max-height:none}}
 .nclosem{display:none;width:32px;height:32px;padding:0;border-radius:50%}.nclosem .sym{width:16px;height:16px}
-@media (max-width:760px){.nclosem{display:grid;place-items:center}}
+@media (max-width:760px){.neditor>.head{position:relative;padding-right:46px}.nclosem{display:grid;place-items:center;position:absolute;top:2px;right:0;width:38px;height:38px;color:var(--ac);background:color-mix(in srgb,var(--ac) 16%,transparent)}.nclosem .sym{width:20px;height:20px}}
 /* Swiping between sections on phones: the new section slides in from the side it came from */
 @keyframes swl{from{opacity:.4;transform:translateX(28px)}to{opacity:1;transform:none}}
 @keyframes swr{from{opacity:.4;transform:translateX(-28px)}to{opacity:1;transform:none}}
