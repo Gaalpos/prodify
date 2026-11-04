@@ -356,7 +356,9 @@ function stSpan(c){if(!c.isConnected)return;const h=c.offsetHeight;c.style.gridR
 const ctitleFit=t=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'};
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('ctitle')){e.preventDefault();e.target.blur()}});
 // Collections: Goals / Quotes / Favorites start at the left once they've wrapped below the type tabs.
-function colHeadFit(){document.querySelectorAll('.colhead').forEach(h=>{const t=h.querySelector('.ntabs'),x=h.querySelector('.cextra');if(!t||!x)return;h.classList.remove('stacked');if(x.offsetTop>t.offsetTop+t.offsetHeight/2)h.classList.add('stacked')})}
+function colHeadFit(){document.querySelectorAll('.colhead').forEach(h=>{const t=h.querySelector('.ntabs'),x=h.querySelector('.cextra');if(!t||!x)return;h.classList.remove('stacked');if(x.offsetTop>t.offsetTop+t.offsetHeight/2)h.classList.add('stacked')})
+ // Show and Sort share one line; when the buttons don't fit, both become dropdowns
+ document.querySelectorAll('.colfilt').forEach(f=>{f.classList.remove('compact');if(f.scrollWidth>f.clientWidth+1)f.classList.add('compact')})}
 window.addEventListener('resize',colHeadFit);
 function stMasonry(){document.querySelectorAll('.stcards>.stcard,.cgrid>.ccard').forEach(c=>{stSpan(c);if(stRO)stRO.observe(c)})}
 /* Confirmation pop-up: askConfirm({title, text, ok, att}) resolves true (Delete button or Enter) or false (Cancel, Esc

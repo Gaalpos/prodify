@@ -2780,3 +2780,12 @@ input[type=range]:disabled{opacity:.45;cursor:default}
 .colbar2 .colsrow .sbox{flex:1 1 auto;min-width:0;max-width:560px}
 .colbar2 .colsrow .cardsz{margin-left:auto;flex:none}
 @media (max-width:760px){.colbar2 .colfilt{gap:8px}.colbar2 .colsrow{gap:10px}.colbar2 .colsrow .sbox{max-width:none}}
+/* Show and Sort stay on one line; .compact (set in colHeadFit when they don't fit) turns both into dropdowns */
+.colbar2 .colfilt{flex-wrap:nowrap!important;gap:10px 18px}
+.colbar2 .colfilt .segsel{flex:none;min-width:0}
+.colbar2 .colfilt.compact .segsel{flex:1 1 0}
+.colbar2 .colfilt.compact .segsel>.seg{display:none}
+.colbar2 .colfilt.compact .segsel>.dsel{display:inline-flex;flex:1 1 auto;min-width:0;max-width:none}
+.colbar2 .colfilt.compact .segsel>.dsel .dsl{overflow:hidden;text-overflow:ellipsis}
+.colbar2 .colfilt .moods.seg button{padding:5px 8px;font-size:13px}
+.colbar2 .colfilt.compact .segsel{flex:0 1 260px}
