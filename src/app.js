@@ -2180,7 +2180,7 @@ const hqTray=()=>!(HQP&&HQP.files)?'':`<section class="sttray hqtray"><div class
    at its end, so writing simply carries on. "Back to search" undoes it. */
 let hqNT=null;
 // CFG.hqMode: 'pause' (after half a second), 'enter' (only when Enter is pressed) or 'off'; older setups had hqNote.
-const hqMode=()=>['pause','enter','off'].includes(CFG.hqMode)?CFG.hqMode:CFG.hqNote===false?'off':'pause';
+const hqMode=()=>['pause','enter','off'].includes(CFG.hqMode)?CFG.hqMode:CFG.hqNote===false?'off':'enter';
 const hqNothing=(min=3)=>{const q=hq.trim();return q.length>=min&&!q.startsWith('/')&&!(HQP&&HQP.files)&&!hqOffer()&&secOn('notes')&&/class="empty">Nothing found/.test(homeResults())};
 function hqWatch(){clearTimeout(hqNT);if(hqMode()!=='pause'||!hqNothing())return;const q0=hq;hqNT=setTimeout(()=>{const a=document.activeElement;if(view==='today'&&hq===q0&&a&&a.id==='hq'&&hqNothing())hqToNote(hq)},550)}
 function hqToNote(text){clearTimeout(hqNT);flushNote();hq='';view='notes';nmode='notes';nNew=true;edN=null;ND=null;tplSel=null;addProp=false;render();window.scrollTo(0,0);
