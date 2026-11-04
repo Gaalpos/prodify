@@ -1928,7 +1928,7 @@ body.hbmoving,body.hbmoving *{user-select:none;cursor:grabbing!important}
 .sndt.on{background:color-mix(in srgb,var(--ac) 16%,transparent)}
 .sndb{all:unset;cursor:pointer;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--mut)}.sndt.on .sndb{color:var(--ink)}
 .sndb .sym{width:20px;height:20px;flex:none}.sndt.on .sndb .sym{color:var(--ac)}
-.sndt input[type=range],.sndmaster input[type=range]{accent-color:var(--ac);height:16px;margin:0;padding:0;border:0;background:none}
+.sndt input[type=range],.sndmaster input[type=range]{margin:0}
 .sndt:not(.on) input[type=range]{opacity:.45}
 .sndcard.playing .sndt.on .sndb .sym{animation:sndpulse 2.4s ease-in-out infinite}
 @keyframes sndpulse{0%,100%{opacity:1}50%{opacity:.55}}
@@ -2328,7 +2328,7 @@ body.shine .ccard:hover .ccov:not(.tilt){transform:none;box-shadow:none}
 /* Card size slider (--csz is a percentage of the normal card width) */
 .cardsz{display:inline-flex;align-items:center;gap:6px;margin-left:auto;color:var(--mut)}
 .cardsz .sym{width:14px;height:14px;flex:none}.cardsz .sym:last-child{width:18px;height:18px}
-.cardsz input[type=range]{width:110px;accent-color:var(--ac);height:16px;margin:0;padding:0;border:0;background:none}
+.cardsz input[type=range]{width:110px;margin:0}
 .cgrid,.stcards{grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(170px * var(--csz,100) / 100)),1fr))}
 @media (max-width:760px){.cgrid{grid-template-columns:repeat(auto-fill,minmax(calc(76px * var(--csz,100) / 100),1fr))}.cardsz input[type=range]{width:90px}}
 /* Touch screens: a press that lingers before a swipe or scroll shouldn't start selecting text. Buttons, cards and
@@ -2664,3 +2664,20 @@ body.nfull .npanel>.nedit{margin:0}
 body.nfull #nb{min-height:calc(100dvh - 300px)}
 }
 @media (max-width:760px){body.nfull #nbell,body.nfull .fab,body.nfull .qcbtn{display:none!important}}
+
+/* Sliders: a thick rounded track filled with the accent up to the knob (--p, set in app.js), a round knob with a gap
+   around it, and a value bubble while dragging (#rngtip). */
+input[type=range]{-webkit-appearance:none;appearance:none;height:24px;margin:0;padding:0;border:0;background:transparent;cursor:pointer;--p:50%;--rngbg:var(--bg);--rngtr:color-mix(in srgb,var(--ink) 14%,transparent)}
+section input[type=range],.ctx input[type=range],.qcap input[type=range]{--rngbg:var(--sf)}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:99px;background:linear-gradient(to right,var(--ac) var(--p),var(--rngtr) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:20px;height:20px;margin-top:-6px;border:0;border-radius:50%;background:var(--ac);box-shadow:0 0 0 3px var(--rngbg);transition:transform .12s}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.12)}
+input[type=range]::-moz-range-track{height:8px;border-radius:99px;background:var(--rngtr)}
+input[type=range]::-moz-range-progress{height:8px;border-radius:99px;background:var(--ac)}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:var(--ac);box-shadow:0 0 0 3px var(--rngbg)}
+input[type=range]:focus{outline:none}
+input[type=range]:focus-visible::-webkit-slider-thumb{outline:2px solid var(--ac);outline-offset:3px}
+input[type=range]:disabled{opacity:.45;cursor:default}
+#rngtip{position:fixed;z-index:9999;transform:translate(-50%,-100%);padding:5px 9px;border-radius:8px;background:var(--ink);color:var(--bg);font-weight:700;font-size:13px;line-height:1.2;pointer-events:none;opacity:0;transition:opacity .12s}
+#rngtip.on{opacity:1}
+#rngtip::after{content:'';position:absolute;left:50%;top:100%;transform:translateX(-50%);border:5px solid transparent;border-top-color:var(--ink)}

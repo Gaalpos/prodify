@@ -4928,6 +4928,18 @@ $('imp').addEventListener('change',async e=>{let n=0;
  CFG.tplSeeded=true;saveCfg()})();
 (function(){if(!CFG.prompts)return;const u=allQ().find(x=>!x.a.length);if(u)curQ=u.q;else{const q=bankQ();if(q){issue(q);save()}}})();apply();try{trashPurge()}catch(e){}
 if(!CFG.hcAuto){if(+CFG.homeCols===3)CFG.homeCols='auto';CFG.hcAuto=1;saveCfg()}
+// Sliders: the filled part of the track follows the value (--p), and a bubble shows the value while dragging.
+const rngPaint=el=>{const mn=+el.min||0,mx=+el.max||100;el.style.setProperty('--p',((+el.value-mn)/(mx-mn||1)*100)+'%')};
+let rngTip=null,rngRaf=0;
+function rngShow(el){if(!rngTip){rngTip=document.createElement('div');rngTip.id='rngtip';rngTip.setAttribute('aria-hidden','true');document.body.appendChild(rngTip)}
+ const r=el.getBoundingClientRect(),mn=+el.min||0,mx=+el.max||100,f=(+el.value-mn)/(mx-mn||1);
+ rngTip.textContent=el.dataset.cardsz!==undefined?el.value+'%':el.value;rngTip.style.left=(r.left+10+f*(r.width-20))+'px';rngTip.style.top=(r.top-6)+'px';rngTip.classList.add('on')}
+const rngHide=()=>{if(rngTip)rngTip.classList.remove('on')};
+document.addEventListener('input',e=>{const t=e.target;if(t.type==='range'){rngPaint(t);rngShow(t)}},true);
+document.addEventListener('pointerdown',e=>{if(e.target.type==='range')rngShow(e.target)},true);
+['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,rngHide,true));
+document.addEventListener('focusout',e=>{if(e.target.type==='range')rngHide()},true);
+new MutationObserver(()=>{if(rngRaf)return;rngRaf=requestAnimationFrame(()=>{rngRaf=0;document.querySelectorAll('input[type=range]').forEach(rngPaint)})}).observe(document.body,{childList:true,subtree:true});
 // The lock screen, user picker and setup open once the whole file has run (they use parts defined further down).
 queueMicrotask(()=>{if(WHO)whoShow();else if(PWLOCK)lockShow();if(ONB_AUTO&&!CFG.onboarded){ONB={i:0};onbShow()}
 // A fresh user just opened: carry on creating their account (in setup, or in Settings).
