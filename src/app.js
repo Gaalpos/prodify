@@ -2974,7 +2974,7 @@ function puParse(kind,k){const P=PUK[kind],s=FS[k]||'',m=s.match(/^---\n([\s\S]*
  (m?s.slice(m[0].length):s).split('\n').forEach(l=>{const h=l.match(/^## (Milestones|Resources|Log)\s*$/);if(h){cur=h[1];return}parts[cur].push(l)});
  const ms=parts.Milestones.map(l=>l.match(/^- \[( |x|X)\] (.+)$/)).filter(Boolean).map(x=>({done:x[1]!==' ',t:x[2].trim()}));
  const res=parts.Resources.map(l=>l.replace(/^- /,'').trim()).filter(Boolean);
- const log=parts.Log.map(l=>l.match(/^- (\d{4}-\d{2}-\d{2}):[ \t]*(\d+(?:\.\d+)?)?[ \t]*(?:·[ \t]*(.*))?$/)).filter(Boolean).map(x=>({d:x[1],min:x[2]?+x[2]:0,note:(x[3]||'').trim()})).sort((a,b)=>b.d.localeCompare(a.d));
+ const log=parts.Log.map(l=>l.match(/^- (\d{4}-\d{2}-\d{2}):[ \t]*(\d+(?:\.\d+)?)?[ \t]*(?:·[ \t]*(.*))?$/)).filter(Boolean).map(x=>({d:x[1],min:x[2]?+x[2]:0,note:(x[3]||'').trim()})).reduce((o,l)=>{const c=o.find(y=>y.d===l.d);if(c){c.min+=l.min;if(l.note&&!c.note.split('; ').includes(l.note))c.note=c.note?c.note+'; '+l.note:l.note}else o.push({...l});return o},[]).sort((a,b)=>b.d.localeCompare(a.d));
  const id=k.slice(P.dir.length,-3);
  return {kind,id,key:k,name:fm.name||id,status:P.st.some(x=>x[0]===fm.status)?fm.status:'active',imp:Math.max(1,Math.min(5,parseInt(fm.importance)||3)),level:Math.max(0,Math.min(5,parseInt(fm.level)||0)),goal:Math.max(0,parseInt(fm.goal)||0),
   symbol:fm.symbol||'',emoji:fm.emoji||'',color:fm.color||'',created:fm.created||'',desc:parts.desc.join('\n').trim(),ms,res,log}}
@@ -2996,7 +2996,7 @@ const puAgo=d=>{const n=Math.round((pd(TD())-pd(d))/864e5);return n<=0?'Today':n
 function puStats(x){const t=TD(),ws=weekStart(t),mo=t.slice(0,7),need=Math.max(1,x.goal||1),inWk=w=>x.log.filter(l=>l.d>=w&&l.d<dAdd(w,7)).length;
  let streak=0,w=inWk(ws)>=need?ws:dAdd(ws,-7);for(let n=0;n<520&&inWk(w)>=need;n++){streak++;w=dAdd(w,-7)}
  return {wk:inWk(ws),min:x.log.reduce((a,l)=>a+l.min,0),mmin:x.log.filter(l=>l.d.startsWith(mo)).reduce((a,l)=>a+l.min,0),streak,last:x.log[0]?x.log[0].d:'',msd:x.ms.filter(m=>m.done).length}}
-let PU={hobbies:{sel:null,f:'all',sort:'imp',add:false,ed:false,ico:false,del:false},skills:{sel:null,f:'all',sort:'imp',add:false,ed:false,ico:false,del:false}},PUN=null;
+let PUQ=null,PU={hobbies:{sel:null,f:'all',sort:'imp',add:false,ed:false,ico:false,del:false},skills:{sel:null,f:'all',sort:'imp',add:false,ed:false,ico:false,del:false}},PUN=null;
 const puNewD=kind=>({kind,name:'',status:kind==='skills'?'want':'active',imp:3,level:0,symbol:'',emoji:'',color:''});
 const puImp=n=>`<span class="puimp" title="${PUIMP[n-1]}" aria-label="Importance: ${PUIMP[n-1]}">${[1,2,3,4,5].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</span>`;
 const puSteps=n=>`<span class="pusteps" aria-hidden="true">${[1,2,3,4,5].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</span>`;
@@ -3004,10 +3004,10 @@ const puSeg=(act,kind,opts,cur,extra)=>`<div class="moods seg ${extra||''}">${op
 // Icon and color choice (new form and the edit panel): a grid of fitting icons and the usual color row.
 const puLook=(kind,x)=>`<div class="puicons">${PUICO.map(([s,e])=>`<button type="button" class="circ ${x.symbol===s?'on':''}" data-act="pu:icon" data-kind="${kind}" data-val="${s}|${e}" aria-label="${s.replace(/-/g,' ')}" aria-pressed="${x.symbol===s}">${symbols()?sym(s):e}</button>`).join('')}</div>
 <div class="row" style="margin:10px 0 0;gap:8px">${LCOLORS.map(c=>`<button type="button" class="lsw ${x.color===c?'on':''}" data-act="pu:color" data-kind="${kind}" data-val="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${x.color===c}"></button>`).join('')}</div>`;
-function puCard(x){const P=PUK[x.kind],s=puStats(x),stl=P.st.find(y=>y[0]===x.status)[1];
+function puCard(x){const P=PUK[x.kind],s=puStats(x),stl=P.st.find(y=>y[0]===x.status)[1],td=x.log.find(l=>l.d===TD()),q=PUQ&&PUQ.kind===x.kind&&PUQ.id===x.id,qt=td?`Today: ${td.min?puMin(td.min):'logged'} · change`:P.log+' today';
  const sub=x.kind==='skills'?`<span class="pulv"><span class="meta">${SKLV[x.level]}</span>${puSteps(x.level)}</span>`
   :`<span class="meta">${[x.goal?`${s.wk}/${x.goal} this week`:s.wk?`${s.wk} this week`:'',s.last?puAgo(s.last):'No sessions yet'].filter(Boolean).join(' · ')}</span>`;
- return `<div class="pucard" style="--tc:${puCol(x)}"><button class="puopen" data-act="pu:open" data-kind="${x.kind}" data-k="${esc(x.id)}"><span class="puico">${puIcon(x)}</span><span class="pucn"><b data-notr>${esc(x.name)}</b><span class="puchips"><span class="pust st-${x.status}">${stl}</span>${puImp(x.imp)}</span>${sub}</span></button>${x.status==='done'?'':`<button class="circ pulog" data-act="pu:quick" data-kind="${x.kind}" data-k="${esc(x.id)}" aria-label="${P.log} today" title="${P.log} today">${lineIco('M12 5v14M5 12h14')}</button>`}</div>`}
+ return `<div class="pucard" style="--tc:${puCol(x)}"><button class="puopen" data-act="pu:open" data-kind="${x.kind}" data-k="${esc(x.id)}"><span class="puico">${puIcon(x)}</span><span class="pucn"><b data-notr>${esc(x.name)}</b><span class="puchips"><span class="pust st-${x.status}">${stl}</span>${puImp(x.imp)}</span>${sub}</span></button>${x.status==='done'?'':`<button class="circ pulog ${td?'on':''}" data-act="pu:quick" data-kind="${x.kind}" data-k="${esc(x.id)}" aria-label="${qt}" title="${qt}" aria-expanded="${!!q}">${td?lineIco('M5 12.5l4.5 4.5L19 7'):lineIco('M12 5v14M5 12h14')}</button>`}${q?`<div class="puq"><span class="meta">${td?'Today so far'+(td.min?': '+puMin(td.min):'')+'. Roughly how long in total?':'Roughly how long today?'}</span><div class="puqchips">${[[15,'15 min'],[30,'30 min'],[60,'1 h'],[90,'1 h 30'],[120,'2 h'],[180,'3 h']].map(([m,l])=>`<button class="pill ${td&&td.min===m?'on':''}" data-act="pu:qset" data-kind="${x.kind}" data-k="${esc(x.id)}" data-val="${m}">${l}</button>`).join('')}<button class="pill" data-act="pu:qset" data-kind="${x.kind}" data-k="${esc(x.id)}" data-val="${td?-1:0}">${td?'Remove today':'Just mark today'}</button></div></div>`:''}</div>`}
 function puList(kind){const P=PUK[kind],S=PU[kind],all=puAll(kind),cnt=st=>all.filter(x=>x.status===st).length,so=st=>P.st.findIndex(y=>y[0]===st);
  const lastD=x=>(x.log[0]&&x.log[0].d)||x.created||'';
  const list=all.filter(x=>S.f==='all'||x.status===S.f).sort(S.sort==='name'?(a,b)=>a.name.localeCompare(b.name):S.sort==='recent'?(a,b)=>lastD(b).localeCompare(lastD(a)):S.sort==='level'?(a,b)=>b.level-a.level||b.imp-a.imp:(a,b)=>so(a.status)-so(b.status)||b.imp-a.imp||a.name.localeCompare(b.name));
@@ -3060,7 +3060,10 @@ function puAct(a,b){const kind=b.dataset.kind,S=PU[kind],id=b.dataset.k,x=id?puG
  else if(a==='back'){S.sel=null;S.ed=false}
  else if(a==='edit'){S.ed=!S.ed}
  else if(a==='allLog'){S.allLog=!S.allLog}
- else if(a==='quick'&&x){x.log.unshift({d:TD(),min:0,note:''});put();toast(`Logged ${x.name} today`)}
+ else if(a==='quick'&&x){PUQ=PUQ&&PUQ.kind===kind&&PUQ.id===id?null:{kind,id}}
+ else if(a==='qset'&&x){const mn=+val,c=x.log.find(l=>l.d===TD());PUQ=null;
+  if(mn<0){if(c){x.log.splice(x.log.indexOf(c),1);put();toast(`${x.name}: today removed`)}return}
+  if(c){if(mn)c.min=mn}else x.log.unshift({d:TD(),min:mn,note:''});if(x.status==='want')x.status='active';put();toast(`${x.name} · ${mn?'about '+puMin(mn):'logged'} today`)}
  else if(!x)return;
  else if(a==='st'){x.status=val;put()}else if(a==='imp'){x.imp=+val;put()}
  else if(a==='lv'){const up=+val>x.level;x.level=+val;if(up&&x.status==='want')x.status='active';put();if(up)toast(`${x.name}: ${SKLV[x.level]}`)}
@@ -3072,7 +3075,7 @@ function puAct(a,b){const kind=b.dataset.kind,S=PU[kind],id=b.dataset.k,x=id?puG
  else if(a==='resAdd'){const t=(($('pures')||{}).value||'').trim();if(!t)return;x.res.push(t.replace(/\n/g,' '));put();pendingFocus='#pures'}
  else if(a==='resDel'){x.res.splice(+b.dataset.i,1);put()}
  else if(a==='logAdd'){const d=($('pulogd')||{}).value||TD(),mn=Math.max(0,Math.round(+(($('pulogm')||{}).value)||0)),note=(($('pulogn')||{}).value||'').trim();if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return;
-  x.log.push({d,min:mn,note});if(x.status==='want')x.status='active';put();toast(mn?`${puMin(mn)} logged`:'Session logged')}
+  const c=x.log.find(l=>l.d===d);if(c){c.min+=mn;if(note)c.note=c.note?c.note+'; '+note:note}else x.log.push({d,min:mn,note});if(x.status==='want')x.status='active';put();toast(mn?`${puMin(mn)} logged`:'Session logged')}
  else if(a==='logDel'){x.log.splice(+b.dataset.i,1);put()}
  else if(a==='del'){askConfirm({title:`Delete “${x.name}”?`,text:'Its log, milestones and resources are deleted too.',ok:'Delete'}).then(ok=>{if(!ok)return;delete FS[x.key];save();S.sel=null;S.ed=false;render();toast(`${x.name} deleted`)})}}
 document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||t.dataset.puf!=='desc')return;const x=puGet(t.dataset.kind,t.dataset.k);if(!x||x.desc===t.value.trim())return;x.desc=t.value;puPut(x);save()});
