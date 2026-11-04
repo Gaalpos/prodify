@@ -2628,3 +2628,11 @@ body.sblow2 #toast{bottom:calc(140px + env(safe-area-inset-bottom,0px))!importan
 .tlrows .lri,.tlrows .lri.big{width:30px;height:30px;font-size:16px}.tlrows .lri .sym,.tlrows .lri.big .sym{width:17px;height:17px}
 .tlrows .lrow+.lrow::before{left:56px}
 .tlrows .lrc{font-size:14px}.tlrows .lrch{font-size:18px}
+/* Phones: Collections' type cards three to a row, a little taller (icon and count on top, name below) */
+@media (max-width:760px){
+.colhead>.ntabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;flex:1 1 100%;width:100%}
+.colhead>.ntabs .ntab:not(.cattile){display:grid;grid-template-columns:1fr auto;grid-template-areas:"i c" "n n";align-items:start;min-width:0;max-width:none;min-height:72px;padding:9px 10px;border-radius:14px;gap:0}
+.colhead>.ntabs .ntab .nti{grid-area:i;width:28px;height:28px}.colhead>.ntabs .ntab .nti .sym{width:15px;height:15px}
+.colhead>.ntabs .ntab .ntc{grid-area:c;font-size:17px;line-height:1;margin:2px 0 0;align-self:start}
+.colhead>.ntabs .ntab .ntl{grid-area:n;align-self:end;margin-top:8px;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
