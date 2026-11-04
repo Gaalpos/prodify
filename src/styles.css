@@ -2637,3 +2637,12 @@ body.sblow2 #toast{bottom:calc(140px + env(safe-area-inset-bottom,0px))!importan
 #main .ntabs:not(.ltabs):not(.cattiles) .ntab .ntc{grid-area:c;font-size:17px;line-height:1;margin:2px 0 0;align-self:start}
 #main .ntabs:not(.ltabs):not(.cattiles) .ntab .ntl{grid-area:n;align-self:end;margin-top:8px;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
+/* Phones: an open or new note fills the screen (list, tabs and title step aside); ✕ or back returns to the list */
+@media (max-width:760px){
+body.nfull #main>*:not(.npanel){display:none!important}
+body.nfull .npanel{display:block}body.nfull .npanel>.nlist{display:none}
+body.nfull #main{padding-top:calc(10px + env(safe-area-inset-top,0px))}
+body.nfull .npanel>.nedit{margin:0}
+body.nfull #nb{min-height:calc(100dvh - 300px)}
+}
+@media (max-width:760px){body.nfull #nbell,body.nfull .fab,body.nfull .qcbtn{display:none!important}}
