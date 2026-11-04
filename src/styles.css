@@ -2245,6 +2245,7 @@ body.vivid .shico{background:linear-gradient(135deg,var(--tc),color-mix(in srgb,
 .accsec #cloudemail{flex:1;min-width:0}.accsec #cloudcode{width:160px;letter-spacing:.3em;font-size:18px;text-align:center}
 .accav.cloudav .sym{width:22px;height:22px}.acckind{display:inline-flex;align-items:center;gap:4px}.acckind .sym{width:14px;height:14px}
 .accsec .onbacc{margin:0 0 4px}
+.accsec .accbtns{gap:14px;margin:18px 0 20px}
 .cloudin{display:flex;flex-direction:column;gap:8px;max-width:420px}.cloudin input{width:100%;box-sizing:border-box}
 .accsec #cloudmfa,#mfacode,#onbmfa{width:180px;letter-spacing:.2em;font-size:18px;text-align:center}
 .mfaqr{display:inline-grid;padding:10px;border-radius:14px;background:#fff;line-height:0}.mfaqr svg{width:184px;height:184px}
