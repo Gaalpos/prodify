@@ -7,7 +7,15 @@ CREATE TABLE IF NOT EXISTS users (
   plan TEXT NOT NULL DEFAULT 'free',   -- free | basic | pro
   used INTEGER NOT NULL DEFAULT 0,     -- bytes stored
   seq INTEGER NOT NULL DEFAULT 0,      -- bumped on every change; devices ask for changes since their last seq
-  created INTEGER NOT NULL
+  created INTEGER NOT NULL,
+  pw_hash TEXT,                        -- hash of the app's password verifier (never the password)
+  pw_salt TEXT,
+  fails INTEGER NOT NULL DEFAULT 0,    -- wrong passwords in a row
+  lock_until INTEGER NOT NULL DEFAULT 0,
+  totp TEXT,                           -- authenticator secret while two-step verification is on
+  totp_new TEXT,                       -- secret being set up, not active yet
+  totp_last INTEGER NOT NULL DEFAULT 0,-- last accepted 30-second step (no reuse)
+  backup TEXT                          -- JSON list of hashed backup codes, each used once
 );
 
 -- One-time sign-in codes (6 digits, 10 minutes, 5 tries). Only a hash of email + code is kept.
@@ -28,6 +36,16 @@ CREATE TABLE IF NOT EXISTS sessions (
   last_used INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
+
+-- Signing in halfway: the password or email code was right, the authenticator code is still to come.
+CREATE TABLE IF NOT EXISTS tickets (
+  hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  device TEXT NOT NULL DEFAULT '',
+  expires INTEGER NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0,
+  created INTEGER NOT NULL
+);
 
 -- The index of each user's objects; the bytes live in R2 under "<user id>/<object id>".
 -- Object ids: "account" (the account file with the locked data key), "r/<hash>" (a note, task list…),

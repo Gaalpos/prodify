@@ -41,6 +41,23 @@ The server runs on `http://localhost:8787`. In the app, open Settings → Accoun
 7. Deploy: `npm run deploy`. Wrangler prints the address, for example `https://prodify-cloud.<you>.workers.dev`.
 8. In the app, put that address in `CLOUD_DEFAULT` in `src/app.js`, so users don't have to enter it. If you use your own domain instead of `workers.dev`, also add it to `connect-src` in `src-tauri/tauri.conf.json`.
 
+## Update an existing server
+
+Passwords and two-step verification need new database columns. On a server set up before them, update the database once, then deploy:
+
+```bash
+npm run db:migrate:remote
+npm run deploy
+```
+
+Locally, run `npm run db:migrate:local` before `npm run dev`.
+
+## How signing in works
+
+- **Password.** The cloud password is the account password, the same one that locks the data key. The app stretches it (PBKDF2, salted with the email, separate from the data key's) and sends only that verifier. The server keeps a salted hash of the verifier. Ten wrong passwords in a row pause password sign-in for 15 minutes.
+- **Email code.** For new accounts and forgotten passwords. A device that signed in with a code in the last 15 minutes can set a new password without the old one.
+- **Two-step verification.** Optional. With it on, the password or email code is followed by a 6-digit code from an authenticator app (TOTP), or one of 8 single-use backup codes. A code is never accepted twice.
+
 ## Change someone's plan
 
 ```bash

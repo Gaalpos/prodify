@@ -6,6 +6,8 @@
     "dev": "wrangler dev --local --port 8787",
     "db:local": "wrangler d1 execute prodify-cloud --local --file schema.sql",
     "db:remote": "wrangler d1 execute prodify-cloud --remote --file schema.sql",
+    "db:migrate:local": "wrangler d1 execute prodify-cloud --local --file migrations/0002_password_2fa.sql",
+    "db:migrate:remote": "wrangler d1 execute prodify-cloud --remote --file migrations/0002_password_2fa.sql",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

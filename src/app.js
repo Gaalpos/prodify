@@ -1885,7 +1885,15 @@ document.addEventListener('keydown',e=>{if(!WLS)return;if(e.target!==WLS.ta){if(
 document.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('#wlsug [data-wli]');if(b){e.preventDefault();wlPick(+b.dataset.wli);return}if(WLS&&!e.target.closest('#wlsug'))wlHide()},true);
 /* Password lock: CFG.lock = {salt, hash, idle (minutes, 0 = only at start)}. The password is kept only as a
    PBKDF2-SHA-256 hash. It hides the app until the password is typed; it does not encrypt the files on disk. */
-let PWLOCK=!!(CFG.lock&&CFG.lock.hash)||!!ACCT,lockBusy=false,lockLast=Date.now(),lockSet=false;
+let PWLOCK=!!(CFG.lock&&CFG.lock.hash)||!!ACCT,lockBusy=false,lockLast=Date.now(),lockSet=false,lockAuto=false;
+/* "Ask for the password when Prodify opens" off: the unlocked data key is kept in this device's app settings (outside
+   the Prodify folder, never synced), and Prodify opens with it. The password still unlocks after Lock now. */
+const DKSTORE='prodify.dk'+USUF;
+const accAsk=()=>!(ACCT&&store.get(DKSTORE));
+const accRemember=on=>{const v=on&&DKRAW?u8b64(DKRAW):null;store.set(DKSTORE,v);if(TAURI&&BOOT.kv){if(v)BOOT.kv[DKSTORE]=v;else delete BOOT.kv[DKSTORE]}};
+// Opening with the remembered key; false (and the key is forgotten) when it no longer fits the account.
+async function accAutoOpen(){try{const k=b64u8(store.get(DKSTORE));DKRAW=k;DK=await aesKey(k);if(ACCT.kid&&await keyId()!==ACCT.kid)throw 0;
+ await accLoad(BOOTRAW);accAfterLoad();return true}catch(e){DKRAW=null;DK=null;accRemember(false);return false}}
 const b64=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))),unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function lockHash(pw,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);return b64(await crypto.subtle.deriveBits({name:'PBKDF2',salt:unb64(salt),iterations:210000,hash:'SHA-256'},k,256))}
 const lockCheck=async pw=>!!(CFG.lock&&pw&&await lockHash(pw,CFG.lock.salt)===CFG.lock.hash);
@@ -1916,7 +1924,7 @@ async function accConvertExtra(on){let n=0;
 async function accSetEnc(on){ACCT.enc=on;FS[ACCK]=accText(ACCT);Object.keys(FS).forEach(k=>{if(k!==ACCK)NEEDW.add(k)});save();await SQ;await accConvertExtra(on);if(typeof mirReset==='function')mirReset()}
 async function accCreate(name,pw,enc){DKRAW=crypto.getRandomValues(new Uint8Array(32));NHK=null;DK=await aesKey(DKRAW);const rk=recNew(),a={name,enc:false,iter:600000,riter:100000,created:TD()};
  await accSeal(a,pw,rk);a.kid=await keyId();ACCT=a;ACCREADY=true;FS[ACCK]=accText(a);delete CFG.lock;delete CFG.bio;saveCfg();save();if(enc)await accSetEnc(true);return rk}
-async function accRemove(){bioOff();if(ACCT.enc)await accSetEnc(false);delete FS[ACCK];save();await SQ;ACCT=null;DK=null;DKRAW=null;NEEDW.clear();if(typeof mirReset==='function')mirReset()}
+async function accRemove(){bioOff();accRemember(false);if(ACCT.enc)await accSetEnc(false);delete FS[ACCK];save();await SQ;ACCT=null;DK=null;DKRAW=null;NEEDW.clear();if(typeof mirReset==='function')mirReset()}
 const userSave=()=>store.set('prodify.users',JSON.stringify(USERS));
 const uInit=u=>esc((String(u.name||'?').trim()[0]||'?').toUpperCase());
 const uColor=u=>['#5cb8c2','#d4a43a','#9a5fa0','#5fa57f','#e0566f','#6f7fb0','#c9733d'][[...String(u.id)].reduce((a,c)=>a+c.charCodeAt(0),0)%7];
@@ -1942,10 +1950,13 @@ function whoShow(){let o=$('whoscr');document.body.classList.toggle('locked',PWL
  if(!o){o=document.createElement('div');o.id='whoscr';o.className='lockscr whoscr';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label','Who’s using Prodify?');document.body.appendChild(o)}
  o.innerHTML=`<div class="whobox"><h2>Who’s using Prodify?</h2><div class="whogrid">${userTiles(false)}</div></div>`}
 function lockShow(){let o=$('lockscr');document.body.classList.toggle('locked',PWLOCK||WHO);if(!PWLOCK){if(o)o.remove();return}
- if(!o&&bioOn()&&!WHO)setTimeout(bioUnlock,300);
+ if(!o&&!lockAuto&&!WHO&&ACCT&&!ACCREADY&&!accAsk()){lockAuto=true;accAutoOpen().then(ok=>{lockAuto=false;if(ok){PWLOCK=false;lockLast=Date.now();render()}lockShow()})}
+ if(!o&&!lockAuto&&bioOn()&&!WHO)setTimeout(bioUnlock,300);
  if(!o){o=document.createElement('div');o.id='lockscr';o.className='lockscr';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label','Prodify is locked');document.body.appendChild(o)}
+ if(lockAuto){o.innerHTML=`<div class="lockbox"><span class="lockico">${lineIco('M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z')}</span><p class="lockinfo">Opening…</p></div>`;return}
  o.innerHTML=`<form class="lockbox" id="lockform"><span class="lockico">${lineIco('M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z')}</span><h2>${ACCT?(ACCT.name?`Welcome back, <span data-notr>${esc(ACCT.name)}</span>`:'Welcome back'):'Prodify is locked'}</h2>${ACCT&&!ACCREADY&&ACCT.enc?'<p class="lockinfo">Your data is encrypted. Unlock to open it.</p>':''}${lockRec?'<input type="text" id="lockpw" placeholder="Recovery key (XXXX-XXXX-…)" autocomplete="off" spellcheck="false" aria-label="Recovery key">':'<input type="password" id="lockpw" placeholder="Password" autocomplete="current-password" aria-label="Password">'}<button class="b" type="submit">Unlock</button>${bioOn()&&!lockRec?`<button type="button" class="g biobtn" data-act="bioUnlock">${lineIco('M12 11v3M8.5 8.5a5 5 0 0 1 8.5 3.5v1M7 12a5 5 0 0 1 .3-1.7M9 18a9 9 0 0 0 1-6 2 2 0 0 1 4 0c0 2.6-.4 4.6-1.3 6.5M16.6 17.5c.3-1 .4-2.1.4-3.5M5 9a8 8 0 0 1 14 0M4.5 15c.3-1 .5-2 .5-3')}<span>Use ${bioName()}</span></button>`:''}<p class="meta" id="lockmsg"></p>${ACCT?`<button type="button" class="x" data-act="lockRec">${lockRec?'Use my password':'Forgot your password? Use your recovery key'}</button>`:''}${USERS.length>1?`<div class="lockusers"><span class="lockinfo">Not you? Switch user</span><div class="whogrid sm">${userTiles(true)}</div></div>`:''}</form>`;
  if(!bioOn()||lockRec)setTimeout(()=>{const i=$('lockpw');if(i)i.focus()},30)}
+
 document.addEventListener('submit',async e=>{if(e.target.id!=='lockform')return;e.preventDefault();if(lockBusy)return;lockBusy=true;const m0=$('lockmsg');if(m0&&ACCT&&!ACCREADY)m0.textContent=ACCT.enc?'Unlocking and decrypting…':'Unlocking…';const v=($('lockpw')||{}).value||'',ok=ACCT?await accUnlock(v,lockRec):await lockCheck(v);lockBusy=false;
  if(ok)lockDone();else{const m=$('lockmsg');if(m)m.textContent=lockRec?'That recovery key doesn’t match':'Wrong password';const i=$('lockpw');if(i){i.value='';i.focus();i.classList.remove('shake');void i.offsetWidth;i.classList.add('shake')}}});
 function lockDone(){PWLOCK=false;lockLast=Date.now();if(lockRec){lockRec=false;accViaRec=true;ACCUI='pw';view='settings';SETG='account';toast('Unlocked with your recovery key · set a new password')}lockShow();render();if(ACCUI==='pw')setTimeout(()=>{const x=document.querySelector('.accsec');if(x)x.scrollIntoView({block:'center'});const i=$('accpw');if(i)i.focus()},50)}
@@ -1957,7 +1968,7 @@ const bioPhone=()=>!!TAURI&&/Android|iPhone|iPad/i.test(navigator.userAgent);
 let BIO=null,bioBusy=false;
 async function bioCheck(){if(!bioPhone())return BIO={ok:false};try{const s=await TAURI.invoke('plugin:biometric|status');BIO={ok:!!s.isAvailable,type:s.biometryType}}catch(e){BIO={ok:false}}return BIO}
 const bioName=()=>BIO&&BIO.type===2?'face':'fingerprint';
-const bioOn=()=>!!(CFG.bio&&CFG.bio.on&&bioPhone()&&lockOn());
+const bioOn=()=>!!(CFG.bio&&CFG.bio.on&&bioPhone()&&lockOn()&&accAsk());
 const bioOpts=reason=>{const t=x=>i18nText(x)||x;return {reason:t(reason),title:'Prodify',subtitle:t(reason),cancelTitle:t('Use password'),allowDeviceCredential:false}};
 const bioCancel=e=>/cancel|negative/i.test(String(e&&(e.code||e.message)||e));
 async function bioEnable(){if(!BIO)await bioCheck();if(!BIO.ok){toast('Set up a fingerprint or face in your phone’s settings first');return}
@@ -1981,7 +1992,7 @@ if(bioPhone())bioCheck().then(()=>{const b=document.querySelector('.biobtn span'
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&PWLOCK&&bioOn())setTimeout(bioUnlock,250)});
 const bioRow=()=>bioPhone()?`<div class="swrow" style="margin-top:10px"><span>Unlock with ${BIO&&BIO.ok?bioName():'fingerprint or face'} <span class="meta">${BIO&&!BIO.ok?'Set up a fingerprint or face in your phone’s settings first.':'Your password still works too. Stays on this phone.'}</span></span>${swBtn(bioOn(),`data-act="bioT"${BIO&&!BIO.ok&&!bioOn()?' disabled':''}`,'Unlock with fingerprint or face')}</div>`:'';
 ['pointerdown','keydown'].forEach(t=>document.addEventListener(t,()=>{if(!PWLOCK)lockLast=Date.now()},true));
-setInterval(()=>{if(!PWLOCK&&lockOn()&&lockIdleMin()>0&&Date.now()-lockLast>lockIdleMin()*60000){PWLOCK=true;lockShow()}},10000);
+setInterval(()=>{if(!PWLOCK&&lockOn()&&accAsk()&&lockIdleMin()>0&&Date.now()-lockLast>lockIdleMin()*60000){PWLOCK=true;lockShow()}},10000);
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='l'&&lockOn()&&!PWLOCK){e.preventDefault();PWLOCK=true;lockShow()}});
 const aiKeyBody=()=>TAURI?`<div class="aikey">${L('Anthropic API key')}<div class="row" style="margin:0"><input type="password" id="aikey" placeholder="${CFG.aiKey?'Saved · paste a new key to replace it':'sk-ant-…'}" autocomplete="off" spellcheck="false" aria-label="Anthropic API key"><button class="b" data-act="aiKeySave">Save</button>${CFG.aiKey?'<button class="x" data-act="aiKeyDel">Remove</button>':''}</div>
 <p class="meta" style="margin:6px 0 0">Powers AI questions and the AI tools on notes. It stays on this computer (never in your notes folder) and is only sent to Anthropic. Create one at console.anthropic.com.</p>
@@ -2046,10 +2057,12 @@ ${own?accChoice(fresh,'accFreshSet'):''}${nm}${fresh?`<p class="meta" style="mar
   return `<section class="accsec"><h2>Account</h2><div class="swrow"><span>Local account <span class="meta">Protect Prodify with a password, and encrypt your data if you like. Everything stays on your devices.</span></span><button class="b" data-act="accUi" data-v="create">Create account</button></div>${legacy?'<p class="meta" style="margin:8px 0 0">Your current password lock is replaced by the account.</p>':''}</section>${legacy?lockSettings():''}`}
  const panel=ACCUI==='enc'?`<div class="accpanel"><p style="margin:0 0 6px">${a.enc?'Decrypt your data? Your files go back to plain Markdown that any app can read.':'Encrypt your data? Every file, photo and backup is rewritten encrypted. Other apps won’t be able to read them.'}</p>${accField('accpw0','Your password','current-password')}<div class="row"><button class="b" data-act="accEncGo" ${dis}>${accBusy?(a.enc?'Decrypting…':'Encrypting…'):a.enc?'Decrypt my data':'Encrypt my data'}</button><button class="g" data-act="accCancel" ${dis}>Cancel</button></div></div>`
   :ACCUI==='pw'?`<div class="accpanel">${accViaRec?'<p style="margin:0">You unlocked with your recovery key. Choose a new password.</p>':accField('accpw0','Current password','current-password')}${accField('accpw','New password','new-password')}${accField('accpw2','Repeat it','new-password')}<div class="row"><button class="b" data-act="accPwGo" ${dis}>Change password</button><button class="g" data-act="accCancel" ${dis}>Cancel</button></div></div>`
+  :ACCUI==='ask'?`<div class="accpanel"><p style="margin:0 0 6px">${accAsk()?`Prodify will open without your password on this ${TAURI?'device':'browser'}. Anyone who can use it can open your notes${a.enc?', and the key to your encrypted files is kept in this '+(TAURI?'device’s':'browser’s')+' app settings':''}.`:'Prodify will ask for your password every time it opens.'}</p>${accField('accpw0','Your password','current-password')}<div class="row"><button class="b" data-act="accAskGo" ${dis}>${accAsk()?'Stop asking':'Ask every time'}</button><button class="g" data-act="accCancel" ${dis}>Cancel</button></div></div>`
   :ACCUI==='rk'?`<div class="accpanel"><p style="margin:0 0 6px">The old recovery key stops working.</p>${accField('accpw0','Your password','current-password')}<div class="row"><button class="b" data-act="accRkGo" ${dis}>Make a new recovery key</button><button class="g" data-act="accCancel" ${dis}>Cancel</button></div></div>`
   :ACCUI==='del'?`<div class="accpanel"><p style="margin:0 0 6px">${a.enc?'Your data is decrypted first, so it stays readable without the account. ':''}Prodify won’t ask for a password anymore.</p>${accField('accpw0','Your password','current-password')}<div class="row"><button class="b" data-act="accDelGo" ${dis}>${accBusy?'Removing…':'Remove account'}</button><button class="g" data-act="accCancel" ${dis}>Cancel</button></div></div>`:'';
  return `<section class="accsec"><h2>Account</h2><div class="acchead"><span class="accav">${esc((a.name||'?').trim()[0]||'?').toUpperCase()}</span><div class="accwho"><b data-notr>${esc(a.name||'Your account')}</b><span class="meta">Local account · ${a.enc?'data encrypted':'not encrypted'}</span></div><button class="g" data-act="lockNow">Lock now</button></div>
-${L('Lock after')}${seg('accIdle',[['0','Only at start'],['5','5 min idle'],['15','15 min'],['30','30 min'],['60','1 hour']],String(CFG.accIdle||0))}${bioRow()}
+<div class="swrow" style="margin-top:10px"><span>Ask for the password when Prodify opens <span class="meta">${accAsk()?'Prodify stays locked until you type your password.':'Prodify opens without asking on this '+(TAURI?'device':'browser')+'. Lock now still asks for it.'}</span></span>${swBtn(accAsk(),'data-act="accUi" data-v="ask"','Ask for the password when Prodify opens')}</div>
+${accAsk()?`${L('Lock after')}${seg('accIdle',[['0','Only at start'],['5','5 min idle'],['15','15 min'],['30','30 min'],['60','1 hour']],String(CFG.accIdle||0))}${bioRow()}`:''}
 <div class="swrow" style="margin-top:10px"><span>Encrypt my data <span class="meta">${a.enc?'Your files, photos and backups are encrypted. They open only in Prodify, with your password or recovery key.':'Your files are plain Markdown that any app can read.'}</span></span>${swBtn(a.enc,'data-act="accUi" data-v="enc"','Encrypt my data')}</div>
 <div class="row" style="margin-top:12px"><button class="g" data-act="accUi" data-v="pw">Change password…</button><button class="g" data-act="accUi" data-v="rk">New recovery key…</button><button class="x" data-act="accUi" data-v="del">Remove account…</button></div>${panel}
 <p class="meta" style="margin:10px 0 0">Press Ctrl+L to lock Prodify. ${a.enc?'Your data key never leaves this device unencrypted. If you lose both your password and your recovery key, your data can’t be recovered.':'Your password protects the app, but your files stay readable in '+(TAURI?'your Prodify folder':'this browser’s storage')+'.'}</p></section>`};
@@ -2102,7 +2115,7 @@ ${L('Design style')}${seg('uiStyle',[['default','Prodify'],['accent','Accent'],[
 /* Setup's account step: a local account (the default: no sign-up, optional password and encryption) or Prodify Cloud
    (sync with cloud storage; Free 100 MB, Basic and Pro as subscriptions). ONB.acc keeps the choice and what's typed. */
 const onbA=()=>ONB.acc||(ONB.acc={mode:'local',pw:false,enc:true,step:null,email:CFG.cloud&&CFG.cloud.email||'',dev:'',err:'',busy:false,p1:'',p2:'',code:''});
-function onbAccSync(){const A=onbA(),g=id=>{const e=$(id);return e?e.value:null};[['onbpw','p1'],['onbpw2','p2'],['onbemail','email'],['onbcode','code']].forEach(([id,k])=>{const x=g(id);if(x!==null)A[k]=x})}
+function onbAccSync(){const A=onbA(),g=id=>{const e=$(id);return e?e.value:null};[['onbpw','p1'],['onbpw2','p2'],['onbemail','email'],['onbcode','code'],['onbmfa','mfa']].forEach(([id,k])=>{const x=g(id);if(x!==null)A[k]=x})}
 const onbPw=(two,lab)=>`${L(lab||'Password')}<input type="password" id="onbpw" value="${esc(onbA().p1)}" autocomplete="new-password" aria-label="${lab||'Password'}">${two?`${L('Repeat it')}<input type="password" id="onbpw2" value="${esc(onbA().p2)}" autocomplete="new-password" aria-label="Repeat the password">`:''}`;
 function onbAccBody(){const A=onbA(),dis=A.busy?'disabled':'',local=A.mode==='local';
  if(A.step==='rk')return `${lineIco('M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z').replace('class="sym"','class="sym onbkey"')}<h1>Your recovery key</h1><p class="onbdesc">Write it down or keep it somewhere safe. If you forget your password, it’s the only way back in${ACCT&&ACCT.enc?': without either, nobody can open your encrypted data':''}. It isn’t shown again.</p><p class="rkey" data-notr>${esc(ACCRK)}</p><div class="row" style="margin:0"><button class="g" data-act="accCopyRk">Copy</button></div><div class="onbnav"><button class="b onbbig" data-act="onbRkDone">I’ve saved it${lineIco('M9 5l7 7-7 7')}</button></div>`;
@@ -2116,11 +2129,14 @@ function onbAccBody(){const A=onbA(),dis=A.busy?'disabled':'',local=A.mode==='lo
 ${A.pw?`<div class="onbfields">${onbPw(true)}<div class="swrow"><span>Encrypt my data <span class="meta">Your files can only be opened in Prodify, with your password or recovery key.</span></span>${swBtn(A.enc,'data-act="onbEncT"','Encrypt my data')}</div></div>`:''}`;
   next=`<button class="b onbbig" data-act="onbAccNext" ${dis}>${A.busy?'Creating…':'Continue'}${lineIco('M9 5l7 7-7 7')}</button>`}
  else if(!cloudUrl())more='<p class="meta">Prodify Cloud isn’t available in this version yet. Choose a local account for now; you can switch later in Settings.</p>';
+ else if(!cloudOn()&&A.step==='mfa'){more=`<div class="onbfields"><p style="margin:0">Type the 6-digit code from your authenticator app.</p>${L('Code')}<input id="onbmfa" value="${esc(A.mfa||'')}" inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="123456" aria-label="Authenticator code"><p class="meta" style="margin:6px 0 0">Lost your phone? Type one of your backup codes instead.</p><div class="row"><button class="x" data-act="onbCloudBack" ${dis}>Back</button></div></div>`;
+  next=`<button class="b onbbig" data-act="onbCloudMfa" ${dis}>${A.busy?'Signing in…':'Sign in'}${lineIco('M9 5l7 7-7 7')}</button>`}
  else if(!cloudOn()){more=A.step==='code'?`<div class="onbfields"><p style="margin:0">We sent a 6-digit code to <b data-notr>${esc(A.email)}</b>.</p>${A.dev?`<p class="meta" style="margin:4px 0 0">Test server: your code is <b data-notr>${esc(A.dev)}</b></p>`:''}${L('Code')}<input id="onbcode" value="${esc(A.code)}" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" aria-label="Code"><div class="row"><button class="x" data-act="onbCloudBack" ${dis}>Use another email</button></div></div>`
-   :`<div class="onbfields">${L('Your email')}<input id="onbemail" type="email" value="${esc(A.email)}" placeholder="you@example.com" autocomplete="email" aria-label="Email"><p class="meta" style="margin:6px 0 0">No password to remember for the cloud: we email you a sign-in code.</p></div>`;
-  next=A.step==='code'?`<button class="b onbbig" data-act="onbCloudVerify" ${dis}>${A.busy?'Signing in…':'Sign in'}${lineIco('M9 5l7 7-7 7')}</button>`:`<button class="b onbbig" data-act="onbCloudStart" ${dis}>${A.busy?'Sending…':'Send me a code'}${lineIco('M9 5l7 7-7 7')}</button>`}
+   :`<div class="onbfields">${L('Your email')}<input id="onbemail" type="email" value="${esc(A.email)}" placeholder="you@example.com" autocomplete="email" aria-label="Email">${onbPw(false).replace('autocomplete="new-password"','autocomplete="current-password"')}<div class="row"><button class="x" data-act="onbCloudStart" ${dis}>New, or forgot your password? Email me a code</button></div></div>`;
+  next=A.step==='code'?`<button class="b onbbig" data-act="onbCloudVerify" ${dis}>${A.busy?'Signing in…':'Sign in'}${lineIco('M9 5l7 7-7 7')}</button>`:`<button class="b onbbig" data-act="onbCloudLogin" ${dis}>${A.busy?'Signing in…':'Sign in'}${lineIco('M9 5l7 7-7 7')}</button>`}
+ else if(A.step==='link'){more=`<div class="onbfields"><p style="margin:0">Your account password on this ${TAURI?'device':'browser'} becomes your Prodify Cloud password.</p>${onbPw(false,'Account password').replace('autocomplete="new-password"','autocomplete="current-password"')}</div>`;next=`<button class="b onbbig" data-act="onbCloudLink" ${dis}>${A.busy?'Linking…':'Continue'}${lineIco('M9 5l7 7-7 7')}</button>`}
  else if(A.step==='join'){more=`<div class="onbfields"><p style="margin:0">Your cloud already has data. Enter your account password to unlock it on this ${TAURI?'device':'browser'}.</p>${onbPw(false,'Account password').replace('autocomplete="new-password"','autocomplete="current-password"')}</div>`;next=`<button class="b onbbig" data-act="onbCloudJoin" ${dis}>${A.busy?'Unlocking…':'Unlock'}${lineIco('M9 5l7 7-7 7')}</button>`}
- else if(A.step==='create'||!ACCT){more=`<div class="onbfields"><p style="margin:0">Choose a password for your account. Everything is encrypted on this ${TAURI?'device':'browser'} before it’s uploaded, so nobody else can read it.</p>${onbPw(true)}</div>`;next=`<button class="b onbbig" data-act="onbCloudCreate" ${dis}>${A.busy?'Creating…':'Create account'}${lineIco('M9 5l7 7-7 7')}</button>`}
+ else if(A.step==='create'||!ACCT){more=`<div class="onbfields"><p style="margin:0">Choose a password for your Prodify Cloud account. You’ll sign in with it, and everything is encrypted on this ${TAURI?'device':'browser'} before it’s uploaded, so nobody else can read it.</p>${onbPw(true)}</div>`;next=`<button class="b onbbig" data-act="onbCloudCreate" ${dis}>${A.busy?'Creating…':'Create account'}${lineIco('M9 5l7 7-7 7')}</button>`}
  else{more=`<div class="onbfields onbok">${lineIco('M5 12.5l4.5 4.5L19 7')}<span>Signed in as <b data-notr>${esc(CFG.cloud.email||'')}</b> · your data syncs on the ${(PLANL[(CFG.cloud.me||{}).plan]||'Free')} plan.</span></div>`;next=`<button class="b onbbig" data-act="onbNext">Continue${lineIco('M9 5l7 7-7 7')}</button>`}
  return `<h1>How do you want to keep your data?</h1><p class="onbdesc">You can change this later in Settings → Account and data.</p>${cards}${more}${A.err?`<p class="meta mirerr">${esc(A.err)}</p>`:''}<div class="onbnav">${next}</div>`}
 /* Setup's optional "Connect your accounts" step: the services from Settings → Connections and AI, each opening to
@@ -4258,12 +4274,27 @@ else if(a==='cloudStart'){const em=v('cloudemail');if(!/^[^\s@]+@[^\s@]+\.[^\s@]
  cloudJson('POST','/auth/start',{email:em}).then(r=>{CLOUDUI={step:'code',email:em,dev:r.devCode||''};cloudErr='';pendingFocus='#cloudcode'}).catch(e=>{cloudErr=e.message}).finally(()=>{cloudBusy=false;render()});return}
 else if(a==='cloudCancel'){CLOUDUI=null}
 else if(a==='cloudVerify'){const code=v('cloudcode');cloudBusy=true;render();
- cloudJson('POST','/auth/verify',{email:CLOUDUI.email,code,device:(TAURI?'Prodify app':'Prodify web')+' · '+(navigator.platform||'')}).then(r=>{CFG.cloud={url:cloudUrl(),email:CLOUDUI.email,token:r.token,me:r.me,seq:0};saveCfg();CS={base:{},rev:{},ids:{}};CLOUDUI=null;cloudErr='';toast('Signed in to Prodify Cloud');setTimeout(()=>cloudSync(),50)})
-  .catch(e=>{cloudErr=e.message}).finally(()=>{cloudBusy=false;render()});return}
+ cloudJson('POST','/auth/verify',{email:CLOUDUI.email,code,device:cloudDevice()}).then(r=>cloudGot(CLOUDUI.email,r,'')).catch(e=>{cloudErr=e.message}).finally(()=>{cloudBusy=false;render()});return}
+else if(a==='cloudLogin'){const em=v('cloudemail').trim(),pw=($('cloudpass')||{}).value||'';if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast('Type your email');return}if(!pw){toast('Type your password, or have a code emailed to you');return}
+ CFG.cloud={...(CFG.cloud||{}),url:cloudUrl(),email:em};saveCfg();cloudBusy=true;render();
+ (async()=>cloudGot(em,await cloudJson('POST','/auth/login',{email:em,pw:await cloudPwV(pw,em),device:cloudDevice()}),pw))().catch(e=>{cloudErr=e.message}).finally(()=>{cloudBusy=false;render()});return}
+else if(a==='cloudMfa'){const code=v('cloudmfa');cloudBusy=true;render();
+ cloudJson('POST','/auth/mfa',{ticket:CLOUDUI.ticket,code}).then(r=>cloudGot(CLOUDUI.email,r,CLOUDUI.pw)).catch(e=>{cloudErr=e.message;if(/too long/.test(e.message))CLOUDUI=null}).finally(()=>{cloudBusy=false;render()});return}
+else if(a==='cloudCreate'){const p1=($('cloudnew')||{}).value||'',p2=($('cloudnew2')||{}).value||'';if(p1.length<8){toast('Use at least 8 characters for the password');return}if(p1!==p2){toast('The passwords don’t match');return}
+ cloudBusy=true;render();(async()=>{ACCRK=await accCreate(uBest(),p1,true);ACCUI='recovery';await cloudSetPw(p1);toast('Account created · write down your recovery key in Account');cloudSoon(300)})().catch(e=>toast('Could not create the account: '+(e&&e.message||e))).finally(()=>{cloudBusy=false;render()});return}
+else if(a==='cloudLink'){const pw=($('cloudlink')||{}).value||'';cloudBusy=true;render();
+ (async()=>{if(!await accKey(pw,false)){toast('Wrong password');return}if(!ACCT.enc){toast('Encrypting your data…');await accSetEnc(true)}if(!cloudMe().pw)await cloudSetPw(pw);toast('Sign in to Prodify Cloud with your email and this password');cloudSoon(300)})().catch(e=>toast(e.message)).finally(()=>{cloudBusy=false;render()});return}
+else if(a==='mfaT'){if(MFAUI){MFAUI=null;render();return}if(cloudMe().mfa){MFAUI={step:'off'};pendingFocus='#mfacode';render();return}
+ cloudBusy=true;render();cloudJson('POST','/mfa/setup',{}).then(r=>{MFAUI={step:'setup',secret:r.secret,uri:r.uri};pendingFocus='#mfacode'}).catch(e=>toast(e.message)).finally(()=>{cloudBusy=false;render()});return}
+else if(a==='mfaOn'){const code=v('mfacode');cloudBusy=true;render();cloudJson('POST','/mfa/enable',{code}).then(r=>{CFG.cloud.me=r.me;saveCfg();MFAUI={step:'backup',codes:r.backup};toast('Two-step verification is on')}).catch(e=>toast(e.message)).finally(()=>{cloudBusy=false;render()});return}
+else if(a==='mfaOff'){const code=v('mfacode');cloudBusy=true;render();cloudJson('POST','/mfa/disable',{code}).then(r=>{CFG.cloud.me=r.me;saveCfg();MFAUI=null;toast('Two-step verification is off')}).catch(e=>toast(e.message)).finally(()=>{cloudBusy=false;render()});return}
+else if(a==='mfaCopy'){navigator.clipboard.writeText(MFAUI.codes.join('\n')).then(()=>toast('Backup codes copied'),()=>toast('Couldn’t copy them. Select them and copy them by hand.'));return}
+else if(a==='mfaCopyKey'){navigator.clipboard.writeText(MFAUI.secret).then(()=>toast('Key copied'),()=>{});return}
+else if(a==='mfaDone'){MFAUI=null}
 else if(a==='cloudNow'){cloudSync().then(ch=>{if(!cloudErr)toast(ch?'Synced · changes from your other devices are in':'Synced')});render();return}
 else if(a==='cloudOut'){askConfirm({title:'Sign out of Prodify Cloud?',text:'This device stops syncing. Your data stays here and in the cloud, and you can sign in again at any time.',ok:'Sign out'}).then(ok=>{if(!ok)return;cloudSignOut().then(()=>{toast('Signed out of Prodify Cloud');render()})});return}
 else if(a==='cloudJoin'){cloudBusy=true;render();cloudApi('GET','/obj/account').then(async r=>{if(!r.ok){toast('This cloud is empty. Create an account with encryption first, then sync.');return}const t=await r.text(),ac=accParse(t);cloudMismatch={text:t,name:ac&&ac.name};pendingFocus='#cloudpw'}).catch(e=>{cloudErr=e.message}).finally(()=>{cloudBusy=false;render()});return}
-else if(a==='cloudAdopt'){const pw=($('cloudpw')||{}).value||'';cloudBusy=true;render();cloudAdopt(pw).then(ok=>{if(!ok){toast('Wrong password');return}toast('This device now uses your cloud account · syncing…');setTimeout(()=>cloudSync(),50)}).finally(()=>{cloudBusy=false;render()});return}
+else if(a==='cloudAdopt'){const pw=($('cloudpw')||{}).value||'';cloudBusy=true;render();cloudAdopt(pw).then(async ok=>{if(!ok){toast('Wrong password');return}if(!cloudMe().pw)try{await cloudSetPw(pw)}catch(e){}toast('This device now uses your cloud account · syncing…');setTimeout(()=>cloudSync(),50)}).finally(()=>{cloudBusy=false;render()});return}
 else if(a==='raSync'){raSync(false);render();return}
 else if(a==='smSync'){smSync(false);render();return}
 else if(a==='gamesSync'){(async()=>{if(raOn())await raSync(false);if(smOn())await smSync(false)})();render();return}
@@ -4297,11 +4328,14 @@ else if(a==='accRkDone'){ACCRK='';ACCUI=null}
 else if(a==='accCreate'){const nm=v('accname'),p1=($('accpw')||{}).value||'',p2=($('accpw2')||{}).value||'';
  if(!nm){toast('Type your name');return}if(p1.length<8){toast('Use at least 8 characters for the password');return}if(p1!==p2){toast('The passwords don’t match');return}
  accBusy=true;render();accCreate(nm,p1,accEncOn).then(rk=>{ACCRK=rk;ACCUI='recovery';toast(accEncOn?'Account created · your data is encrypted':'Account created')}).catch(e=>toast('Could not create the account: '+(e&&e.message||e))).finally(()=>{accBusy=false;render()});return}
-else if(['accEncGo','accRkGo','accDelGo','accPwGo'].includes(a)){const pw=($('accpw0')||{}).value||'',p1=($('accpw')||{}).value||'',p2=($('accpw2')||{}).value||'';
+else if(['accEncGo','accRkGo','accDelGo','accPwGo','accAskGo'].includes(a)){const pw=($('accpw0')||{}).value||'',p1=($('accpw')||{}).value||'',p2=($('accpw2')||{}).value||'';
  if(a==='accPwGo'){if(p1.length<8){toast('Use at least 8 characters for the password');return}if(p1!==p2){toast('The passwords don’t match');return}}
  accBusy=true;render();(async()=>{if(!(a==='accPwGo'&&accViaRec)&&!await accKey(pw,false)){toast('Wrong password');return}
   if(a==='accEncGo'){const on=!ACCT.enc;toast(on?'Encrypting your data…':'Decrypting your data…');await accSetEnc(on);ACCUI=null;toast(on?'Your data is encrypted':'Your data is no longer encrypted')}
-  else if(a==='accPwGo'){const old=ACCT.rkey,os=ACCT.rsalt;await accSeal(ACCT,p1,null);ACCT.rkey=old;ACCT.rsalt=os;FS[ACCK]=accText(ACCT);save();accViaRec=false;ACCUI=null;toast('Password changed')}
+  else if(a==='accPwGo'){const old=ACCT.rkey,os=ACCT.rsalt,viaRec=accViaRec;await accSeal(ACCT,p1,null);ACCT.rkey=old;ACCT.rsalt=os;FS[ACCK]=accText(ACCT);save();accViaRec=false;ACCUI=null;
+   // the cloud password is the account password, so the cloud learns the new one too
+   if(cloudOn()&&cloudMe().pw){try{await cloudSetPw(p1,viaRec?'':pw);toast('Password changed · use it to sign in to Prodify Cloud too')}catch(e){toast('Password changed. Prodify Cloud still has the old one: '+e.message)}}else toast('Password changed')}
+  else if(a==='accAskGo'){const ask=accAsk();accRemember(ask);ACCUI=null;if(ask)bioOff();toast(ask?'Prodify now opens without asking for your password':'Prodify asks for your password when it opens')}
   else if(a==='accRkGo'){const rk=recNew();await accSeal(ACCT,pw,rk);FS[ACCK]=accText(ACCT);save();ACCRK=rk;ACCUI='recovery'}
   else if(a==='accDelGo'){await accRemove();ACCUI=null;PWLOCK=false;toast('Account removed')}})().catch(e=>toast('Something went wrong: '+(e&&e.message||e))).finally(()=>{accBusy=false;render()});return}
 else if(a==='lockAsk'){lockSet=true;pendingFocus=CFG.lock&&CFG.lock.hash?'#lkold':'#lknew'}
@@ -4320,19 +4354,24 @@ else if(a==='onbAiT'){CFG.aiUse=!aiOn();saveCfg();onbShow();return}
 else if(a==='onbAcc'){onbAccSync();const A=onbA();A.mode=b.dataset.val;A.err='';onbShow();return}
 else if(a==='onbPwT'){onbAccSync();const A=onbA();A.pw=!A.pw;onbShow();if(A.pw)setTimeout(()=>{const i=$('onbpw');if(i)i.focus()});return}
 else if(a==='onbEncT'){onbAccSync();onbA().enc=!onbA().enc;onbShow();return}
-else if(['onbAccNext','onbCloudStart','onbCloudVerify','onbCloudJoin','onbCloudCreate','onbCloudBack','onbRkDone'].includes(a)){onbAccSync();onbSave();const A=onbA(),nm=CFG.name||'Me';
+else if(['onbAccNext','onbCloudStart','onbCloudVerify','onbCloudJoin','onbCloudCreate','onbCloudBack','onbRkDone','onbCloudLogin','onbCloudMfa','onbCloudLink'].includes(a)){onbAccSync();onbSave();const A=onbA(),nm=CFG.name||'Me';
  const pwOk=()=>{if(A.p1.length<8){A.err='Use at least 8 characters for the password';return false}if(A.p1!==A.p2){A.err='The passwords don’t match';return false}return true};
  const run=f=>{A.busy=true;A.err='';onbShow();f().catch(e=>{A.err=String(e&&e.message||e)}).finally(()=>{A.busy=false;onbShow()})};
  if(a==='onbRkDone'){ACCRK='';A.step=A.mode==='cloud'?'ready':null;if(A.mode==='cloud'){cloudSoon(200);onbShow()}else{ONB.i++;onbShow()}return}
- if(a==='onbCloudBack'){A.step=null;A.code='';onbShow();return}
+ if(a==='onbCloudBack'){A.step=null;A.code='';A.mfa='';A.lpw='';onbShow();return}
  if(a==='onbAccNext'){if(!A.pw){ONB.i++;onbShow();return}if(!pwOk()){onbShow();return}run(async()=>{ACCRK=await accCreate(nm,A.p1,A.enc);A.p1=A.p2='';A.step='rk'});return}
  if(a==='onbCloudStart'){if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(A.email)){A.err='Type your email';onbShow();return}
   run(async()=>{CFG.cloud={...(CFG.cloud||{}),url:cloudUrl(),email:A.email};saveCfg();const r=await cloudJson('POST','/auth/start',{email:A.email});A.dev=r.devCode||'';A.step='code';setTimeout(()=>{const i=$('onbcode');if(i)i.focus()})});return}
- if(a==='onbCloudVerify')run(async()=>{const r=await cloudJson('POST','/auth/verify',{email:A.email,code:A.code,device:(TAURI?'Prodify app':'Prodify web')+' · '+(navigator.platform||'')});
-  CFG.cloud={url:cloudUrl(),email:A.email,token:r.token,me:r.me,seq:0};saveCfg();CS={base:{},rev:{},ids:{}};
-  const acc=await cloudApi('GET','/obj/account');if(acc.ok){const t=await acc.text();cloudMismatch={text:t,name:(accParse(t)||{}).name};A.step='join'}else A.step=ACCT&&ACCT.enc?'ready':'create'});
- if(a==='onbCloudJoin')run(async()=>{if(!await cloudAdopt(A.p1))throw new Error('Wrong password');A.p1='';A.step='ready';cloudSoon(100)});
- if(a==='onbCloudCreate'){if(!pwOk()){onbShow();return}run(async()=>{ACCRK=await accCreate(nm,A.p1,true);A.p1=A.p2='';A.step='rk'})}
+ // signed in (or waiting for the authenticator code): the cloud's account file decides the next step
+ const got=async(r,pw)=>{if(r.mfa){A.ticket=r.mfa;A.lpw=pw;A.mfa='';A.step='mfa';setTimeout(()=>{const i=$('onbmfa');if(i)i.focus()});return}
+  cloudKeep(A.email,r);A.lpw='';A.p1=A.p2='';const n=await cloudAfterIn(pw);A.step=n;if(n==='ready')cloudSoon(100)};
+ if(a==='onbCloudLogin'){if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(A.email)){A.err='Type your email';onbShow();return}if(!A.p1){A.err='Type your password, or have a code emailed to you';onbShow();return}
+  run(async()=>{CFG.cloud={...(CFG.cloud||{}),url:cloudUrl(),email:A.email};saveCfg();const pw=A.p1;await got(await cloudJson('POST','/auth/login',{email:A.email,pw:await cloudPwV(pw,A.email),device:cloudDevice()}),pw)})}
+ if(a==='onbCloudVerify')run(async()=>got(await cloudJson('POST','/auth/verify',{email:A.email,code:A.code,device:cloudDevice()}),''));
+ if(a==='onbCloudMfa')run(async()=>{try{await got(await cloudJson('POST','/auth/mfa',{ticket:A.ticket,code:A.mfa}),A.lpw||'')}catch(e){if(/too long/.test(e.message)){A.step=null;A.lpw=''}throw e}});
+ if(a==='onbCloudJoin')run(async()=>{if(!await cloudAdopt(A.p1))throw new Error('Wrong password');if(!cloudMe().pw)await cloudSetPw(A.p1);A.p1='';A.step='ready';cloudSoon(100)});
+ if(a==='onbCloudLink')run(async()=>{if(!await accKey(A.p1,false))throw new Error('Wrong password');if(!ACCT.enc)await accSetEnc(true);await cloudSetPw(A.p1);A.p1='';A.step='ready';cloudSoon(100)});
+ if(a==='onbCloudCreate'){if(!pwOk()){onbShow();return}run(async()=>{ACCRK=await accCreate(nm,A.p1,true);await cloudSetPw(A.p1);A.p1=A.p2='';A.step='rk'})}
  return}
 else if(a==='onbNext'){onbSave();ONB.i++;onbShow();return}
 else if(a==='onbGo'){onbSave();ONB.i=+b.dataset.val;onbShow();return}
@@ -5089,6 +5128,33 @@ async function cloudApi(method,path,body,headers){const c=CFG.cloud||{},h={...(h
  if(r.status===401&&c.token){CFG.cloud={url:c.url};saveCfg();CS=null;throw new Error('Your cloud session ended. Please sign in again.')}
  return r}
 const cloudJson=async(method,path,obj)=>{const r=await cloudApi(method,path,obj===undefined?undefined:JSON.stringify(obj),obj===undefined?{}:{'content-type':'application/json'});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||('Error '+r.status)),{status:r.status,body:j});return j};
+/* The cloud password is the account password: it signs in and unlocks the data key. The server only gets a verifier
+   stretched from it (salted with the email, unlike the data key's), so it never sees the password. */
+async function cloudPwV(pw,email){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
+ return [...new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode('prodify-cloud-login:'+String(email).trim().toLowerCase()),iterations:300000,hash:'SHA-256'},k,256))].map(b=>b.toString(16).padStart(2,'0')).join('')}
+const cloudMe=()=>(CFG.cloud&&CFG.cloud.me)||{};
+async function cloudSetPw(pw,old){const em=CFG.cloud.email;await cloudJson('POST','/auth/password',{pw:await cloudPwV(pw,em),...(old?{old:await cloudPwV(old,em)}:{})});CFG.cloud.me={...cloudMe(),pw:true};saveCfg()}
+const cloudDevice=()=>(TAURI?'Prodify app':'Prodify web')+' · '+(navigator.platform||'');
+const cloudKeep=(email,r)=>{CFG.cloud={url:cloudUrl(),email,token:r.token,me:r.me,seq:0};saveCfg();CS={base:{},rev:{},ids:{}}};
+/* After signing in, the cloud's account file decides what comes next: 'ready'; 'join' (it belongs to an account this
+   device doesn't have unlocked: its password is needed); 'create' (no account anywhere yet); 'link' (this device's
+   account becomes the cloud's once its password is confirmed). With the password from signing in, join and link happen
+   on their own, and the cloud learns the password if it didn't have one. */
+async function cloudAfterIn(pw){const r=await cloudApi('GET','/obj/account');
+ if(r.ok){const t=await r.text(),a=accParse(t);
+  if(ACCT&&a&&(!a.kid||a.kid===ACCT.kid)){if(pw&&!cloudMe().pw&&await accKey(pw,false))await cloudSetPw(pw);return 'ready'}
+  cloudMismatch={text:t,name:a&&a.name};
+  if(pw&&a&&await cloudAdopt(pw)){if(!cloudMe().pw)await cloudSetPw(pw);return 'ready'}
+  return 'join'}
+ if(!ACCT)return 'create';
+ if(pw&&await accKey(pw,false)){if(!ACCT.enc)await accSetEnc(true);if(!cloudMe().pw)await cloudSetPw(pw);return 'ready'}
+ return 'link'}
+// Two-step verification panel in Settings: {step:'setup',secret,uri} → {step:'backup',codes}, or {step:'off'}.
+let MFAUI=null;
+// What signing in returned: a ticket for the authenticator code, or a session (then the account file decides).
+async function cloudGot(email,r,pw){if(r.mfa){CLOUDUI={step:'mfa',email,ticket:r.mfa,pw};cloudErr='';pendingFocus='#cloudmfa';return}
+ cloudKeep(email,r);CLOUDUI=null;cloudErr='';toast('Signed in to Prodify Cloud');const next=await cloudAfterIn(pw);if(next==='join')pendingFocus='#cloudpw';else if(next==='ready')setTimeout(()=>cloudSync(),50)}
+const qrSvg=t=>{try{const q=qrcode(0,'M');q.addData(t);q.make();return q.createSvgTag({cellSize:4,margin:2,scalable:true})}catch(e){return ''}};
 // Sync bases (last synced text per file) and revisions, encrypted at rest with the data key.
 async function csLoad(){if(CS)return CS;CS={base:{},rev:{},ids:{}};try{const raw=store.get('prodify.cloudbase'+USUF);if(raw&&DK)Object.assign(CS,JSON.parse(isEncT(raw)?await decText(raw):raw))}catch(e){}return CS}
 async function csSave(){if(CS&&DK)store.set('prodify.cloudbase'+USUF,await encText(JSON.stringify(CS)))}
@@ -5137,20 +5203,28 @@ setInterval(()=>cloudSync(),60000);window.addEventListener('focus',()=>cloudSoon
 // its own notes are re-encrypted with that account's key and merged into the cloud on the next round.
 async function cloudAdopt(pw){const t=cloudMismatch&&cloudMismatch.text,a=accParse(t);if(!a)return false;const k=await accKey(pw,false,a)||await accKey(pw,true,a);if(!k)return false;
  DKRAW=k;DK=await aesKey(k);NHK=null;ACCT=a;FS[ACCK]=t;Object.keys(FS).forEach(x=>{if(x!==ACCK)NEEDW.add(x)});CS={base:{},rev:{},ids:{}};CFG.cloud.seq=0;cloudMismatch=null;save();await SQ;await accConvertExtra(true);return true}
-async function cloudSignOut(){try{await cloudJson('POST','/auth/logout',{})}catch(e){}const url=CFG.cloud&&CFG.cloud.url;CFG.cloud={url};saveCfg();CS=null;store.set('prodify.cloudbase'+USUF,null);cloudErr='';cloudMismatch=null;cloudFull=false}
+async function cloudSignOut(){try{await cloudJson('POST','/auth/logout',{})}catch(e){}const url=CFG.cloud&&CFG.cloud.url;CFG.cloud={url};saveCfg();CS=null;MFAUI=null;CLOUDUI=null;store.set('prodify.cloudbase'+USUF,null);cloudErr='';cloudMismatch=null;cloudFull=false}
+const mfaBlock=(m,dis)=>{const U=MFAUI;
+ const panel=!U?'':U.step==='setup'?`<div class="accpanel mfaset"><p style="margin:0 0 8px">Scan this with an authenticator app (Google Authenticator, Aegis, 1Password…), then type the 6-digit code it shows.</p><div class="mfaqr">${qrSvg(U.uri)}</div>${/Android|iPhone|iPad/i.test(navigator.userAgent)?`<a class="g mfaopen" href="${esc(U.uri)}">Open in my authenticator app</a>`:''}<p class="meta" style="margin:8px 0 2px">Can’t scan it? Enter this key:</p><div class="row" style="margin:0"><code class="mfakey" data-notr>${esc(U.secret.replace(/(.{4})/g,'$1 ').trim())}</code><button class="g" data-act="mfaCopyKey">Copy</button></div>${L('Code')}<input id="mfacode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" aria-label="Code"><div class="row"><button class="b" data-act="mfaOn" ${dis}>Turn on</button><button class="g" data-act="mfaT">Cancel</button></div></div>`
+  :U.step==='backup'?`<div class="accpanel"><p style="margin:0 0 6px">Backup codes: if you lose your phone, each one signs you in once. Keep them somewhere safe. They aren’t shown again.</p><div class="mfacodes" data-notr>${U.codes.map(c=>`<code>${esc(c)}</code>`).join('')}</div><div class="row"><button class="g" data-act="mfaCopy">Copy</button><button class="b" data-act="mfaDone">I’ve saved them</button></div></div>`
+  :`<div class="accpanel"><p style="margin:0 0 6px">Type a code from your authenticator app, or a backup code, to turn it off.</p><input id="mfacode" inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="123456" aria-label="Code"><div class="row"><button class="b" data-act="mfaOff" ${dis}>Turn off</button><button class="g" data-act="mfaT">Cancel</button></div></div>`;
+ return `<div class="swrow" style="margin-top:10px"><span>Two-step verification <span class="meta">${m.mfa?'On: signing in also asks for a code from your authenticator app.':'Signing in also asks for a code from an authenticator app on your phone.'}</span></span>${swBtn(!!m.mfa||(U&&U.step==='setup'),'data-act="mfaT" '+dis,'Two-step verification')}</div>${panel}`};
 const cloudSection=()=>{const c=CFG.cloud||{},m=c.me,dis=cloudBusy?'disabled':'';
  const plans=`<div class="cplans">${[['free','Free','100 MB'],['basic','Basic','5 GB'],['pro','Pro','50 GB']].map(([id,l,sz])=>`<div class="cplan ${m&&m.plan===id?'on':''}"><b>${l}</b><span>${sz}</span>${m&&m.plan===id?'<span class="meta">Your plan</span>':id==='free'?'<span class="meta">Included</span>':'<span class="meta">Coming soon</span>'}</div>`).join('')}</div>`;
  const server=`<details class="cadv"><summary class="meta">Server</summary><div class="row" style="margin:6px 0 0"><input id="cloudurl" value="${esc(cloudUrl())}" placeholder="https://prodify-cloud.example.workers.dev" autocomplete="off" spellcheck="false" aria-label="Server address"><button class="g" data-act="cloudUrlSave">Save</button></div></details>`;
  if(!cloudOn())return `<section class="cloudsec"><h2>Prodify Cloud</h2><p class="meta" style="margin:0 0 10px">Sync your notes, journal, tasks and photos across your devices. Everything is encrypted on this device before it’s uploaded, names included, so nobody else can read it.</p>${plans}
 ${!cloudUrl()?'<p class="meta">Prodify Cloud isn’t available in this version yet.</p>'+server
  :CLOUDUI&&CLOUDUI.step==='code'?`<div class="accpanel"><p style="margin:0 0 6px">We sent a 6-digit code to <b data-notr>${esc(CLOUDUI.email)}</b>.</p>${CLOUDUI.dev?`<p class="meta" style="margin:0 0 6px">Test server: your code is <b data-notr>${esc(CLOUDUI.dev)}</b></p>`:''}<input id="cloudcode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" aria-label="Code"><div class="row"><button class="b" data-act="cloudVerify" ${dis}>Sign in</button><button class="g" data-act="cloudCancel">Back</button></div></div>`
- :`<div class="row" style="margin:0"><input id="cloudemail" type="email" value="${esc(c.email||'')}" placeholder="you@example.com" autocomplete="email" aria-label="Email"><button class="b" data-act="cloudStart" ${dis}>Send me a code</button></div><p class="meta" style="margin:6px 0 0">No password: we email you a sign-in code. Free includes 100 MB.</p>${server}`}${cloudErr?`<p class="meta mirerr">${esc(cloudErr)}</p>`:''}</section>`;
- const need=!ACCT?'Cloud sync needs a local account with encryption. Create one in Account above, or, if this cloud already has your data, enter its password below.':!ACCT.enc?'Cloud sync needs encryption: turn on “Encrypt my data” in Account above.':'';
+ :CLOUDUI&&CLOUDUI.step==='mfa'?`<div class="accpanel"><p style="margin:0 0 6px">Type the 6-digit code from your authenticator app.</p><input id="cloudmfa" inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="123456" aria-label="Authenticator code"><p class="meta" style="margin:6px 0 0">Lost your phone? Type one of your backup codes instead.</p><div class="row"><button class="b" data-act="cloudMfa" ${dis}>Sign in</button><button class="g" data-act="cloudCancel">Back</button></div></div>`
+ :`<div class="cloudin"><input id="cloudemail" type="email" value="${esc(c.email||'')}" placeholder="you@example.com" autocomplete="email" aria-label="Email"><input id="cloudpass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password"><div class="row" style="margin:0"><button class="b" data-act="cloudLogin" ${dis}>${cloudBusy?'Signing in…':'Sign in'}</button><button class="g" data-act="cloudStart" ${dis}>Email me a code</button></div></div><p class="meta" style="margin:6px 0 0">New, or forgot your password? Have a sign-in code emailed to you. Free includes 100 MB.</p>${server}`}${cloudErr?`<p class="meta mirerr">${esc(cloudErr)}</p>`:''}</section>`;
+ const need=!ACCT||!ACCT.enc?'need':'';
  const pct=m?Math.min(100,Math.round(m.used/m.quota*100)):0;
  return `<section class="cloudsec"><h2>Prodify Cloud</h2><div class="acchead"><span class="accav">${lineIco('M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.1 9.3 4.5 4.5 0 0 0 7 18z')}</span><div class="accwho"><b data-notr>${esc(c.email||'')}</b><span class="meta">${m?PLANL[m.plan]||'Free':''} plan · ${cloudBusy?'Syncing…':c.last?'Last synced '+tf((d=>pad(d.getHours())+':'+pad(d.getMinutes()))(new Date(c.last))):'Not synced yet'}</span></div><button class="g" data-act="cloudNow" ${dis||(need?'disabled':'')}>Sync now</button></div>
 ${m?`<div class="cuse"><span style="width:${pct}%"></span></div><p class="meta" style="margin:4px 0 10px">${fmtBytes(m.used)} of ${fmtBytes(m.quota)} used${cloudFull?' · <b>Your cloud storage is full.</b> New changes stay on this device.':''}</p>`:''}
 ${cloudMismatch?`<div class="accpanel"><p style="margin:0 0 6px">This cloud belongs to another Prodify account${cloudMismatch.name?` (<b data-notr>${esc(cloudMismatch.name)}</b>)`:''}. Enter its password to use it here: your notes on this device are encrypted with that account and merged into the cloud.</p><input type="password" id="cloudpw" autocomplete="current-password" aria-label="That account’s password"><div class="row"><button class="b" data-act="cloudAdopt" ${dis}>Use this cloud</button><button class="x" data-act="cloudOut">Sign out</button></div></div>`
- :need?`<p class="meta">${need}</p>${!ACCT?`<div class="row" style="margin:6px 0 0"><button class="g" data-act="cloudJoin" ${dis}>This cloud has my data</button></div>`:''}`:''}
+ :!ACCT?`<div class="accpanel"><p style="margin:0 0 6px">Choose a password for your Prodify Cloud account. You’ll sign in with it, and it encrypts your data on this ${TAURI?'device':'browser'} before it’s uploaded, so nobody else can read it.</p>${accField('cloudnew','Password','new-password')}${accField('cloudnew2','Repeat it','new-password')}<div class="row"><button class="b" data-act="cloudCreate" ${dis}>Create account</button><button class="g" data-act="cloudJoin" ${dis}>This cloud has my data</button></div></div>`
+ :!ACCT.enc||!m||!m.pw?`<div class="accpanel"><p style="margin:0 0 6px">Your account password becomes your Prodify Cloud password: sign in on your other devices with your email and this password.${ACCT.enc?'':' Your data is encrypted before it syncs.'}</p>${accField('cloudlink','Account password','current-password')}<div class="row"><button class="b" data-act="cloudLink" ${dis}>Use my account password</button></div></div>`:''}
+${m&&!cloudMismatch?mfaBlock(m,dis):''}
 ${plans}${cloudErr&&!cloudMismatch?`<p class="meta mirerr">${esc(cloudErr)}</p>`:''}<div class="row" style="margin-top:10px"><button class="x" data-act="cloudOut">Sign out</button></div></section>`};
 
 cloudSoon(2500);// first round shortly after opening (skipped while locked)
