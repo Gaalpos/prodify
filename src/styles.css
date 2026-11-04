@@ -2606,3 +2606,5 @@ body.sblow2 .qcbtn,body.sblow2 .fab{bottom:calc(142px + env(safe-area-inset-bott
 body.sblow2 .qcap{bottom:calc(204px + env(safe-area-inset-bottom,0px))!important}
 body.sblow2 #toast{bottom:calc(140px + env(safe-area-inset-bottom,0px))!important}
 }
+/* Shortcuts tiles only take over touches (for dragging) while being edited; otherwise a swipe on them scrolls */
+.shtile:not([data-dnd]){touch-action:manipulation}
