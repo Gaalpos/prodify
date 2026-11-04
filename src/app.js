@@ -491,7 +491,7 @@ cm.setDate(1);
 if(TAURI)DL={save:async({filename,data})=>{const b=data instanceof Blob?data:new Blob([data]);
  const b64=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>no(r.error);r.readAsDataURL(b)});
  if(!await TAURI.invoke('save_download',{name:filename,data:b64}))throw{code:'declined'}}};
-const TABS=[['today','Home'],['notes','Notes'],['journal','Journal'],['tasks','Tasks'],['projects','Projects'],['habits','Habits'],['health','Health'],['collections','Collections'],['calendar','Calendar'],['insights','Insights'],['files','Storage'],['music','Music'],['settings','Settings']];
+const TABS=[['today','Home'],['notes','Notes'],['journal','Journal'],['tasks','Tasks'],['projects','Projects'],['habits','Habits'],['hobbies','Hobbies'],['skills','Skills'],['health','Health'],['collections','Collections'],['calendar','Calendar'],['insights','Insights'],['achievements','Achievements'],['files','Storage'],['music','Music'],['settings','Settings']];
 const keys=p=>Object.keys(FS).filter(k=>k.startsWith(p)).sort().reverse();
 const toast=m=>{const t=$('toast');t.classList.remove('withact');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,3500)};
 // A toast with buttons (e.g. Open, Undo); each button runs its function and closes the toast.
@@ -694,7 +694,7 @@ const putP=p=>{FS['projects/'+p.id+'.md']=`---\nname: ${p.name}\nstatus: ${p.sta
 const pname=id=>FS['projects/'+id+'.md']?getP(id).name:id;
 const projOpts=sel=>'<option value="">No project</option>'+projects().map(p=>`<option value="${esc(p.id)}" ${p.id===sel?'selected':''}>${esc(p.name)}</option>`).join('');
 
-const DEFICO={health:'❤️',collections:'📚',today:'🏠',notes:'📝',journal:'📓',tasks:'✅',projects:'📁',habits:'🔁',calendar:'📅',insights:'📊',files:'🗂️',music:'🎵',settings:'⚙️'};
+const DEFICO={health:'❤️',collections:'📚',today:'🏠',notes:'📝',journal:'📓',tasks:'✅',projects:'📁',habits:'🔁',hobbies:'🎨',skills:'🛠️',achievements:'🏆',calendar:'📅',insights:'📊',files:'🗂️',music:'🎵',settings:'⚙️'};
 // Card colors: "soft" uses each color as is; "vibrant" makes it more saturated and brighter (tiles, side cards).
 function vivid(hex){if(CFG.cardColors!=='vibrant'||!/^#[0-9a-f]{6}$/i.test(hex))return hex;let[r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
  const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h=0,l=(mx+mn)/2,sat=d?d/(1-Math.abs(2*l-1)):0;
@@ -704,11 +704,11 @@ function vivid(hex){if(CFG.cardColors!=='vibrant'||!/^#[0-9a-f]{6}$/i.test(hex))
  return '#'+[R,G,B].map(v=>Math.round((v+m)*255).toString(16).padStart(2,'0')).join('')}
 // A section's card color: the one picked (right-click a side card) or its default.
 const secColor=id=>(CFG.navColors||{})[id]||NAVC[id]||'#7a8794';
-const NAVC={health:'#e0566f',collections:'#b0794a',today:'#5b9bd5',notes:'#d4a43a',journal:'#9a5fa0',tasks:'#5fa57f',projects:'#6f7fb0',habits:'#d4605a',calendar:'#3f9aa5',insights:'#9a7fd0',files:'#7a8794',music:'#c9629b',settings:'#6b7280'};
+const NAVC={health:'#e0566f',collections:'#b0794a',today:'#5b9bd5',notes:'#d4a43a',journal:'#9a5fa0',tasks:'#5fa57f',projects:'#6f7fb0',habits:'#d4605a',hobbies:'#e07b3c',skills:'#6f9a3c',achievements:'#d9a521',calendar:'#3f9aa5',insights:'#9a7fd0',files:'#7a8794',music:'#c9629b',settings:'#6b7280'};
 const EMOJIS=['🏠','📝','📓','📔','❓','💭','✅','📌','📁','🗂️','🎯','🔁','💪','🌱','📅','🗓️','📊','📈','⚙️','🔧','💡','⭐','❤️','🔥','🌙','☀️','🧠','🧘','📚','🎨','🎵','✈️','💼','🏃','🍎','☕','🔒','🔔','📎','🧩','🚀','🌟'];
 const ico=id=>id==='newlist'?(LD&&LD.emoji)||'':id==='catedit'?(catEd&&catEd.emoji)||'':id.startsWith('habit:')?getH(id.slice(6)).emoji||'':id.startsWith('list:')?getList(id.slice(5)).emoji||'':id==='newproj'?PN.emoji||'':id.startsWith('proj:')?getP(id.slice(5)).emoji||'':CFG.icons&&id in CFG.icons?CFG.icons[id]:(DEFICO[id]||'');
 /* Symbol icons (see icons.js): an alternative to emoji, chosen in Settings → Appearance. */
-const DEFSYM={health:'heartbeat',collections:'books',today:'house',notes:'note',journal:'notebook',tasks:'check-square',projects:'folder',habits:'repeat',calendar:'calendar-blank',insights:'chart-bar',files:'files',music:'music-notes',settings:'gear'};
+const DEFSYM={health:'heartbeat',collections:'books',today:'house',notes:'note',journal:'notebook',tasks:'check-square',projects:'folder',habits:'repeat',hobbies:'palette',skills:'wrench',achievements:'trophy',calendar:'calendar-blank',insights:'chart-bar',files:'files',music:'music-notes',settings:'gear'};
 const symName=id=>id==='newlist'?(LD&&LD.symbol)||'':id==='catedit'?(catEd&&catEd.sym)||'':id.startsWith('habit:')?getH(id.slice(6)).symbol||'':id.startsWith('list:')?getList(id.slice(5)).symbol||'':id==='newproj'?PN.symbol||'':id.startsWith('proj:')?getP(id.slice(5)).symbol||'':CFG.syms&&id in CFG.syms?CFG.syms[id]:(DEFSYM[id]||'');
 // Saves a picked icon: kind 'emoji' or 'symbol'; val null restores the default.
 function setIcon(id,kind,val){if(id.startsWith('habit:')){const x=getH(id.slice(6));x[kind]=val===null?'':val;putH(x);return}
@@ -729,6 +729,9 @@ function navCount(id){const t=TD();switch(id){
  case 'tasks':return tasks().filter(x=>!x.done).length;
  case 'projects':return projects().filter(p=>p.status!=='done').length;
  case 'habits':return habits().length;
+ case 'hobbies':return puAll('hobbies').filter(x=>x.status==='active').length;
+ case 'skills':return puAll('skills').filter(x=>x.status==='active').length;
+ case 'achievements':try{return achLvl(achXp(achRes())).L}catch(e){return ''}
  case 'calendar':return events().filter(e=>e.date>=t).length;
  case 'collections':return colKeys().length;
  case 'health':{const ws=weekStart(t);return workouts().filter(d=>d>=ws).length}
@@ -802,7 +805,7 @@ function ipFinder(){const q=fold(ipQ.trim()),its=colKeys().map(colRead).filter(i
 ${its.length?`<div class="iplist">${its.map(it=>`<button class="ipitem" data-act="ipStart" data-k="${esc(it.k)}"><span class="qcov">${cimg(it)}</span><span class="cnt"><b data-notr>${esc(it.title)}</b><span class="meta">${esc([ctype(it.type).one,it.creator,statLabel(it.type,it.status)].filter(Boolean).join(' · '))}</span></span><span class="ipgo">${esc(statLabel(it.type,'doing'))}</span></button>`).join('')}</div>`:`<p class="meta" style="margin:6px 2px">${q?'Nothing in your collections matches.':'Your collections are empty.'}</p>`}
 ${ipQ.trim()?`<button class="g ipweb" data-act="ipWeb">${lineIco('M10.5 3a7.5 7.5 0 1 0 4.6 13.4l4.2 4.2M10.5 3a7.5 7.5 0 0 1 0 15')}Search online for “${esc(ipQ.trim())}”</button>`:''}</div>`}
 const colMini=x=>`<button class="mini" data-act="col:open" data-k="${esc(x.k)}" data-colk="${esc(x.k)}" title="${esc(x.title)}"><span class="mcov">${cimg(x)}<span class="cfav ${x.fav?'on':''}" data-act="col:fav" data-k="${esc(x.k)}" role="button" tabindex="0" aria-pressed="${x.fav}" aria-label="${x.fav?'Remove from favorites':'Add to favorites'}" title="${x.fav?'Remove from favorites':'Add to favorites'}">${heartIco(x.fav)}</span><span class="cbadge s-${x.status}">${esc(statLabel(x.type,x.status))}</span></span><b>${esc(x.title)}</b><span class="meta">${esc(colMeta(x)||ctype(x.type).label)}</span></button>`;
-const HOME_DEF=[['focus','Focus session','tasks'],['weather','Time & weather',''],['sounds','Sounds',''],['mood','How are you feeling?',''],['question','Today’s question','journal'],['tasks','Tasks','tasks'],['habits','Habits today','habits'],['coming','Coming up','calendar'],['projects','Projects','projects'],['notes','Notes','notes'],['week','This week','insights'],['collections','In progress','collections'],['recap','Daily recap',''],['timers','Timers & alarms',''],['body','Body','health'],['readlater','Read later','files'],['otd','On this day','journal'],['meditate','Meditation','health'],['shortcuts','Shortcuts','']];
+const HOME_DEF=[['level','Level & achievements','achievements'],['focus','Focus session','tasks'],['weather','Time & weather',''],['sounds','Sounds',''],['mood','How are you feeling?',''],['question','Today’s question','journal'],['tasks','Tasks','tasks'],['habits','Habits today','habits'],['coming','Coming up','calendar'],['projects','Projects','projects'],['notes','Notes','notes'],['week','This week','insights'],['collections','In progress','collections'],['recap','Daily recap',''],['timers','Timers & alarms',''],['body','Body','health'],['readlater','Read later','files'],['otd','On this day','journal'],['meditate','Meditation','health'],['shortcuts','Shortcuts','']];
 /* Custom Home cards built from Collections (CFG.colCards): a type, a status, favorites only, a sort order and how
    many covers to show. Each one is a Home card "cc:<id>" that can be moved, hidden, edited or deleted like the others. */
 const CCSORT=[['added','Recently added'],['rating','Rating'],['title','Title'],['year','Year'],['started','Recently started']];
@@ -1224,6 +1227,7 @@ function homeResults(){if(hq.startsWith('/'))return cmdHelp();const G=[hqSaveRow
  if(ps.length)G.push(sgroup('Projects',ps.length,ps.slice(0,lim).map(p=>sres(`data-act="openPj" data-k="${esc(p.id)}"`,p.name,(p.status==='done'?'Complete':'Active')+(p.desc?' · '+hl(hSnip(p.desc)):''))).join('')));
  const hs=on('habits')?habits().filter(x=>hMatch(x.name,x.unit)):[];
  if(hs.length)G.push(sgroup('Habits',hs.length,hs.slice(0,lim).map(x=>habitItem(x,TD())).join('')));
+ ['hobbies','skills'].forEach(kd=>{if(!on(kd))return;const l=puAll(kd).filter(x=>hMatch(x.name,x.desc));if(l.length)G.push(sgroup(PUK[kd].T,l.length,l.slice(0,lim).map(x=>sres(`data-act="pu:go" data-kind="${kd}" data-k="${esc(x.id)}"`,x.name,PUK[kd].st.find(y=>y[0]===x.status)[1]+(kd==='skills'?' · '+SKLV[x.level]:'')+(x.desc?' · '+hl(hSnip(x.desc)):''))).join('')))});
  const es=on('calendar')?events().filter(e=>hMatch(e.title)):[];
  if(es.length)G.push(sgroup('Events',es.length,es.slice(-lim).reverse().map(e=>sres(`data-act="evGo" data-d="${e.date}"`,e.title,fmt(e.date,LONG))).join('')));
  const jk=!on('journal')?[]:[...entKeys().filter(k=>hMatch(jeRead(k).body,jeRead(k).loc)),...dayKeys().filter(k=>{const f=freeText(k);return f!==null&&hMatch(f)})];
@@ -1596,6 +1600,7 @@ V.today=()=>{const t=TD(),hr=new Date().getHours(),g=greetPick(),T=secOn('tasks'
  dot=c=>`<span class="dot" style="background:var(${c});margin-top:6px"></span>`,
  card=(title,link,body)=>`<section><div class="head" style="margin:0 0 8px"><h2 style="margin:0">${title}</h2>${link?`<button class="x" data-act="nav" data-v="${link}">View all</button>`:''}</div>${body}</section>`,C={};
  C.mood=writeBox();
+ if(secOn('achievements')&&!homeOff().includes('level')){const R=achRes(),nx=R.filter(r=>r.nx).sort((a,b)=>(b.v>0)-(a.v>0)||b.pct-a.pct)[0];C.level=card('Level','achievements',achLevelBox(R,1)+(nx?`<p class="meta" style="margin:10px 0 0">Next: <b>${nx.a.n}</b> · ${achNum(nx.v)} / ${achNum(nx.nx)} ${nx.nx===1?nx.a.u1:nx.a.u2}</p>`:''))}
  C.weather=wxCard();
  C.shortcuts=shortCard();
  C.sounds=sndCard();
@@ -2096,10 +2101,13 @@ const ONBF=[
  ['tasks','Keep tasks in lists, with due dates, reminders and subtasks.',['Lists, smart lists and reminders','Kanban boards','Home cards for any list']],
  ['projects','Group tasks and notes into projects and follow their progress.',['Progress per project','Tasks and notes in one place','Board view for tasks']],
  ['habits','Track yes/no or number habits, daily or weekly, with streaks.',['Daily and weekly goals','Streaks and success rates','Linked to Health']],
+ ['hobbies','Keep the hobbies you do or want to try, how much each one matters, and a log of your sessions.',['Weekly goals and streaks','Goals and resources per hobby','Quick log from the list']],
+ ['skills','Track the skills you want to learn, from beginner to expert, with milestones and practice time.',['Six levels per skill','Milestones and resources','Practice log']],
  ['health','Log gym workouts with routines and charts, meditate with a timer, and see healthy habits together.',['Multi-day gym routines','Progress charts per exercise','Meditation timer']],
  ['collections','Keep track of books, movies, series, anime and games, with covers, ratings and status.',['Covers pulled from online catalogs','Want to / In progress / Done','Favorites and Home cards']],
  ['calendar','See events, tasks, journal days and notes on a month, week or day calendar.',['Events with times','Month, week and day views','Click a slot to add an event']],
  ['insights','See charts of your mood, writing, tasks and habits over time.',['Mood and writing trends','Tasks finished per week','Habit streaks']],
+ ['achievements','Level up as you read, watch, finish tasks, keep habits and learn: 20 achievements with six tiers each.',['XP and levels','Bronze to Legend tiers','Counted from what you already do']],
  ['files','Save links, images and PDFs in one place, next to your Markdown files.',['Paste links, images or PDFs','Pins and favorites','Card or list view']],
  ['music','Listen to radio stations and mix ambient sounds while you work. Needs an internet connection.',['Lofi, ambient and jazz radio','Rain, waves, fire and more','A player in the sidebar']]];
 let ONB=null;
@@ -2193,7 +2201,7 @@ ${(BKL||[]).length?(BKL||[]).map(([n,sz])=>`<div class="hlrow static"><span clas
    a section, q opens quick capture and n / t / e / j / l open it on a note, task, event, journal entry or link.
    Ctrl shortcuts work everywhere: Ctrl+K search, Ctrl+N new note, Ctrl+1…9 the sidebar's sections in order,
    Ctrl+, Settings, Ctrl+/ this list, Alt+← back. */
-const KSEC=[['h','today'],['n','notes'],['j','journal'],['t','tasks'],['p','projects'],['b','habits'],['e','health'],['c','collections'],['a','calendar'],['i','insights'],['s','files'],['m','music'],[',','settings']];
+const KSEC=[['h','today'],['n','notes'],['j','journal'],['t','tasks'],['p','projects'],['b','habits'],['o','hobbies'],['k','skills'],['e','health'],['c','collections'],['a','calendar'],['i','insights'],['v','achievements'],['s','files'],['m','music'],[',','settings']];
 const KNEW=[['n','note'],['t','task'],['e','event'],['j','journal'],['l','link']];
 let kGo=0,KSH=false,kbQ='';
 const kbGroups=()=>{const sec=id=>(TABS.find(x=>x[0]===id)||[])[1]||id,ok=v=>v==='settings'||secOn(v),qc=k=>secOn(qcOk(k));
@@ -2950,6 +2958,189 @@ V.projects=()=>{if(curP&&!FS['projects/'+curP+'.md'])curP=null;if(curP)return pr
 ${pNew?`<section><div class="row" style="margin:0"><button class="circ pnico ${icoPick==='newproj'?'on':''}" data-act="icoPick" data-id="newproj" aria-label="Choose icon" title="Choose icon">${pIcon(PN)}</button><input id="pnm" placeholder="New project name" autocomplete="off" value="${esc(PN.name)}">${ptKeys().length?`<select id="ptpl" aria-label="Template" style="flex:0 0 190px"><option value="">No template</option>${ptKeys().map(k=>`<option value="${esc(k)}">${esc(k.slice(18,-3))}</option>`).join('')}</select>`:''}<button class="b tick" data-act="newP" aria-label="Create project" title="Create project">${lineIco('M5 12.5l4.5 4.5L19 7')}</button><button class="g" data-act="pNewT">Cancel</button></div>${icoPick==='newproj'?picker('newproj',PN.emoji):''}</section>`:''}
 ${act.length?`<div class="lgrid">${act.map(pcard).join('')}</div>`:pNew?'':'<section><p class="empty">No projects yet. Press + to create your first one. Projects group tasks and notes, and each one is a Markdown file in projects/.</p></section>'}
 ${dn.length?`<h2 class="lhead">Completed</h2><section class="lrows">${dn.map(prow).join('')}</section>`:''}`};
+/* ---------- Hobbies and Skills: hobbies/<id>.md and skills/<id>.md ----------
+   One engine for both. Front matter: name, status, importance (1–5), level (skills: 0–5), goal (hobbies: times a
+   week), symbol/emoji, color, created. Body: a description, then "## Milestones" (- [ ] steps), "## Resources" (a link
+   or a note per line) and "## Log" (- YYYY-MM-DD: minutes · note). */
+const PUK={
+ hobbies:{dir:'hobbies/',T:'Hobbies',one:'hobby',st:[['active','Doing'],['want','Want to try'],['paused','Paused'],['done','Stopped']],ph:'New hobby: painting, climbing, guitar…',empty:'No hobbies yet. Add the ones you do or want to try, and how much each one matters to you.',log:'Log a session'},
+ skills:{dir:'skills/',T:'Skills',one:'skill',st:[['active','Learning'],['want','Want to learn'],['paused','Paused'],['done','Learned']],ph:'New skill: soldering, woodworking, Spanish…',empty:'No skills yet. Add the ones you want to learn, then raise your level and check off milestones as you go.',log:'Log practice'}};
+const SKLV=['Not started','Beginner','Novice','Intermediate','Advanced','Expert'];
+const PUIMP=['Nice to have','Somewhat','Important','Very important','Essential'];
+const PUICO=[['palette','🎨'],['paint-brush','🖌️'],['camera','📷'],['guitar','🎸'],['piano-keys','🎹'],['microphone','🎤'],['headphones','🎧'],['book-open','📖'],['pen-nib','✒️'],['code','💻'],['cpu','🔌'],['circuitry','🔧'],['hammer','🔨'],['wrench','🔧'],['scissors','✂️'],['needle','🪡'],['cooking-pot','🍲'],['chef-hat','👨‍🍳'],['plant','🌱'],['tree','🌳'],['mountains','⛰️'],['bicycle','🚲'],['person-simple-run','🏃'],['barbell','🏋️'],['basketball','🏀'],['soccer-ball','⚽'],['swimming-pool','🏊'],['chess-knight','♟️'],['puzzle-piece','🧩'],['game-controller','🎮'],['translate','🗣️'],['globe','🌍'],['airplane','✈️'],['fish','🎣'],['bird','🐦'],['star','⭐']].filter(([s])=>SYM[s]);
+function puParse(kind,k){const P=PUK[kind],s=FS[k]||'',m=s.match(/^---\n([\s\S]*?)\n---\n?/),fm={};
+ if(m)m[1].split('\n').forEach(l=>{const x=l.match(/^([a-z]+):[ \t]*(.*)$/);if(x)fm[x[1]]=x[2].trim()});
+ const parts={desc:[],Milestones:[],Resources:[],Log:[]};let cur='desc';
+ (m?s.slice(m[0].length):s).split('\n').forEach(l=>{const h=l.match(/^## (Milestones|Resources|Log)\s*$/);if(h){cur=h[1];return}parts[cur].push(l)});
+ const ms=parts.Milestones.map(l=>l.match(/^- \[( |x|X)\] (.+)$/)).filter(Boolean).map(x=>({done:x[1]!==' ',t:x[2].trim()}));
+ const res=parts.Resources.map(l=>l.replace(/^- /,'').trim()).filter(Boolean);
+ const log=parts.Log.map(l=>l.match(/^- (\d{4}-\d{2}-\d{2}):[ \t]*(\d+(?:\.\d+)?)?[ \t]*(?:·[ \t]*(.*))?$/)).filter(Boolean).map(x=>({d:x[1],min:x[2]?+x[2]:0,note:(x[3]||'').trim()})).sort((a,b)=>b.d.localeCompare(a.d));
+ const id=k.slice(P.dir.length,-3);
+ return {kind,id,key:k,name:fm.name||id,status:P.st.some(x=>x[0]===fm.status)?fm.status:'active',imp:Math.max(1,Math.min(5,parseInt(fm.importance)||3)),level:Math.max(0,Math.min(5,parseInt(fm.level)||0)),goal:Math.max(0,parseInt(fm.goal)||0),
+  symbol:fm.symbol||'',emoji:fm.emoji||'',color:fm.color||'',created:fm.created||'',desc:parts.desc.join('\n').trim(),ms,res,log}}
+function puPut(x){const f=['---','name: '+x.name.replace(/\n/g,' '),'status: '+x.status,'importance: '+x.imp];
+ if(x.kind==='skills')f.push('level: '+x.level);else if(x.goal)f.push('goal: '+x.goal);
+ if(x.symbol)f.push('symbol: '+x.symbol);if(x.emoji)f.push('emoji: '+x.emoji);if(x.color)f.push('color: '+x.color);f.push('created: '+(x.created||TD()),'---');
+ let b=f.join('\n')+'\n'+(x.desc?x.desc.trim()+'\n':'');
+ if(x.ms.length)b+='\n## Milestones\n'+x.ms.map(m=>`- [${m.done?'x':' '}] ${m.t}`).join('\n')+'\n';
+ if(x.res.length)b+='\n## Resources\n'+x.res.map(r=>'- '+r).join('\n')+'\n';
+ if(x.log.length)b+='\n## Log\n'+[...x.log].sort((a,c)=>c.d.localeCompare(a.d)).map(l=>`- ${l.d}:${l.min?' '+l.min:''}${l.note?' · '+l.note.replace(/\n/g,' '):''}`).join('\n')+'\n';
+ FS[PUK[x.kind].dir+x.id+'.md']=b}
+const puAll=kind=>Object.keys(FS).filter(k=>k.startsWith(PUK[kind].dir)&&k.endsWith('.md')).map(k=>puParse(kind,k));
+const puGet=(kind,id)=>FS[PUK[kind].dir+id+'.md']?puParse(kind,PUK[kind].dir+id+'.md'):null;
+const puIcon=x=>symbols()?sym(x.symbol&&SYM[x.symbol]?x.symbol:DEFSYM[x.kind]):esc(x.emoji||DEFICO[x.kind]);
+const puCol=x=>vivid(x.color||secColor(x.kind));
+const puMin=m=>m>=60?Math.floor(m/60)+' h'+(m%60?' '+Math.round(m%60)+' min':''):Math.round(m)+' min';
+const puAgo=d=>{const n=Math.round((pd(TD())-pd(d))/864e5);return n<=0?'Today':n===1?'Yesterday':n+' days ago'};
+// Sessions this week, time in total and this month, weeks in a row meeting the weekly goal (or with any session).
+function puStats(x){const t=TD(),ws=weekStart(t),mo=t.slice(0,7),need=Math.max(1,x.goal||1),inWk=w=>x.log.filter(l=>l.d>=w&&l.d<dAdd(w,7)).length;
+ let streak=0,w=inWk(ws)>=need?ws:dAdd(ws,-7);for(let n=0;n<520&&inWk(w)>=need;n++){streak++;w=dAdd(w,-7)}
+ return {wk:inWk(ws),min:x.log.reduce((a,l)=>a+l.min,0),mmin:x.log.filter(l=>l.d.startsWith(mo)).reduce((a,l)=>a+l.min,0),streak,last:x.log[0]?x.log[0].d:'',msd:x.ms.filter(m=>m.done).length}}
+let PU={hobbies:{sel:null,f:'all',sort:'imp',add:false,ed:false,ico:false,del:false},skills:{sel:null,f:'all',sort:'imp',add:false,ed:false,ico:false,del:false}},PUN=null;
+const puNewD=kind=>({kind,name:'',status:kind==='skills'?'want':'active',imp:3,level:0,symbol:'',emoji:'',color:''});
+const puImp=n=>`<span class="puimp" title="${PUIMP[n-1]}" aria-label="Importance: ${PUIMP[n-1]}">${[1,2,3,4,5].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</span>`;
+const puSteps=n=>`<span class="pusteps" aria-hidden="true">${[1,2,3,4,5].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</span>`;
+const puSeg=(act,kind,opts,cur,extra)=>`<div class="moods seg ${extra||''}">${opts.map(([v,l])=>`<button type="button" data-act="${act}" data-kind="${kind}" data-val="${v}" class="${String(cur)===String(v)?'on':''}" aria-pressed="${String(cur)===String(v)}">${l}</button>`).join('')}</div>`;
+// Icon and color choice (new form and the edit panel): a grid of fitting icons and the usual color row.
+const puLook=(kind,x)=>`<div class="puicons">${PUICO.map(([s,e])=>`<button type="button" class="circ ${x.symbol===s?'on':''}" data-act="pu:icon" data-kind="${kind}" data-val="${s}|${e}" aria-label="${s.replace(/-/g,' ')}" aria-pressed="${x.symbol===s}">${symbols()?sym(s):e}</button>`).join('')}</div>
+<div class="row" style="margin:10px 0 0;gap:8px">${LCOLORS.map(c=>`<button type="button" class="lsw ${x.color===c?'on':''}" data-act="pu:color" data-kind="${kind}" data-val="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${x.color===c}"></button>`).join('')}</div>`;
+function puCard(x){const P=PUK[x.kind],s=puStats(x),stl=P.st.find(y=>y[0]===x.status)[1];
+ const sub=x.kind==='skills'?`<span class="pulv"><span class="meta">${SKLV[x.level]}</span>${puSteps(x.level)}</span>`
+  :`<span class="meta">${[x.goal?`${s.wk}/${x.goal} this week`:s.wk?`${s.wk} this week`:'',s.last?puAgo(s.last):'No sessions yet'].filter(Boolean).join(' · ')}</span>`;
+ return `<div class="pucard" style="--tc:${puCol(x)}"><button class="puopen" data-act="pu:open" data-kind="${x.kind}" data-k="${esc(x.id)}"><span class="puico">${puIcon(x)}</span><span class="pucn"><b data-notr>${esc(x.name)}</b><span class="puchips"><span class="pust st-${x.status}">${stl}</span>${puImp(x.imp)}</span>${sub}</span></button>${x.status==='done'?'':`<button class="circ pulog" data-act="pu:quick" data-kind="${x.kind}" data-k="${esc(x.id)}" aria-label="${P.log} today" title="${P.log} today">${lineIco('M12 5v14M5 12h14')}</button>`}</div>`}
+function puList(kind){const P=PUK[kind],S=PU[kind],all=puAll(kind),cnt=st=>all.filter(x=>x.status===st).length,so=st=>P.st.findIndex(y=>y[0]===st);
+ const lastD=x=>(x.log[0]&&x.log[0].d)||x.created||'';
+ const list=all.filter(x=>S.f==='all'||x.status===S.f).sort(S.sort==='name'?(a,b)=>a.name.localeCompare(b.name):S.sort==='recent'?(a,b)=>lastD(b).localeCompare(lastD(a)):S.sort==='level'?(a,b)=>b.level-a.level||b.imp-a.imp:(a,b)=>so(a.status)-so(b.status)||b.imp-a.imp||a.name.localeCompare(b.name));
+ const t=TD(),ws=weekStart(t),mo=t.slice(0,7),logs=all.flatMap(x=>x.log);
+ const tiles=kind==='hobbies'?[[cnt('active'),'Doing'],[logs.filter(l=>l.d>=ws).length,'Sessions this week'],[puMin(logs.filter(l=>l.d.startsWith(mo)).reduce((a,l)=>a+l.min,0)),'This month']]
+  :[[cnt('active'),'Learning'],[all.reduce((a,x)=>a+x.level,0),'Levels gained'],[`${all.reduce((a,x)=>a+x.ms.filter(m=>m.done).length,0)}/${all.reduce((a,x)=>a+x.ms.length,0)}`,'Milestones done']];
+ const D=PUN&&PUN.kind===kind?PUN:null;
+ const form=S.add&&D?`<section class="punew"><div class="row" style="margin:0"><button type="button" class="circ puico" style="--tc:${vivid(D.color||secColor(kind))}" data-act="pu:icoT" data-kind="${kind}" aria-label="Icon and color" title="Icon and color" aria-pressed="${S.ico}">${puIcon(D)}</button><input id="pun" value="${esc(D.name)}" placeholder="${P.ph}" autocomplete="off" aria-label="Name"><button class="b tick" data-act="pu:add" data-kind="${kind}" aria-label="Add ${P.one}" title="Add">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div>
+${S.ico?puLook(kind,D):''}${L('Status')}${puSeg('pu:nst',kind,P.st,D.status)}${L('How important is it to you?')}${puSeg('pu:nimp',kind,PUIMP.map((l,i)=>[i+1,l]),D.imp,'puimpseg')}${kind==='skills'?L('Your level now')+puSeg('pu:nlv',kind,SKLV.map((l,i)=>[i,l]),D.level,'pulvseg'):''}</section>`:'';
+ return `<div class="lnav"><h1 style="margin:0">${P.T}</h1><button class="circ" data-act="pu:new" data-kind="${kind}" aria-label="New ${P.one}" title="New ${P.one}" aria-pressed="${S.add}">${lineIco('M12 5v14M5 12h14')}</button></div>
+${all.length?`<div class="putiles">${tiles.map(([n,l])=>`<div class="putile"><b>${n}</b><span class="meta">${l}</span></div>`).join('')}</div>`:''}${form}
+${all.length?`<div class="pubar">${puSeg('pu:f',kind,[['all','All'],...P.st].map(([v,l])=>[v,l+(v==='all'?'':cnt(v)?' '+cnt(v):'')]),S.f)}${puSeg('pu:sort',kind,[['imp','Importance'],['recent','Recent'],...(kind==='skills'?[['level','Level']]:[]),['name','Name']],S.sort,'pusort')}</div>
+${list.length?`<div class="pugrid">${list.map(puCard).join('')}</div>`:'<p class="empty">Nothing here.</p>'}`:S.add?'':`<section><p class="empty">${P.empty}</p></section>`}`}
+function puDetail(x){const P=PUK[x.kind],S=PU[x.kind],s=puStats(x),k=x.kind,c=puCol(x),A=`data-kind="${k}" data-k="${esc(x.id)}"`;
+ const tiles=k==='hobbies'?[[s.wk+(x.goal?'/'+x.goal:''),'This week'],[x.log.length,'Sessions'],[puMin(s.mmin),'This month'],[s.streak,x.goal?'Weeks on goal':'Weeks in a row']]
+  :[[SKLV[x.level],'Level'],[`${s.msd}/${x.ms.length}`,'Milestones'],[x.log.length,'Practice sessions'],[puMin(s.min),'Practice time']];
+ const ed=S.ed?`<section class="psettings"><h2>${P.one[0].toUpperCase()+P.one.slice(1)} settings</h2>${L('Name')}<div class="row" style="margin:0"><input id="puname" value="${esc(x.name)}" aria-label="Name" style="max-width:420px"><button class="b tick" data-act="pu:rename" ${A} aria-label="Save name" title="Save name">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div>
+${L('Icon and color')}${puLook(k,x)}<div class="row" style="margin-top:16px"><button class="g" data-act="pu:edit" ${A}>Done</button><span style="flex:1"></span><button class="x" data-act="pu:del" ${A}>Delete ${P.one}…</button></div></section>`:'';
+ const msRows=x.ms.map((m,i)=>`<div class="rrow pums"><button class="rchk ${m.done?'on':''}" data-act="pu:ms" ${A} data-i="${i}" aria-label="${m.done?'Not done':'Done'}" aria-pressed="${m.done}">${m.done?lineIco('M5 12.5l4.5 4.5L19 7'):''}</button><div class="rt"><span class="${m.done?'pumsd':''}" data-notr>${esc(m.t)}</span></div><button class="cx" data-act="pu:msDel" ${A} data-i="${i}" aria-label="Remove milestone">${lineIco('M6 6l12 12M18 6L6 18')}</button></div>`).join('');
+ const isUrl=r=>/^https?:\/\/\S+$/.test(r);
+ const resRows=x.res.map((r,i)=>`<div class="pures">${isUrl(r)?`<button class="clink" data-act="col:link" data-val="${esc(r)}" data-notr>${esc(host(r))}${sym('arrow-square-out')}</button><span class="meta" data-notr>${esc(r)}</span>`:`<span data-notr>${esc(r)}</span>`}<button class="cx" data-act="pu:resDel" ${A} data-i="${i}" aria-label="Remove">${lineIco('M6 6l12 12M18 6L6 18')}</button></div>`).join('');
+ const logRows=x.log.slice(0,S.allLog?999:8).map(l=>{const i=x.log.indexOf(l);return `<div class="pulogr"><span class="pulogd">${fmt(l.d)}</span><span class="meta">${l.min?puMin(l.min):''}</span><span class="pulogn" data-notr>${esc(l.note)}</span><button class="cx" data-act="pu:logDel" ${A} data-i="${i}" aria-label="Remove session">${lineIco('M6 6l12 12M18 6L6 18')}</button></div>`}).join('');
+ return `<div class="rlist pudet" style="--tc:${c}"><div class="lnav"><button class="circ backnote" data-act="pu:back" data-kind="${k}" aria-label="Back to ${P.T.toLowerCase()}" title="Back">${lineIco('M15 5l-7 7 7 7')}<span>${P.T}</span></button><span style="flex:1"></span><button class="circ" data-act="pu:edit" ${A} aria-label="Settings" title="Settings" aria-pressed="${S.ed}"><svg class="sym" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg></button></div>
+<h1 class="ltitle ptitle" style="--tc:${c}" data-notr><span class="pti" style="background:${c}">${puIcon(x)}</span>${esc(x.name)}</h1>
+<div class="putiles">${tiles.map(([n,l])=>`<div class="putile"><b>${n}</b><span class="meta">${l}</span></div>`).join('')}</div>${ed}
+${L('Status')}${puSeg('pu:st',k,P.st,x.status).replace(/data-kind="[a-z]+"/g,A)}
+${L('How important is it to you?')}${puSeg('pu:imp',k,PUIMP.map((l,i)=>[i+1,l]),x.imp,'puimpseg').replace(/data-kind="[a-z]+"/g,A)}
+${k==='skills'?L('Level')+puSeg('pu:lv',k,SKLV.map((l,i)=>[i,l]),x.level,'pulvseg').replace(/data-kind="[a-z]+"/g,A)
+ :`${L('Weekly goal')}<div class="row pugoal" style="margin:0"><button class="circ" data-act="pu:goal" ${A} data-val="-1" aria-label="Fewer">−</button><b>${x.goal||'—'}</b><button class="circ" data-act="pu:goal" ${A} data-val="1" aria-label="More">+</button><span class="meta">${x.goal?`time${x.goal===1?'':'s'} a week`:'No goal: just log when you do it'}</span></div>`}
+${L('About')}<textarea class="pudesc" data-puf="desc" ${A} placeholder="Why it matters to you, what you want from it, where you are now…">${esc(x.desc)}</textarea>
+<h2 class="lhead">${k==='skills'?'Milestones':'Goals'} ${x.ms.length?`<span class="meta">${s.msd}/${x.ms.length}</span>`:''}</h2>${msRows}
+<div class="row" style="margin:6px 0 0"><input id="pums" placeholder="${k==='skills'?'Add a milestone: finish a starter kit, build a stool…':'Add a goal: finish a painting, climb a 6a…'}" autocomplete="off" aria-label="New milestone"><button class="b tick" data-act="pu:msAdd" ${A} aria-label="Add" title="Add">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div>
+<h2 class="lhead">${P.log}</h2><div class="pulogadd"><input type="date" id="pulogd" value="${TD()}" aria-label="Date"><input type="number" id="pulogm" min="0" step="5" placeholder="Minutes" aria-label="Minutes"><input id="pulogn" placeholder="What did you do? (optional)" autocomplete="off" aria-label="Note"><button class="b tick" data-act="pu:logAdd" ${A} aria-label="Add session" title="Add session">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div>
+${logRows?`<div class="pulogs">${logRows}</div>${x.log.length>8?`<button class="x" data-act="pu:allLog" data-kind="${k}">${S.allLog?'Show fewer':`Show all ${x.log.length}`}</button>`:''}`:'<p class="empty">No sessions yet.</p>'}
+<h2 class="lhead">Resources</h2>${resRows}<div class="row" style="margin:6px 0 0"><input id="pures" placeholder="A link, book, course or person to learn from" autocomplete="off" aria-label="New resource"><button class="b tick" data-act="pu:resAdd" ${A} aria-label="Add" title="Add">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div></div>`}
+const puView=kind=>{const S=PU[kind];if(S.sel&&!puGet(kind,S.sel))S.sel=null;return S.sel?puDetail(puGet(kind,S.sel)):puList(kind)};
+V.hobbies=()=>puView('hobbies');V.skills=()=>puView('skills');
+// Clicks on data-act="pu:…" (from the dispatcher); the page is redrawn afterwards.
+function puAct(a,b){const kind=b.dataset.kind,S=PU[kind],id=b.dataset.k,x=id?puGet(kind,id):null,val=b.dataset.val,P=PUK[kind],put=()=>{puPut(x);save()};
+ if(a==='new'){S.add=!S.add;S.ico=false;PUN=S.add?puNewD(kind):null;if(S.add)pendingFocus='#pun'}
+ else if(a==='icoT'){if(PUN)PUN.name=($('pun')||{}).value||PUN.name;S.ico=!S.ico}
+ else if(a==='icon'){const [sy,em]=val.split('|');if(x){x.symbol=sy;x.emoji=em;put()}else if(PUN){PUN.name=($('pun')||{}).value||PUN.name;PUN.symbol=sy;PUN.emoji=em}}
+ else if(a==='color'){if(x){x.color=val;put()}else if(PUN){PUN.name=($('pun')||{}).value||PUN.name;PUN.color=val}}
+ else if(a==='nst'||a==='nimp'||a==='nlv'){if(!PUN)return;PUN.name=($('pun')||{}).value||PUN.name;PUN[a==='nst'?'status':a==='nimp'?'imp':'level']=a==='nst'?val:+val}
+ else if(a==='add'){const nm=(($('pun')||{}).value||'').trim();if(!nm){toast('Type a name');return}let nid=slug(nm),n=2;while(FS[P.dir+nid+'.md'])nid=slug(nm)+'-'+n++;
+  puPut({...PUN,name:nm,id:nid,kind,created:TD(),goal:0,desc:'',ms:[],res:[],log:[]});save();S.add=false;S.ico=false;PUN=null;toast(`${nm} added to ${P.T.toLowerCase()}`)}
+ else if(a==='f'){S.f=val}else if(a==='sort'){S.sort=val}
+ else if(a==='open'){S.sel=id;S.ed=false;S.allLog=false;window.scrollTo(0,0)}
+ else if(a==='go'){hq='';view=kind;S.sel=id;S.ed=false;window.scrollTo(0,0)}
+ else if(a==='back'){S.sel=null;S.ed=false}
+ else if(a==='edit'){S.ed=!S.ed}
+ else if(a==='allLog'){S.allLog=!S.allLog}
+ else if(a==='quick'&&x){x.log.unshift({d:TD(),min:0,note:''});put();toast(`Logged ${x.name} today`)}
+ else if(!x)return;
+ else if(a==='st'){x.status=val;put()}else if(a==='imp'){x.imp=+val;put()}
+ else if(a==='lv'){const up=+val>x.level;x.level=+val;if(up&&x.status==='want')x.status='active';put();if(up)toast(`${x.name}: ${SKLV[x.level]}`)}
+ else if(a==='goal'){x.goal=Math.max(0,Math.min(14,x.goal+ +val));put()}
+ else if(a==='rename'){const nm=(($('puname')||{}).value||'').trim();if(nm){x.name=nm;put()}}
+ else if(a==='ms'){const m=x.ms[+b.dataset.i];if(m){m.done=!m.done;put()}}
+ else if(a==='msDel'){x.ms.splice(+b.dataset.i,1);put()}
+ else if(a==='msAdd'){const t=(($('pums')||{}).value||'').trim();if(!t)return;x.ms.push({done:false,t});put();pendingFocus='#pums'}
+ else if(a==='resAdd'){const t=(($('pures')||{}).value||'').trim();if(!t)return;x.res.push(t.replace(/\n/g,' '));put();pendingFocus='#pures'}
+ else if(a==='resDel'){x.res.splice(+b.dataset.i,1);put()}
+ else if(a==='logAdd'){const d=($('pulogd')||{}).value||TD(),mn=Math.max(0,Math.round(+(($('pulogm')||{}).value)||0)),note=(($('pulogn')||{}).value||'').trim();if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return;
+  x.log.push({d,min:mn,note});if(x.status==='want')x.status='active';put();toast(mn?`${puMin(mn)} logged`:'Session logged')}
+ else if(a==='logDel'){x.log.splice(+b.dataset.i,1);put()}
+ else if(a==='del'){askConfirm({title:`Delete “${x.name}”?`,text:'Its log, milestones and resources are deleted too.',ok:'Delete'}).then(ok=>{if(!ok)return;delete FS[x.key];save();S.sel=null;S.ed=false;render();toast(`${x.name} deleted`)})}}
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||t.dataset.puf!=='desc')return;const x=puGet(t.dataset.kind,t.dataset.k);if(!x||x.desc===t.value.trim())return;x.desc=t.value;puPut(x);save()});
+
+/* ---------- Achievements: 20 kinds, six tiers each, counted from what's already in the app ----------
+   Each tier unlocked earns XP and XP sets your level. Only the tiers already announced are stored (CFG.achSeen), so
+   unlocking toasts show just the new ones. */
+const ACHT=[['Bronze','#c27c4a',50],['Silver','#9aa5b1',100],['Gold','#d4a43a',200],['Platinum','#4fb3bf',350],['Diamond','#7d8cf0',550],['Legend','#d0629b',800]];
+const ACHG=['Collections','Tasks and projects','Habits','Journal and notes','Health','Hobbies and skills'];
+const ACH=[
+ ['books','Bookworm','Books read','book','books','books','📚','collections',0,[1,5,10,25,50,100]],
+ ['movies','Cinephile','Movies watched','movie','movies','film-slate','🎬','collections',0,[1,10,25,50,100,250]],
+ ['seasons','Binge watcher','Series seasons watched','season','seasons','television','📺','collections',0,[1,5,15,30,60,120]],
+ ['anime','Otaku','Anime finished','anime','anime','sparkle','✨','collections',0,[1,5,10,25,50,100]],
+ ['games','Gamer','Games finished','game','games','game-controller','🎮','collections',0,[1,5,10,25,50,100]],
+ ['collector','Collector','Items in your collections','item','items','archive','🗃️','collections',0,[10,25,50,100,250,500]],
+ ['tasks','Task master','Tasks done','task','tasks','check-circle','✅','tasks',1,[10,50,100,250,500,1000]],
+ ['projects','Finisher','Projects completed','project','projects','flag-checkered','🏁','projects',1,[1,3,5,10,20,50]],
+ ['focus','Deep focus','Hours of focus sessions','hour','hours','target','🎯','tasks',1,[1,5,10,25,50,100]],
+ ['habitdays','Habit builder','Habit goals met','day','days','repeat','🔁','habits',2,[10,50,100,250,500,1000]],
+ ['streak','Unbroken','Longest daily habit streak','day','days','fire','🔥','habits',2,[3,7,14,30,60,100]],
+ ['journal','Journaler','Journal entries','entry','entries','notebook','📓','journal',3,[1,10,30,100,250,500]],
+ ['moods','Self-aware','Mood check-ins','check-in','check-ins','smiley','🙂','journal',3,[1,10,30,100,250,500]],
+ ['questions','Curious mind','Daily questions answered','answer','answers','question','❓','journal',3,[1,10,30,100,250,365]],
+ ['notes','Note taker','Notes written','note','notes','note','📝','notes',3,[1,10,25,50,100,250]],
+ ['words','Wordsmith','Words in notes and journal','word','words','pen-nib','✒️','notes',3,[1000,5000,10000,25000,50000,100000]],
+ ['workouts','Athlete','Gym workouts logged','workout','workouts','barbell','🏋️','health',4,[1,10,25,50,100,250]],
+ ['meditation','Mindful','Days with meditation','day','days','flower-lotus','🧘','health',4,[1,7,30,60,100,365]],
+ ['hobbies','Hobbyist','Hobby sessions logged','session','sessions','palette','🎨','hobbies',5,[1,10,25,50,100,250]],
+ ['skills','Lifelong learner','Skill levels gained','level','levels','graduation-cap','🎓','skills',5,[1,3,5,10,20,30]]
+].map(([id,n,d,u1,u2,ic,em,sec,g,t])=>({id,n,d,u1,u2,ic:SYM[ic]?ic:'trophy',em,sec,g,t}));
+// Every achievement's value, tier (0–6) and progress to the next tier, computed in one pass over the data.
+function achCalc(){const cols=colKeys().map(colRead),done=ty=>cols.filter(c=>c.type===ty&&c.status==='done').length,hs=habits();
+ const longest=h=>{if(h.period==='weekly')return 0;const ds=Object.keys(h.log).filter(d=>hOk(h,d)).sort();let best=0,run=0,prev='';ds.forEach(d=>{run=prev&&dAdd(prev,1)===d?run+1:1;best=Math.max(best,run);prev=d});return best};
+ const words=k=>stripFM(FS[k]||'').split(/\s+/).filter(w=>/\w/.test(w)).length;
+ const V={books:done('book'),movies:done('movie'),anime:done('anime'),games:done('game'),seasons:cols.filter(c=>c.type==='series').reduce((a,c)=>a+(c.sw||[]).length,0),collector:cols.length,
+  tasks:tasks().filter(t=>t.done).length,projects:projects().filter(p=>p.status==='done').length,focus:Math.floor(focusLog().reduce((a,x)=>a+(x.min||0),0)/60),
+  habitdays:hs.reduce((a,h)=>a+Object.keys(h.log).filter(d=>hOk(h,d)).length,0),streak:hs.reduce((a,h)=>Math.max(a,longest(h)),0),
+  journal:entKeys().length+dayKeys().filter(k=>freeText(k)!==null).length,moods:moodsRead().length,questions:Object.values(answers()).reduce((a,v)=>a+v.a.length,0),
+  notes:keys('notes/').length,words:[...keys('notes/'),...keys('journal/')].reduce((a,k)=>a+words(k),0),workouts:workouts().length,meditation:medDays().length,
+  hobbies:puAll('hobbies').reduce((a,x)=>a+x.log.length,0),skills:puAll('skills').reduce((a,x)=>a+x.level,0)};
+ return ACH.filter(a=>secOn(a.sec)).map(a=>{const v=V[a.id]||0,tier=a.t.filter(n=>v>=n).length,nx=tier<6?a.t[tier]:null,from=tier?a.t[tier-1]:0;
+  return {a,v,tier,nx,pct:nx?Math.max(0,Math.min(100,Math.round((v-from)/(nx-from)*100))):100}})}
+// The sidebar count and the Home card reuse a result up to 5 seconds old; the Achievements page always recounts.
+let ACHC=null,ACHC0=0;const achRes=()=>{if(!ACHC||Date.now()-ACHC0>5000){ACHC=achCalc();ACHC0=Date.now()}return ACHC};
+const achXp=R=>R.reduce((s,r)=>s+ACHT.slice(0,r.tier).reduce((a,t)=>a+t[2],0),0);
+// Level L starts at 50·L·(L−1) XP: 100 for level 2, 300 for 3, 600 for 4…
+const achLvl=xp=>{let L=1;while(50*(L+1)*L<=xp)L++;return {L,from:50*L*(L-1),to:50*(L+1)*L}};
+const achNum=n=>n>=10000?(Math.round(n/100)/10)+'k':String(n);
+function achCard(r){const a=r.a,t=r.tier,col=t?ACHT[t-1][1]:'';
+ return `<div class="achc ${t?'got':''}" ${t?`style="--mc:${col}"`:''}><span class="achico">${uiIco(a.ic,a.em)}</span><div class="acht"><b>${a.n}</b><span class="meta">${a.d}</span>
+<span class="achst"><span class="achtier">${t?ACHT[t-1][0]:'Locked'}</span><span class="meta">${r.nx?`${achNum(r.v)} / ${achNum(r.nx)} ${r.nx===1?a.u1:a.u2}`:`${achNum(r.v)} ${a.u2} · every tier`}</span></span>
+<div class="achbar"><i style="width:${r.pct}%"></i></div><span class="achpips">${ACHT.map((x,i)=>`<i class="${i<t?'on':''}" ${i<t?`style="background:${x[1]}"`:''} title="${x[0]}: ${achNum(a.t[i])} ${a.t[i]===1?a.u1:a.u2}"></i>`).join('')}</span></div></div>`}
+const achLevelBox=(R,small)=>{const xp=achXp(R),lv=achLvl(xp),pct=Math.round((xp-lv.from)/(lv.to-lv.from)*100),un=R.reduce((a,r)=>a+r.tier,0);
+ return `<div class="achlv ${small?'sm':''}"><div class="achring" style="--p:${pct}"><b>${lv.L}</b><span>Level</span></div><div class="achlvt"><b>${small?`Level ${lv.L}`:`Level ${lv.L} · ${xp} XP`}</b><div class="achbar"><i style="width:${pct}%"></i></div><span class="meta">${lv.to-xp} XP to level ${lv.L+1} · ${un} of ${R.length*6} tiers unlocked</span></div></div>`};
+V.achievements=()=>{const R=ACHC=achCalc();ACHC0=Date.now();const next=R.filter(r=>r.nx&&r.v>0).sort((a,b)=>b.pct-a.pct).slice(0,3);
+ return `<h1>Achievements</h1><section>${achLevelBox(R)}</section>
+${next.length?`<h2 class="lhead">Almost there</h2><div class="achgrid">${next.map(achCard).join('')}</div>`:''}
+${ACHG.map((g,i)=>{const l=R.filter(r=>r.a.g===i);return l.length?`<h2 class="lhead">${g}</h2><div class="achgrid">${l.map(achCard).join('')}</div>`:''}).join('')}
+<p class="meta" style="margin:18px 0 0">Every tier earns XP: Bronze 50, Silver 100, Gold 200, Platinum 350, Diamond 550, Legend 800. Achievements count what’s already in Prodify, so turning a section off hides its achievements.</p>`};
+// New tiers since the last look get a toast (the first run only remembers where you are).
+function achCheck(){if(!secOn('achievements')||!ACCREADY||PWLOCK||ONB)return;let R;try{R=achCalc()}catch(e){return}
+ const now={};R.forEach(r=>now[r.a.id]=r.tier);const seen=CFG.achSeen;if(!seen){CFG.achSeen=now;CFG.achLv=achLvl(achXp(R)).L;saveCfg();return}
+ const up=R.filter(r=>r.tier>(seen[r.a.id]||0));if(!up.length)return;const L=achLvl(achXp(R)).L,lvUp=L>(CFG.achLv||1);
+ const keep={...seen};up.forEach(r=>keep[r.a.id]=r.tier);CFG.achSeen=keep;CFG.achLv=Math.max(L,CFG.achLv||1);saveCfg();
+ const msg=up.length===1?`${up[0].a.n} · ${ACHT[up[0].tier-1][0]} unlocked`:`${up.length} achievements unlocked`;
+ toastAct((lvUp?`Level ${L}! `:'')+msg,[['See',()=>openView('achievements')]])}
+setTimeout(achCheck,5000);setInterval(achCheck,60000);
 /* ---------- habits: habits/<id>.md, front matter + "- YYYY-MM-DD: value" log ---------- */
 function freshHD(){return {name:'',kind:'yesno',period:'daily',health:'healthy',link:'',cmp:'atleast',target:'',unit:'',after:'',goal:'daily',amode:'never',more:false}}
 // Health replaces the old good/bad polarity: "unhealthy" habits work like bad ones (aim for No / less than).
@@ -4164,6 +4355,7 @@ const pst=$('pgrid')&&$('pgrid').scrollTop;exsHide();navTrack();{const pg=V[view
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(b.tagName==='A')e.preventDefault();if(b.dataset.act!=='undoN'&&b.dataset.act!=='redoN')flushNote();const a=b.dataset.act,k=b.dataset.k,i=+b.dataset.i,j=+b.dataset.j,v=id=>$(id)?$(id).value.trim():'';
 if(a!=='delF'&&a!=='wipe'&&a!=='delP'&&a!=='delT'&&a!=='delH'&&a!=='delQ'&&a!=='delList'&&a!=='col:del'&&a!=='hl:wkdel'&&a!=='hl:rtdel'&&a!=='ccDel'&&a!=='tcDel'&&a!=='thDel'&&a!=='bkRestore')armed=null;
 if(a.startsWith('hl:')){hlAct(a.slice(3),b);return}
+if(a.startsWith('pu:')){puAct(a.slice(3),b);render();return}
 if(a.startsWith('col:')){if(a==='col:open')hq='';colAct(a.slice(4),b);return}
 if(a==='dl'){dl(k.split('/').pop(),FS[k]);return}
 if(a==='exportAll'){dl('prodify-'+TD()+'.zip',zip(FS));return}
@@ -4928,6 +5120,8 @@ $('imp').addEventListener('change',async e=>{let n=0;
  CFG.tplSeeded=true;saveCfg()})();
 (function(){if(!CFG.prompts)return;const u=allQ().find(x=>!x.a.length);if(u)curQ=u.q;else{const q=bankQ();if(q){issue(q);save()}}})();apply();try{trashPurge()}catch(e){}
 if(!CFG.hcAuto){if(+CFG.homeCols===3)CFG.homeCols='auto';CFG.hcAuto=1;saveCfg()}
+// The Level card is new: it starts hidden on every Home page (add it from Customize).
+if(!CFG.lvlInit){CFG.homeOff=[...new Set([...(CFG.homeOff||[]),'level'])];if(Array.isArray(CFG.boardOff))CFG.boardOff=[...new Set([...CFG.boardOff,'level'])];try{hpHideNew('level')}catch(e){}CFG.lvlInit=1;saveCfg()}
 // Sliders: the filled part of the track follows the value (--p), and a bubble shows the value while dragging.
 const rngPaint=el=>{const mn=+el.min||0,mx=+el.max||100;el.style.setProperty('--p',((+el.value-mn)/(mx-mn||1)*100)+'%')};
 let rngTip=null,rngRaf=0;
