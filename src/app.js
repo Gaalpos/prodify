@@ -4923,7 +4923,7 @@ ${ls.length?`<p class="ctxlab">List</p>${[{id:'',name:'No list'},...ls].map(l=>`
 // Runs a task action through the normal click handler (so repeats, toasts and re-rendering work the same).
 const runAct=(act,i)=>{const x=document.createElement('button');x.hidden=true;x.dataset.act=act;x.dataset.i=i;document.body.appendChild(x);x.click();x.remove()};
 function taskCtxAct(i,a,v){const ts=tasks(),t=ts[i];if(!t){closeCtx();return}
- if(a==='tdel'&&!ctxArm){ctxArm=true;const m=$('ctx');m.innerHTML=ctxHTML();m.querySelector('[data-ctx="tdel"]').focus();return}
+ if(a==='tdel'&&!ctxArm){ctxArm=true;const m=$('ctx');ctxSet(m);m.querySelector('[data-ctx="tdel"]').focus();return}
  closeCtx();
  if(a==='tdone'){runAct('tog',i);return}if(a==='tedit'){runAct('editT',i);return}if(a==='tsub'){runAct('subT',i);return}
  if(a==='tdoing'){t.doing=!t.doing;t.col=t.doing?'doing':'';toast(t.doing?'In progress':'No longer in progress')}
@@ -4947,7 +4947,7 @@ ${kind==='skills'?`<p class="ctxlab">Level · ${SKLV[x.level]}</p><div class="ct
 // The menu's actions reuse the card and page actions (puAct); the menu stays open for quick changes.
 function puCtxAct(key,a,v){const [kind,...r]=key.split(':'),id=r.join(':'),S=PU[kind],b={dataset:{kind,k:id,val:v}};
  if(a==='open'||a==='del'||a==='icon'){closeCtx();if(a==='del'){puAct('del',b);return}S.sel=id;S.ed=a==='icon';icoPick=a==='icon'?`pu:${kind}:${id}`:null;pq='';render();window.scrollTo(0,0);return}
- puAct({qset:'qset',st:'st',imp:'imp',lv:'lv',color:'color'}[a]||'',b);render();const m=$('ctx');if(m&&!m.hidden)m.innerHTML=ctxHTML()}
+ puAct({qset:'qset',st:'st',imp:'imp',lv:'lv',color:'color'}[a]||'',b);render();const m=$('ctx');if(m&&!m.hidden)ctxSet(m)}
 const projCtx=()=>{const p=getP(ctxK.slice(3)),c=pColor(p),own=/^#[0-9a-f]{6}$/i.test(p.color||'')&&!LCOLORS.includes(p.color)?p.color:'';
  return `<button role="menuitem" data-ctx="pjopen">Open</button><button role="menuitem" data-ctx="pjedit">Project settings</button><button role="menuitem" data-ctx="pjicon">Change icon…</button>
 <p class="ctxlab">Color</p><div class="ctxsw">${LCOLORS.map(x=>`<button class="lsw ${c===x?'on':''}" data-ctx="pjcolor" data-v="${x}" style="background:${x}" aria-label="Color ${x}" aria-pressed="${c===x}"></button>`).join('')}${swCustom(own,`data-pcolor="${esc(p.id)}"`,'lsw')}</div>
@@ -4976,7 +4976,13 @@ function stCtxAct(id,a){const[k,i]=id.split(':'),l=stRead(k),x=l[+i];if(!x){clos
  else if(a==='stdel'){l.splice(+i,1);stWrite(k,l);if(stPrev===x.att)stPrev=null;toast(k==='links'?'Link deleted':k==='images'?'Image deleted':'PDF deleted')}
  save();render()}
 const closeCtx=()=>{const m=$('ctx');if(m)m.hidden=true;ctxK=null;ctxArm=false};
-function openCtx(k,x,y){ctxK=k;ctxArm=false;const m=$('ctx');m.innerHTML=ctxHTML();m.hidden=false;
+// Menu options drawn as check-mark lists (role="menuitemradio" in a row) become one segmented selector, like the
+// app's other choices; ctxSet() redraws the menu and does this every time.
+function ctxSeg(m){let run=[];const flush=()=>{if(run.length>1){const g=document.createElement('div');g.className='ctxseg';g.setAttribute('role','radiogroup');run[0].before(g);
+  run.forEach(b=>{const c=b.querySelector('.ctxchk');if(c)c.remove();b.classList.toggle('on',b.getAttribute('aria-checked')==='true');g.appendChild(b)})}run=[]};
+ [...m.children].forEach(el=>{if(el.matches('button[role="menuitemradio"]'))run.push(el);else flush()});flush()}
+const ctxSet=m=>{m.innerHTML=ctxHTML();ctxSeg(m)};
+function openCtx(k,x,y){ctxK=k;ctxArm=false;const m=$('ctx');ctxSet(m);m.hidden=false;
  const r=m.getBoundingClientRect(),z=cz();m.style.left=Math.max(8,Math.min(x,innerWidth-r.width-8))/z+'px';m.style.top=Math.max(8,Math.min(y,innerHeight-r.height-8))/z+'px';m.tabIndex=-1;m.focus({preventScroll:true})}
 document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest('[data-md="mark"]')){e.preventDefault();openCtx('hl',e.clientX,e.clientY);return}const hpb=e.target.closest&&e.target.closest('.hpages [data-hp]');if(hpb){e.preventDefault();openCtx('hp:'+hpb.dataset.hp,e.clientX,e.clientY);return}const nb=e.target.closest&&e.target.closest('#nav .navb');if(nb){e.preventDefault();openCtx('nav:'+nb.dataset.v,e.clientX,e.clientY);return}
  const na=e.target.closest&&e.target.closest('#nav,#navgrip,#navedge');if(na&&CFG.navLayout!=='top'){e.preventDefault();openCtx('navbar',e.clientX,e.clientY);return}
@@ -5019,7 +5025,7 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
   if(a==='catedit'){closeCtx();const sc=ctxCatSc,b=catBase(n,sc)||{},nm=(allCats(sc).get(n.toLowerCase())||{name:n}).name;catEd={sc,orig:nm,name:nm,sym:b.sym||'folder',emoji:b.emoji||'📁'};icoPick=null;
    if(sc==='journal'){view='journal';jtab='entries';render();window.scrollTo(0,0);const i=$('catname');if(i){i.focus();i.select()}return}
    if(view!=='notes'||nmode!=='categories'){view='notes';nmode='categories';edN=null;ND=null}render();window.scrollTo(0,0);const i=$('catname');if(i){i.focus();i.select()}return}
-  if(a==='catdel'){if(!ctxArm){ctxArm=true;$('ctx').innerHTML=ctxHTML();$('ctx').querySelector('.danger').focus();return}closeCtx();catDelete(n,ctxCatSc);save();render();toast('Category deleted')}
+  if(a==='catdel'){if(!ctxArm){ctxArm=true;ctxSet($('ctx'));$('ctx').querySelector('.danger').focus();return}closeCtx();catDelete(n,ctxCatSc);save();render();toast('Category deleted')}
   return}
  if(k&&k.startsWith('nav:')){const id=k.slice(4),a=c.dataset.ctx;closeCtx();
   if(a==='nauto'){navAutoSet(!CFG.navAuto);return}
@@ -5038,7 +5044,7 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
   if(a==='cfav'){it.fav=!it.fav;colPut(it);fresh();closeCtx();save();render();toast(it.fav?'Added to favorites':'Removed from favorites');return}
   if(a==='copen'){closeCtx();colSel=ck;CD=null;colQ='';view='collections';render();window.scrollTo(0,0);return}
   if(a==='cstat'){colSetStatus(it,c.dataset.v);colPut(it);fresh();closeCtx();save();render();toast(statLabel(it.type,it.status));return}
-  if(a==='crate'){it.rating=it.rating===+c.dataset.v?0:+c.dataset.v;rateDone(it);colPut(it);fresh();save();render();$('ctx').innerHTML=ctxHTML();return}
+  if(a==='crate'){it.rating=it.rating===+c.dataset.v?0:+c.dataset.v;rateDone(it);colPut(it);fresh();save();render();ctxSet($('ctx'));return}
   if(a==='ccover'){closeCtx();pickCover(it);return}
   if(a==='clink'){closeCtx();openLink(it.source);return}
   if(a==='cdel'){colConfirmDel(ck);return}
@@ -5046,7 +5052,7 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
  if(k&&k.startsWith('list:')){const l=getList(k.slice(5)),a=c.dataset.ctx;
   if(a==='ledit'){curList=l.id;edL=true;icoPick=null;view='tasks';closeCtx();render();window.scrollTo(0,0);const n=$('lname');if(n)n.focus();return}
   if(a==='lpin'){l.pinned=l.pinned==='true'?'false':'true';putList(l);closeCtx();save();render();toast(l.pinned==='true'?'List pinned':'List unpinned');return}
-  if(a==='ldel'&&!SMART.includes(l.id)){if(!ctxArm){ctxArm=true;$('ctx').innerHTML=ctxHTML();$('ctx').querySelector('.danger').focus();return}
+  if(a==='ldel'&&!SMART.includes(l.id)){if(!ctxArm){ctxArm=true;ctxSet($('ctx'));$('ctx').querySelector('.danger').focus();return}
    putTasks(tasks().map(t=>t.list===l.id?{...t,list:''}:t));delete FS[listKey(l.id)];if(curList===l.id){curList=null;edL=false}closeCtx();save();render();toast('List deleted, its tasks are still in All')}
   return}
  if(!k||!FS[k]){closeCtx();return}
