@@ -4905,8 +4905,6 @@ $('imp').addEventListener('change',async e=>{let n=0;
  CFG.tplSeeded=true;saveCfg()})();
 (function(){if(!CFG.prompts)return;const u=allQ().find(x=>!x.a.length);if(u)curQ=u.q;else{const q=bankQ();if(q){issue(q);save()}}})();apply();try{trashPurge()}catch(e){}
 if(!CFG.hcAuto){if(+CFG.homeCols===3)CFG.homeCols='auto';CFG.hcAuto=1;saveCfg()}
-// The Write freely card merged into How are you feeling?: keep it shown if only Write freely was on.
-if((CFG.homeOff||[]).includes('mood')&&!(CFG.homeOff||[]).includes('write')){CFG.homeOff=CFG.homeOff.filter(x=>x!=='mood');saveCfg()}
 // The lock screen, user picker and setup open once the whole file has run (they use parts defined further down).
 queueMicrotask(()=>{if(WHO)whoShow();else if(PWLOCK)lockShow();if(ONB_AUTO&&!CFG.onboarded){ONB={i:0};onbShow()}
 // A fresh user just opened: carry on creating their account (in setup, or in Settings).
