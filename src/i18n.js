@@ -386,6 +386,8 @@ const I18N_ES={
 };
 // Text with numbers, dates or names in it: [pattern, Spanish replacement].
 const I18N_ES_RX=[
+[/^Achievement unlocked: (.+)$/,(m,n)=>'Logro desbloqueado: '+(I18N_ES[n]||n)],[/^You reached level (\d+) with (\d+) XP\.$/,'Has llegado al nivel $1 con $2 XP.'],[/^Level (\d+)!$/,'¡Nivel $1!'],
+[/^(Bronze|Silver|Gold|Platinum|Diamond|Legend) · (.+) · \+(\d+) XP$/,(m,t,u,x)=>({Bronze:'Bronce',Silver:'Plata',Gold:'Oro',Platinum:'Platino',Diamond:'Diamante',Legend:'Leyenda'})[t]+' · '+u+' · +'+x+' XP'],
 [/^Level · (.+)$/,(m,l)=>'Nivel · '+(I18N_ES[l]||l)],[/^Today: (.+)$/,'Hoy: $1'],
 [/^(\d+)\/(\d+) this week$/,'$1/$2 esta semana'],[/^(\d+) this week$/,'$1 esta semana'],[/^(\d+) days ago$/,'hace $1 días'],
 [/^Level (\d+) · (\d+) XP$/,'Nivel $1 · $2 XP'],[/^Level (\d+)$/,'Nivel $1'],[/^(\d+) XP to level (\d+) · (\d+) of (\d+) tiers unlocked$/,'$1 XP para el nivel $2 · $3 de $4 niveles desbloqueados'],

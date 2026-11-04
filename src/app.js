@@ -3146,7 +3146,12 @@ function achCheck(){if(!secOn('achievements')||!ACCREADY||PWLOCK||ONB)return;let
  const up=R.filter(r=>r.tier>(seen[r.a.id]||0));if(!up.length)return;const L=achLvl(achXp(R)).L,lvUp=L>(CFG.achLv||1);
  const keep={...seen};up.forEach(r=>keep[r.a.id]=r.tier);CFG.achSeen=keep;CFG.achLv=Math.max(L,CFG.achLv||1);saveCfg();
  const msg=up.length===1?`${up[0].a.n} · ${ACHT[up[0].tier-1][0]} unlocked`:`${up.length} achievements unlocked`;
- toastAct((lvUp?`Level ${L}! `:'')+msg,[['See',()=>openView('achievements')]])}
+ toastAct((lvUp?`Level ${L}! `:'')+msg,[['See',()=>openView('achievements')]]);
+ // also a system notification and an entry in the bell panel: one per tier, or a summary when many unlock at once
+ const go={view:'achievements'},unit=r=>{const n=r.a.t[r.tier-1];return `${achNum(n)} ${n===1?r.a.u1:r.a.u2}`};
+ if(up.length<=3)up.forEach(r=>notify(`Achievement unlocked: ${r.a.n}`,`${ACHT[r.tier-1][0]} · ${unit(r)} · +${ACHT[r.tier-1][2]} XP`,{key:`ach:${r.a.id}:${r.tier}`,ico:'trophy',go}));
+ else notify(`${up.length} achievements unlocked`,up.map(r=>`${r.a.n} (${ACHT[r.tier-1][0]})`).join(', '),{key:`ach:many:${up.map(r=>r.a.id+r.tier).join('.')}`,ico:'trophy',go});
+ if(lvUp)notify(`Level ${L}!`,`You reached level ${L} with ${achXp(R)} XP.`,{key:'lvl:'+L,ico:'trophy',go})}
 setTimeout(achCheck,5000);setInterval(achCheck,60000);
 /* ---------- habits: habits/<id>.md, front matter + "- YYYY-MM-DD: value" log ---------- */
 function freshHD(){return {name:'',kind:'yesno',period:'daily',health:'healthy',link:'',cmp:'atleast',target:'',unit:'',after:'',goal:'daily',amode:'never',more:false}}
