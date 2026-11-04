@@ -2789,3 +2789,17 @@ input[type=range]:disabled{opacity:.45;cursor:default}
 .colbar2 .colfilt.compact .segsel>.dsel .dsl{overflow:hidden;text-overflow:ellipsis}
 .colbar2 .colfilt .moods.seg button{padding:5px 8px;font-size:13px}
 .colbar2 .colfilt.compact .segsel{flex:0 1 260px}
+/* Home In progress suggestion: cover and text side by side; the buttons get their own row under both in narrow
+   columns, and sit beside the cover when there's room */
+.cswrap{container-type:inline-size}
+.csugg{display:grid;grid-template-columns:88px minmax(0,1fr);column-gap:14px;row-gap:12px;align-items:center}
+.csugg>.csmini{grid-column:1;grid-row:1;flex:none;width:88px}
+.csugg>.cstext{grid-column:2;grid-row:1}.csugg .cstext b{font-size:16px;line-height:1.25}
+.csugg>.csbtns{grid-column:1/-1;margin:0;display:flex;flex-wrap:wrap;gap:8px}
+.csugg>.csbtns>button{flex:1 1 0;min-width:max-content;justify-content:center}
+@container (min-width:400px){
+ .csugg{grid-template-columns:112px minmax(0,1fr);row-gap:10px}
+ .csugg>.csmini{grid-row:1/span 2;width:112px}
+ .csugg>.cstext{align-self:end}.csugg .cstext b{font-size:18px}
+ .csugg>.csbtns{grid-column:2;align-self:start}.csugg>.csbtns>button{flex:0 0 auto}}
+.csugg .csmini .cbadge{display:none!important}
