@@ -435,7 +435,7 @@ function navBack(){const x=NAVH.pop();if(!x)return false;if(x.view==='today')NAV
 // The note a link was opened from: the destination's back button (and a "‹ Note" button on top) return to it.
 let wlFrom=null;
 // A back button: the usual round ‹, or "‹ Note name" when this page was opened from a link in a note.
-const backBtn=(act,lab,tt)=>NAVH.length?`<button class="circ backnote" data-act="navBack" aria-label="Back to ${esc(navLabel(NAVH[NAVH.length-1]))}" title="Back">${lineIco('M15 5l-7 7 7 7')}<span data-notr>${esc(navLabel(NAVH[NAVH.length-1]))}</span></button>`:`<button class="circ" data-act="${act}" aria-label="${lab}" title="${tt}">${lineIco('M15 5l-7 7 7 7')}</button>`;
+const backBtn=(act,lab,tt)=>NAVH.length?`<button class="circ backnote" data-act="navBack" aria-label="Back to ${esc(navLabel(NAVH[NAVH.length-1]))}" title="Back">${lineIco('M15 5l-7 7 7 7')}<span data-notr>${esc(navLabel(NAVH[NAVH.length-1]))}</span></button>`:`<button class="circ backnote" data-act="${act}" aria-label="${lab}" title="Back">${lineIco('M15 5l-7 7 7 7')}<span>${tt}</span></button>`;
 function wlReturn(){const f=wlFrom;wlFrom=null;if(!f||!FS[f.k])return;view='notes';nmode=f.nmode||'notes';edN=f.k;ND=null;nViewK=f.k;nView=f.nView!==false;window.scrollTo(0,0)}
 const wlIndex=()=>{if(WLC&&Date.now()-WLC.t<1500)return WLC.m;const m=new Map(),add=(n,o)=>{const f=fold(String(n||'').trim());if(f&&!m.has(f))m.set(f,{...o,name:String(n).trim()})};
  [...keys('notes/'),...(secOn('journal')?entKeys():[])].forEach(k=>add(noteTitle(k),{kind:isJE(k)?'journal':'note',k}));

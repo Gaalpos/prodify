@@ -718,7 +718,7 @@ label .dsel,.cfields .dsel{display:flex;width:100%;margin-top:4px}
 .navpin.on:hover{background:color-mix(in srgb,var(--ac) 32%,transparent);color:var(--ac)}
 /* "Home" back button on pages opened from Home */
 .backhome{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;margin:0 0 12px -4px;padding:6px 14px 6px 8px;border-radius:999px;font-weight:600;font-size:14px;color:var(--mut);background:var(--sf);border:1px solid var(--line);transition:color .15s,border-color .15s}
-.backhome .sym{width:16px;height:16px}
+.backhome .sym{width:16px;height:16px}.backhome{line-height:21px}
 .backhome:hover,.backhome:focus-visible{color:var(--ink);border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
 /* Checklist task rows inside cards and lists outside the Tasks section */
 .rhost .rrow{padding:9px 2px;gap:12px}
@@ -1410,7 +1410,9 @@ main:has(.sttabs){max-width:1040px}
 .wl.missing{color:var(--mut);background:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 20%,transparent)}
 .wl.missing .wli{background:transparent}
 .backhome span{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.circ.backnote{width:auto;max-width:300px;padding:0 16px 0 10px;gap:6px;border-radius:999px;display:inline-flex;align-items:center;font:600 14px Figtree,system-ui,sans-serif}.circ.backnote span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.circ.backnote .sym{flex:none}
+/* every back button is the same small pill as Home's */
+.circ.backnote{display:inline-flex;align-items:center;gap:6px;width:auto;height:auto;max-width:300px;box-sizing:content-box;padding:6px 14px 6px 8px;border-radius:999px;font-weight:600;font-size:14px;line-height:21px;color:var(--mut);background:var(--sf);border:1px solid var(--line);transition:color .15s,border-color .15s}.circ.backnote span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.circ.backnote .sym{flex:none;width:16px;height:16px}
+.circ.backnote:hover,.circ.backnote:focus-visible{color:var(--ink);border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
 /* Image results in search: big tiles */
 .srimgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:4px 0 10px}
 .srimg{all:unset;cursor:zoom-in;display:flex;flex-direction:column;gap:3px;min-width:0}
