@@ -2490,7 +2490,7 @@ ${rest.length?`<h2 class="lhead">My lists</h2><section class="lrows tlrows">${re
 const listEditor=l=>{const builtin=SMART.includes(l.id),pk='list:'+l.id;
  return `<section><h2>List settings</h2>
 ${L('Name')}<input id="lname" value="${esc(l.name)}" style="max-width:320px" aria-label="List name">
-${L('Color')}<div class="row" style="margin:0;gap:8px">${LCOLORS.map(c=>`<button class="lsw ${l.color===c?'on':''}" data-act="lColor" data-val="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${l.color===c}"></button>`).join('')}${swCustom(l.color,'data-lcolor','lsw')}</div>
+${L('Color')}<div class="swgrid">${LCOLORS.map(c=>`<button class="lsw ${l.color===c?'on':''}" data-act="lColor" data-val="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${l.color===c}"></button>`).join('')}${swCustom(l.color,'data-lcolor','lsw')}</div>
 ${L('Icon')}<div class="row" style="margin:0"><button class="g" data-act="icoPick" data-id="${pk}"><span class="lri" style="background:${l.color};width:26px;height:26px;display:inline-grid;vertical-align:middle;margin-right:8px">${lIcon(l)}</span>${icoPick===pk?'Close':'Choose icon'}</button></div>${icoPick===pk?picker(pk,l.emoji):''}
 <div class="swrow"><span>Pinned</span>${swBtn(l.pinned==='true','data-act="lPin"','Pinned')}</div>
 ${builtin?'':`<div class="row" style="margin-top:16px"><button class="g" data-act="delList">${armed==='list:'+l.id?'Click again to delete (its tasks stay in All)':'Delete list'}</button></div>`}</section>`};
@@ -2932,7 +2932,7 @@ function projectView(p){const all=tasks(),ts=all.filter(t=>t.proj===p.id),open=t
  const settings=edP?`<section class="psettings"><h2>Project settings</h2>
 ${L('Name')}<input id="pen" value="${esc(p.name)}" aria-label="Project name" style="max-width:420px">
 ${L('Description')}<textarea id="ped" style="min-height:80px" placeholder="What is this project about?">${esc(p.desc)}</textarea>
-${L('Color')}<div class="row" style="margin:0;gap:8px">${LCOLORS.map(x=>`<button class="lsw ${ec===x?'on':''}" data-act="pColor" data-val="${x}" style="background:${x}" aria-label="Color ${x}" aria-pressed="${ec===x}"></button>`).join('')}</div>
+${L('Color')}<div class="swgrid">${LCOLORS.map(x=>`<button class="lsw ${ec===x?'on':''}" data-act="pColor" data-val="${x}" style="background:${x}" aria-label="Color ${x}" aria-pressed="${ec===x}"></button>`).join('')}${swCustom(ec,'data-pedcolor','lsw')}</div>
 ${(pk=>`${L('Icon')}<div class="row" style="margin:0"><button class="g" data-act="icoPick" data-id="${pk}"><span class="lri" style="background:${vivid(pColor(p))};width:26px;height:26px;display:inline-grid;vertical-align:middle;margin-right:8px">${pIcon(p)}</span>${icoPick===pk?'Close':'Choose icon'}</button></div>${icoPick===pk?picker(pk,p.emoji):''}`)('proj:'+p.id)}
 <div class="swrow" style="max-width:420px"><span>Complete</span>${swBtn(p.status==='done','data-act="pStat"','Complete')}</div>
 <div class="row" style="margin-top:16px"><button class="b tick" data-act="saveP" aria-label="Save project" title="Save">${lineIco('M5 12.5l4.5 4.5L19 7')}</button><button class="g" data-act="editP">Cancel</button><button class="g" data-act="ptSave" title="Save this project's tasks and milestones as a template">Save as template</button><span style="flex:1"></span><button class="x" data-act="delP" data-k="${esc(p.id)}">Delete project…</button></div></section>`:'';
@@ -3005,7 +3005,7 @@ const puSteps=n=>`<span class="pusteps" aria-hidden="true">${[1,2,3,4,5].map(i=>
 const puSeg=(act,kind,opts,cur,extra)=>`<div class="moods seg ${extra||''}">${opts.map(([v,l])=>`<button type="button" data-act="${act}" data-kind="${kind}" data-val="${v}" class="${String(cur)===String(v)?'on':''}" aria-pressed="${String(cur)===String(v)}">${l}</button>`).join('')}</div>`;
 // Icon and color (new form and the edit panel): the app's icon picker, then the usual color row.
 const puLook=(kind,x,pk)=>`<div class="row" style="margin:12px 0 0"><button class="g" data-act="icoPick" data-id="${pk}"><span class="lri" style="background:${vivid(x.color||secColor(kind))};width:26px;height:26px;display:inline-grid;vertical-align:middle;margin-right:8px">${puIcon({...x,kind})}</span>${icoPick===pk?'Close':'Choose icon'}</button></div>${icoPick===pk?picker(pk,x.emoji||''):''}
-<div class="row" style="margin:12px 0 0;gap:8px">${LCOLORS.map(c=>`<button type="button" class="lsw ${x.color===c?'on':''}" data-act="pu:color" data-kind="${kind}" data-val="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${x.color===c}"></button>`).join('')}</div>`;
+<div class="swgrid" style="margin-top:12px">${LCOLORS.map(c=>`<button type="button" class="lsw ${x.color===c?'on':''}" data-act="pu:color" data-kind="${kind}" data-val="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${x.color===c}"></button>`).join('')}${swCustom(x.color,`data-pucolor="${kind}|${esc(x.id||'')}"`,'lsw')}</div>`;
 function puCard(x){const P=PUK[x.kind],s=puStats(x),stl=P.st.find(y=>y[0]===x.status)[1],td=x.log.find(l=>l.d===TD()),q=PUQ&&PUQ.kind===x.kind&&PUQ.id===x.id,qt=td?`Today: ${td.min?puMin(td.min):'logged'} · change`:P.log+' today';
  const sub=x.kind==='skills'?`<span class="pulv"><span class="meta">${SKLV[x.level]}</span>${puSteps(x.level)}</span>`
   :`<span class="meta">${[x.goal?`${s.wk}/${x.goal} this week`:s.wk?`${s.wk} this week`:'',s.last?puAgo(s.last):'No sessions yet'].filter(Boolean).join(' · ')}</span>`;
@@ -3851,6 +3851,7 @@ document.addEventListener('input',e=>{const t=e.target,f=t.dataset&&t.dataset.co
   // the buttons turn on as soon as both are filled in (the page isn't redrawn while typing)
   document.querySelectorAll('.rasettings [data-act="raTest"],.rasettings [data-act="raSync"]').forEach(x=>x.disabled=!raOn()||(x.dataset.act==='raSync'&&raBusy));return}});
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='pnm'){PN.name=t.value;return}
+ if(t.dataset&&(t.dataset.pedcolor!==undefined||t.dataset.pucolor!==undefined)){const sw=t.closest('.swcustom');if(sw)sw.style.background=t.value;return}
  if(t.dataset&&t.dataset.pcolor!==undefined){const c=document.querySelector(`.pcard[data-pk="${CSS.escape(t.dataset.pcolor)}"]`);if(c)c.style.setProperty('--tc',vivid(t.value));const sw=t.closest('.swcustom');if(sw)sw.style.background=t.value;return}
  if(t.dataset&&t.dataset.stickycolor!==undefined){const it=document.querySelector(`#hboard [data-bid="note:${CSS.escape(t.dataset.stickycolor)}"]`);if(it){it.style.setProperty('--sc',t.value);it.style.setProperty('--sink',stcInk(t.value))}const sw=t.closest('.swcustom');if(sw)sw.style.background=t.value;return}
  if(t.dataset&&t.dataset.homecolor){const c=document.querySelector(`section[data-dnd="home"][data-id="${t.dataset.homecolor}"]`);if(c){c.style.setProperty('--cc',t.value);c.classList.add('hcolored')}const sw=t.closest('.swcustom');if(sw)sw.style.background=t.value;return}
@@ -3858,6 +3859,8 @@ document.addEventListener('input',e=>{const t=e.target;if(t.id==='pnm'){PN.name=
  if(t.dataset&&t.dataset.ldcolor!==undefined&&LD){LD.color=t.value;const sh=document.querySelector('.sheet');if(sh)sh.style.setProperty('--tc',t.value);document.querySelectorAll('.sheet .lri').forEach(x=>x.style.background=t.value);const sw=t.closest('.swcustom');if(sw){sw.style.background=t.value}}});
 document.addEventListener('change',e=>{const t=e.target;if(EV&&(t.id==='evr'||t.id==='evn')){evSync();render();return}if(t.dataset&&t.dataset.ldcolor!==undefined&&LD){LD.color=t.value;render();return}
  if(t.dataset&&t.dataset.pcolor!==undefined){const p=getP(t.dataset.pcolor);p.color=t.value;putP(p);save();closeCtx();render();return}
+ if(t.dataset&&t.dataset.pedcolor!==undefined){const n=$('pen'),d=$('ped'),pv={n:n&&n.value,d:d&&d.value};pEdColor=t.value;render();if($('pen')&&pv.n!=null)$('pen').value=pv.n;if($('ped')&&pv.d!=null)$('ped').value=pv.d;return}
+ if(t.dataset&&t.dataset.pucolor!==undefined){const [kd,...r]=t.dataset.pucolor.split('|'),id=r.join('|');if(id){const x=puGet(kd,id);if(x){x.color=t.value;puPut(x);save()}}else if(PUN){PUN.color=t.value}closeCtx();render();return}
  if(t.dataset&&t.dataset.stickycolor!==undefined){const k=t.dataset.stickycolor;if(FS[k]){const n=readNote(FS[k]);n.fm.color=t.value;FS[k]=writeNote(n);save()}closeCtx();render();return}
  if(t.dataset&&t.dataset.homecolor){const id=t.dataset.homecolor;CFG[hcKey()]={...hcMap(),[id]:t.value};saveCfg();closeCtx();render();return}
  if(t.dataset&&t.dataset.navcolor){const id=t.dataset.navcolor;CFG.navColors={...(CFG.navColors||{}),[id]:t.value};saveCfg();closeCtx();render();return}
@@ -4939,7 +4942,7 @@ const puCtx=()=>{const [kind,...r]=ctxK.slice(3).split(':'),x=puGet(kind,r.join(
 <p class="ctxlab">Importance</p><div class="ctxpills">${PUIMP.map((l,i)=>`<button class="${x.imp===i+1?'on':''}" data-ctx="imp" data-v="${i+1}" title="${l}">${i+1}</button>`).join('')}</div>
 ${kind==='skills'?`<p class="ctxlab">Level · ${SKLV[x.level]}</p><div class="ctxpills"><button data-ctx="lv" data-v="${x.level-1}" ${x.level?'':'disabled'}>Level down</button><button data-ctx="lv" data-v="${x.level+1}" ${x.level<5?'':'disabled'}>Level up</button></div>`:''}
 <hr class="ctxhr"><button role="menuitem" data-ctx="icon">Change icon…</button>
-<p class="ctxlab">Color</p><div class="ctxsw">${LCOLORS.map(v=>`<button class="lsw ${c===v?'on':''}" data-ctx="color" data-v="${v}" style="background:${v}" aria-label="Color ${v}" aria-pressed="${c===v}"></button>`).join('')}</div>
+<p class="ctxlab">Color</p><div class="ctxsw">${LCOLORS.map(v=>`<button class="lsw ${c===v?'on':''}" data-ctx="color" data-v="${v}" style="background:${v}" aria-label="Color ${v}" aria-pressed="${c===v}"></button>`).join('')}${swCustom(x.color,`data-pucolor="${kind}|${esc(x.id)}"`,'lsw')}</div>
 <hr class="ctxhr"><button role="menuitem" class="danger" data-ctx="del">Delete ${P.one}…</button>`};
 // The menu's actions reuse the card and page actions (puAct); the menu stays open for quick changes.
 function puCtxAct(key,a,v){const [kind,...r]=key.split(':'),id=r.join(':'),S=PU[kind],b={dataset:{kind,k:id,val:v}};
