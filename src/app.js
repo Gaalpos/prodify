@@ -4981,12 +4981,15 @@ const closeCtx=()=>{const m=$('ctx');if(m)m.hidden=true;ctxK=null;ctxArm=false};
 function ctxSeg(m){let run=[];const flush=()=>{if(run.length>1){const g=document.createElement('div');g.className='ctxseg';g.setAttribute('role','radiogroup');run[0].before(g);
   run.forEach(b=>{const c=b.querySelector('.ctxchk');if(c)c.remove();b.classList.toggle('on',b.getAttribute('aria-checked')==='true');g.appendChild(b)})}run=[]};
  [...m.children].forEach(el=>{if(el.matches('button[role="menuitemradio"]'))run.push(el);else flush()});flush()}
-// Spreads a menu selector's choices evenly: as many a row as fit, rows as equal as possible (5 → 3 + 2, not 4 + 1).
-function ctxEven(g){const bs=[...g.children].filter(b=>b.tagName==='BUTTON');if(bs.length<2)return;bs.forEach(b=>b.style.flex='none');
- const room=g.clientWidth-6,widest=Math.max(...bs.map(b=>b.getBoundingClientRect().width)),per=Math.max(1,Math.min(bs.length,Math.floor((room+2)/(widest+2)))),rows=Math.ceil(bs.length/per),base=Math.floor(bs.length/rows),extra=bs.length%rows;let i=0;
- for(let r=0;r<rows;r++){const k=base+(r<extra?1:0);for(let j=0;j<k;j++)bs[i++].style.flex=`1 1 calc(${100/k}% - ${2*(k-1)/k}px)`}}
+// Spreads a menu selector's choices evenly: the fewest rows that fit, as equal as possible (5 → 3 + 2, not 4 + 1);
+// each row fills the width, and a row break element keeps the split.
+function ctxEven(g){g.querySelectorAll('.ctxbr').forEach(x=>x.remove());const bs=[...g.children].filter(b=>b.tagName==='BUTTON');if(bs.length<2)return;
+ bs.forEach(b=>b.style.flex='none');const room=g.clientWidth-6,w=bs.map(b=>b.getBoundingClientRect().width+2),n=bs.length;
+ const split=rows=>{const base=Math.floor(n/rows),extra=n%rows,out=[];let i=0;for(let r=0;r<rows;r++){const k=base+(r<extra?1:0);out.push(bs.slice(i,i+k));i+=k}return out};
+ let parts=split(n);for(let rows=1;rows<=n;rows++){const p=split(rows);if(p.every(row=>row.reduce((a,b)=>a+w[bs.indexOf(b)],0)<=room)){parts=p;break}}
+ bs.forEach(b=>b.style.flex='1 1 auto');parts.slice(1).forEach(row=>{const br=document.createElement('i');br.className='ctxbr';row[0].before(br)})}
 const ctxSet=m=>{m.innerHTML=ctxHTML();ctxSeg(m);m.querySelectorAll('.ctxseg,.ctxpills').forEach(ctxEven)};
-function openCtx(k,x,y){ctxK=k;ctxArm=false;const m=$('ctx');ctxSet(m);m.hidden=false;
+function openCtx(k,x,y){ctxK=k;ctxArm=false;const m=$('ctx');m.hidden=false;ctxSet(m);
  const r=m.getBoundingClientRect(),z=cz();m.style.left=Math.max(8,Math.min(x,innerWidth-r.width-8))/z+'px';m.style.top=Math.max(8,Math.min(y,innerHeight-r.height-8))/z+'px';m.tabIndex=-1;m.focus({preventScroll:true})}
 document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest('[data-md="mark"]')){e.preventDefault();openCtx('hl',e.clientX,e.clientY);return}const hpb=e.target.closest&&e.target.closest('.hpages [data-hp]');if(hpb){e.preventDefault();openCtx('hp:'+hpb.dataset.hp,e.clientX,e.clientY);return}const nb=e.target.closest&&e.target.closest('#nav .navb');if(nb){e.preventDefault();openCtx('nav:'+nb.dataset.v,e.clientX,e.clientY);return}
  const na=e.target.closest&&e.target.closest('#nav,#navgrip,#navedge');if(na&&CFG.navLayout!=='top'){e.preventDefault();openCtx('navbar',e.clientX,e.clientY);return}
