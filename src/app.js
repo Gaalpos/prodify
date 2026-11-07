@@ -347,11 +347,18 @@ const saveAtt=async(name,blob)=>encOn()?attWrite(name,await encBytes(new Uint8Ar
 // With an account, attachments may be encrypted, so they're read, decrypted and shown from memory.
 const attURL=name=>ATTURL[name]?Promise.resolve(ATTURL[name]):ACCT||STORE_DB?attPlain(name).then(u=>u?(ATTURL[name]=URL.createObjectURL(new Blob([u],{type:attMime(name)}))):'').catch(()=>''):TAURI?Promise.resolve(ATTURL[name]=TAURI.convertFileSrc((BOOT.dir||'')+'/attachments/'+name)):IDB.get(name).then(b=>b?(ATTURL[name]=URL.createObjectURL(b)):'');
 // Fills in <img data-att> after each render (file paths in the app, IndexedDB blobs in a browser).
-/* Storage and collection cards as a masonry grid: rows are 4 px tall and each card spans as many as its height needs, so cards of
-   different heights pack tightly while keeping their left-to-right order. Cards re-measure when an image loads or the
-   window resizes. */
-const stRO=typeof ResizeObserver!=='undefined'?new ResizeObserver(es=>es.forEach(e=>stSpan(e.target))):null;
-function stSpan(c){if(!c.isConnected)return;const h=c.offsetHeight;c.style.gridRowEnd='span '+Math.max(1,Math.ceil((h+14)/4))}
+/* Storage, collection and Home In progress cards as a masonry grid: rows are 4 px tall and each card spans as many as
+   its height needs. Cards are placed in order, each in the leftmost column unless that column is already clearly taller
+   (by more than about two thirds of a card's width) than the shortest one, so the grid fills from the left. Cards re-place when an image loads, the window resizes or they're
+   reordered by dragging. */
+const MSEL='.stcards,.cgrid,.minis';
+function masonry(g){if(!g.isConnected)return;const items=[...g.children].filter(c=>c.offsetParent!==null);const cols=getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length||1;
+ const hs=new Array(cols).fill(0),slack=Math.max(3,Math.round((items[0]?items[0].offsetWidth:160)*.65/4));
+ items.forEach((c,n)=>{const span=Math.max(1,Math.ceil((c.offsetHeight+14)/4)),lo=Math.min(...hs),k=n<cols?n:hs.findIndex(h=>h<=lo+slack);
+  c.style.gridColumn=String(k+1);c.style.gridRowStart=String(hs[k]+1);c.style.gridRowEnd='span '+span;hs[k]+=span})}
+const msDirty=new Set();let msRaf=0;const msLater=g=>{if(g)msDirty.add(g);if(!msRaf)msRaf=requestAnimationFrame(()=>{msRaf=0;msDirty.forEach(masonry);msDirty.clear()})};
+const stRO=typeof ResizeObserver!=='undefined'?new ResizeObserver(es=>es.forEach(e=>msLater(e.target.parentElement))):null;
+const msMO=typeof MutationObserver!=='undefined'?new MutationObserver(ms=>ms.forEach(m=>msLater(m.target))):null;
 // An item's title wraps onto more lines instead of running off the edge (long titles on phones).
 const ctitleFit=t=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'};
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('ctitle')){e.preventDefault();e.target.blur()}});
@@ -360,7 +367,7 @@ function colHeadFit(){document.querySelectorAll('.colhead').forEach(h=>{const t=
  // Show and Sort share one line; when the buttons don't fit, both become dropdowns
  document.querySelectorAll('.colfilt').forEach(f=>{f.classList.remove('compact');if(f.scrollWidth>f.clientWidth+1)f.classList.add('compact')})}
 window.addEventListener('resize',colHeadFit);
-function stMasonry(){document.querySelectorAll('.stcards>.stcard,.cgrid>.ccard,.minis>.mini').forEach(c=>{stSpan(c);if(stRO)stRO.observe(c)})}
+function stMasonry(){document.querySelectorAll(MSEL).forEach(g=>{masonry(g);if(msMO)msMO.observe(g,{childList:true});if(stRO)[...g.children].forEach(c=>stRO.observe(c))})}
 /* Confirmation pop-up: askConfirm({title, text, ok, att}) resolves true (Delete button or Enter) or false (Cancel, Esc
    or a click outside). att shows a stored image as a thumbnail. */
 function askConfirm({title,text='',ok='Delete',att=''}){return new Promise(res=>{closeCtx();let o=$('cfm');if(o)o.remove();o=document.createElement('div');o.id='cfm';o.className='cfm';
