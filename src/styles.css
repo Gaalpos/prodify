@@ -2810,3 +2810,9 @@ input[type=range]:disabled{opacity:.45;cursor:default}
 #ctx.ctxmob{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:999;width:min(92vw,360px);max-width:none;max-height:min(82dvh,680px);overflow-y:auto;overscroll-behavior:contain;border-radius:18px;padding:8px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
 #ctx.ctxmob button{padding:11px 14px}
 #ctx.ctxmob .ctxseg button,#ctx.ctxmob .ctxpills button{padding:8px 8px}
+
+/* Home In progress (and collection Home cards): each cover keeps its own shape, and the covers flow like Collections
+   (a masonry grid: rows of 4px, each item spans its height; stMasonry sets the spans) */
+.minis{grid-auto-rows:4px;row-gap:0!important;align-items:start}
+.mcov.hasc{aspect-ratio:auto;min-height:60px}
+.mcov.hasc img{height:auto;max-height:320px;object-fit:contain}
