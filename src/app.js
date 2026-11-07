@@ -348,13 +348,13 @@ const saveAtt=async(name,blob)=>encOn()?attWrite(name,await encBytes(new Uint8Ar
 const attURL=name=>ATTURL[name]?Promise.resolve(ATTURL[name]):ACCT||STORE_DB?attPlain(name).then(u=>u?(ATTURL[name]=URL.createObjectURL(new Blob([u],{type:attMime(name)}))):'').catch(()=>''):TAURI?Promise.resolve(ATTURL[name]=TAURI.convertFileSrc((BOOT.dir||'')+'/attachments/'+name)):IDB.get(name).then(b=>b?(ATTURL[name]=URL.createObjectURL(b)):'');
 // Fills in <img data-att> after each render (file paths in the app, IndexedDB blobs in a browser).
 /* Storage, collection and Home In progress cards as a masonry grid: rows are 4 px tall and each card spans as many as
-   its height needs. Cards are placed in order, each in the leftmost column unless that column is already clearly taller
-   (by more than about two thirds of a card's width) than the shortest one, so the grid fills from the left. Cards re-place when an image loads, the window resizes or they're
+   its height needs. Cards go row by row, left to right (the 4th of 3 columns starts the second row in column 1), each
+   right under the card above it, so there are no gaps. Cards re-place when an image loads, the window resizes or they're
    reordered by dragging. */
 const MSEL='.stcards,.cgrid,.minis';
 function masonry(g){if(!g.isConnected)return;const items=[...g.children].filter(c=>c.offsetParent!==null);const cols=getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length||1;
- const hs=new Array(cols).fill(0),slack=Math.max(3,Math.round((items[0]?items[0].offsetWidth:160)*.65/4));
- items.forEach((c,n)=>{const span=Math.max(1,Math.ceil((c.offsetHeight+14)/4)),lo=Math.min(...hs),k=n<cols?n:hs.findIndex(h=>h<=lo+slack);
+ const hs=new Array(cols).fill(0);
+ items.forEach((c,n)=>{const span=Math.max(1,Math.ceil((c.offsetHeight+14)/4)),k=n%cols;
   c.style.gridColumn=String(k+1);c.style.gridRowStart=String(hs[k]+1);c.style.gridRowEnd='span '+span;hs[k]+=span})}
 const msDirty=new Set();let msRaf=0;const msLater=g=>{if(g)msDirty.add(g);if(!msRaf)msRaf=requestAnimationFrame(()=>{msRaf=0;msDirty.forEach(masonry);msDirty.clear()})};
 const stRO=typeof ResizeObserver!=='undefined'?new ResizeObserver(es=>es.forEach(e=>msLater(e.target.parentElement))):null;
