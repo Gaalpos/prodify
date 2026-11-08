@@ -2482,7 +2482,7 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&
 // While editing, a click outside the note (not on its menus or pickers) saves it and switches to View mode,
 // when notes open in View mode by default.
 document.addEventListener('pointerdown',e=>{if(nView||view!=='notes'||!edN||isTplKey(edN)||CFG.noteOpen==='edit'||!document.querySelector('.neditor'))return;
- const t=e.target;if(!t.closest||t.closest('.neditor,.dmenu,#ctx,.exsug,.epick,#rem,#toast,.npanel .nli[data-k]'))return;
+ const t=e.target;if(!t.closest||t.closest('.neditor,.dmenu,#ctx,#ctxbg,.exsug,.csug,#wlsug,.dpop,.cfm,.epick,#rem,#toast,.npanel .nli[data-k]'))return;
  if(t.closest('[data-act="editN"],[data-act="newN"]'))return;
  // re-render after the click finishes, so the button that was clicked (e.g. in the sidebar) still receives it
  flushNote();nView=true;const done=()=>setTimeout(()=>{if(view==='notes'&&nView)render()});document.addEventListener('click',done,{once:true});setTimeout(()=>document.removeEventListener('click',done),1500);setTimeout(()=>{if(view==='notes'&&nView&&!document.querySelector('.nview'))render()},400)},true);
