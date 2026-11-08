@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Feedback admin · Prodify</title>
+<link rel="icon" href="../app/favicon.svg">
+<!-- The admin side of the website's feedback board. Served by Prodify Cloud at /admin/; every request carries the
+     admin secret (wrangler secret put ADMIN_SECRET), which stays in this tab unless "Remember" is ticked. -->
+<style>
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:100 800;font-display:swap;src:url(../app/fonts/jetbrains-mono-latin-wght-normal.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:100 800;font-display:swap;src:url(../app/fonts/jetbrains-mono-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+:root{--font:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--bg:#f2f4f3;--sf:#fff;--ink:#1d2733;--mut:#5d6b78;--line:#dbe1e0;--ac:#1f6f78;--onac:#fff;--acs:#d9ecee;--bug:#d4605a;--idea:#5fa57f;--err:#c44a4a;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#141a20;--sf:#1c242c;--ink:#e6ecef;--mut:#9aa8b3;--line:#2c3742;--ac:#5cb8c2;--onac:#10262a;--acs:#1f3a3f;--err:#e07070;color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--font)}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--ac)}
+.wrap{max-width:1100px;margin:0 auto;padding:28px clamp(16px,4vw,32px) 64px}
+h1{font-size:26px;margin:0}
+.meta{color:var(--mut);font-size:13px}
+.btn{cursor:pointer;border:1px solid var(--line);background:var(--sf);border-radius:8px;padding:7px 12px;font-weight:600}
+.btn:hover{border-color:var(--mut)}
+.btn.primary{background:var(--ac);border-color:var(--ac);color:var(--onac)}
+.btn.danger{color:var(--err)}
+.btn:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+input[type=text],input[type=password],input[type=search],select{background:var(--sf);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+
+/* Sign in */
+#login{max-width:420px;margin:12vh auto 0;background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:12px}
+#login p{margin:0}
+#login input[type=password]{width:100%}
+#login label.chk{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:14px}
+.err{color:var(--err);font-size:14px;min-height:1.4em}
+
+/* Board */
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.stat{background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.stat b{display:block;font-size:22px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.seg{display:inline-flex;flex-wrap:wrap;max-width:100%;background:var(--sf);border:1px solid var(--line);border-radius:9px;padding:3px;gap:2px}
+.seg button{white-space:nowrap;cursor:pointer;border:0;background:none;border-radius:6px;padding:5px 10px;color:var(--mut);font-weight:600}
+.seg button.on{background:var(--acs);color:var(--ink)}
+.seg button .n{font-weight:400;opacity:.75;margin-left:4px}
+#q{flex:1;min-width:180px}
+#list{display:flex;flex-direction:column;gap:10px}
+.item{background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.item.hidden{opacity:.6}
+.top{display:flex;gap:12px;align-items:flex-start}
+.top .t{flex:1;min-width:0}
+.title{font-weight:700;font-size:16px;margin:0 0 2px;overflow-wrap:anywhere}
+.kind{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.votes{flex:none;font-weight:700;color:var(--mut);background:var(--bg);border-radius:999px;padding:2px 10px;font-size:13px}
+.body{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0;color:var(--ink)}
+.facts{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--mut);font-size:13px}
+.facts b{color:var(--ink);font-weight:600}
+.acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}
+.acts .lbl{color:var(--mut);font-size:13px;margin-right:2px}
+.st{cursor:pointer;border:1px solid var(--line);background:none;border-radius:999px;padding:4px 11px;font-size:13px;font-weight:600;color:var(--mut)}
+.st:hover{border-color:var(--mut)}
+.st.on{background:var(--acs);border-color:var(--ac);color:var(--ink)}
+.acts .sp{flex:1}
+.empty{color:var(--mut);background:var(--sf);border:1px dashed var(--line);border-radius:12px;padding:28px;text-align:center}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:9px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+@media (max-width:640px){.stats{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <form id="login" hidden>
+    <h1>Feedback admin</h1>
+    <p class="meta">Enter the admin secret you set with <code>wrangler secret put ADMIN_SECRET</code>.</p>
+    <input type="password" id="secret" autocomplete="current-password" placeholder="Admin secret" required>
+    <label class="chk"><input type="checkbox" id="remember"> Remember on this device</label>
+    <p class="err" id="lerr" role="alert"></p>
+    <button class="btn primary" type="submit">Sign in</button>
+  </form>
+
+  <div id="app" hidden>
+    <header>
+      <div><h1>Feedback</h1><p class="meta" id="sub">Bug reports and ideas from the website</p></div>
+      <div class="bar" style="margin:0">
+        <button class="btn" id="reload" type="button">Refresh</button>
+        <a class="btn" href="https://gaalpos.github.io/prodify-web/feedback/" target="_blank" rel="noopener" style="text-decoration:none">Public board ↗</a>
+        <button class="btn" id="signout" type="button">Sign out</button>
+      </div>
+    </header>
+    <div class="stats" id="stats"></div>
+    <div class="bar">
+      <div class="seg" id="fkind" role="group" aria-label="Kind"></div>
+      <div class="seg" id="fstatus" role="group" aria-label="Status"></div>
+      <select id="sort" aria-label="Sort"><option value="new">Newest</option><option value="votes">Most votes</option><option value="updated">Recently changed</option></select>
+      <input type="search" id="q" placeholder="Search titles, text and emails" aria-label="Search">
+    </div>
+    <div id="list" aria-live="polite"></div>
+  </div>
+</div>
+<div id="toast" role="status" hidden></div>
+
+<script>
+const API = location.origin;
+const KEY = 'prodify.admin';
+const STATUS = [['open', 'Open'], ['planned', 'Planned'], ['done', 'Done'], ['hidden', 'Hidden']];
+const KINDS = [['all', 'All'], ['bug', 'Bugs'], ['idea', 'Ideas']];
+let secret = '', items = [], fk = 'all', fs = 'active';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const store = { get: () => { try { return sessionStorage.getItem(KEY) || localStorage.getItem(KEY) || '' } catch { return '' } },
+  set: (v, keep) => { try { sessionStorage.setItem(KEY, v); if (keep) localStorage.setItem(KEY, v) } catch {} },
+  clear: () => { try { sessionStorage.removeItem(KEY); localStorage.removeItem(KEY) } catch {} } };
+function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 2600) }
+
+async function api(method, body) {
+  const r = await fetch(API + '/admin/feedback', { method, headers: { 'x-admin-secret': secret, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 403) { const e = new Error('That admin secret isn’t right'); e.auth = true; throw e }
+  if (!r.ok) throw new Error(d.error || 'Error ' + r.status);
+  return d;
+}
+async function load() {
+  try { items = (await api('GET')).items; render() }
+  catch (e) { if (e.auth) return signOut(e.message); toast(e.message) }
+}
+
+function counts(list) { const c = { all: list.length, bug: 0, idea: 0 }; list.forEach((x) => c[x.kind]++); return c }
+function render() {
+  const fresh = items.filter((x) => Date.now() - x.created < 7 * 864e5).length;
+  $('stats').innerHTML = [['Open', items.filter((x) => x.status === 'open').length], ['Planned', items.filter((x) => x.status === 'planned').length], ['Done', items.filter((x) => x.status === 'done').length], ['New this week', fresh]]
+    .map(([l, n]) => `<div class="stat"><b>${n}</b><span class="meta">${l}</span></div>`).join('');
+  const byStatus = items.filter((x) => (fs === 'active' ? x.status === 'open' || x.status === 'planned' : fs === 'all' ? true : x.status === fs));
+  const kc = counts(byStatus);
+  $('fkind').innerHTML = KINDS.map(([k, l]) => `<button type="button" data-k="${k}" class="${fk === k ? 'on' : ''}" aria-pressed="${fk === k}">${l}<span class="n">${kc[k]}</span></button>`).join('');
+  const sc = (s) => items.filter((x) => (fk === 'all' || x.kind === fk) && (s === 'active' ? x.status === 'open' || x.status === 'planned' : s === 'all' || x.status === s)).length;
+  $('fstatus').innerHTML = [['active', 'To do'], ...STATUS, ['all', 'Everything']].map(([s, l]) => `<button type="button" data-s="${s}" class="${fs === s ? 'on' : ''}" aria-pressed="${fs === s}">${l}<span class="n">${sc(s)}</span></button>`).join('');
+  const q = $('q').value.trim().toLowerCase(), sort = $('sort').value;
+  const shown = byStatus.filter((x) => (fk === 'all' || x.kind === fk) && (!q || [x.title, x.body, x.email, x.section, x.platform].join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => sort === 'votes' ? b.votes - a.votes || b.created - a.created : sort === 'updated' ? b.updated - a.updated : b.created - a.created);
+  $('sub').textContent = `${items.length} report${items.length === 1 ? '' : 's'} and ideas from the website`;
+  $('list').innerHTML = shown.length ? shown.map(card).join('') : `<div class="empty">${items.length ? 'Nothing matches these filters.' : 'No feedback yet. It shows up here as soon as someone sends it from the website.'}</div>`;
+}
+function card(x) {
+  const facts = [['Section', x.section], ['Platform', x.platform], ['Version', x.version], ['Sent', when(x.created)], x.updated !== x.created ? ['Changed', when(x.updated)] : null].filter((f) => f && f[1]);
+  const reply = x.email ? `<a class="btn" href="mailto:${esc(x.email)}?subject=${encodeURIComponent('Re: ' + x.title)}" style="text-decoration:none">Reply to ${esc(x.email)}</a>` : '<span class="meta">No email left</span>';
+  return `<article class="item ${x.status === 'hidden' ? 'hidden' : ''}" data-id="${x.id}">
+    <div class="top"><div class="t">
+      <span class="kind"><span class="dot" style="background:var(--${x.kind})"></span>${x.kind === 'bug' ? 'Bug' : 'Idea'} #${x.id}</span>
+      <p class="title">${esc(x.title)}</p></div>
+      <span class="votes" title="Votes">👍 ${x.votes}</span></div>
+    <p class="body">${esc(x.body)}</p>
+    <div class="facts">${facts.map(([l, v]) => `<span>${l}: <b>${esc(v)}</b></span>`).join('')}</div>
+    <div class="acts"><span class="lbl">Status</span>${STATUS.map(([s, l]) => `<button type="button" class="st ${x.status === s ? 'on' : ''}" data-set="${s}" aria-pressed="${x.status === s}">${l}</button>`).join('')}
+      <span class="sp"></span>${reply}<button type="button" class="btn danger" data-del>Delete</button></div>
+  </article>`;
+}
+
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('button');
+  if (!t) return;
+  if (t.dataset.k) { fk = t.dataset.k; return render() }
+  if (t.dataset.s) { fs = t.dataset.s; return render() }
+  const el = t.closest('.item'), id = el && +el.dataset.id, x = items.find((i) => i.id === id);
+  if (!x) return;
+  try {
+    if (t.dataset.set && t.dataset.set !== x.status) {
+      t.disabled = true;
+      await api('POST', { id, status: t.dataset.set });
+      Object.assign(x, { status: t.dataset.set, updated: Date.now() });
+      toast(`#${id} is now ${t.dataset.set}`); render();
+    } else if ('del' in t.dataset) {
+      if (!confirm(`Delete #${id} “${x.title}” for good? This also removes its votes and can’t be undone. To only take it off the public board, set it to Hidden.`)) return;
+      await api('POST', { id, delete: true });
+      items = items.filter((i) => i.id !== id);
+      toast(`#${id} deleted`); render();
+    }
+  } catch (err) { if (err.auth) return signOut(err.message); toast(err.message); t.disabled = false }
+});
+$('q').addEventListener('input', render);
+$('sort').addEventListener('change', render);
+$('reload').addEventListener('click', load);
+$('signout').addEventListener('click', () => signOut(''));
+
+function signOut(msg) { secret = ''; items = []; store.clear(); $('app').hidden = true; $('login').hidden = false; $('lerr').textContent = msg || ''; $('secret').value = ''; $('secret').focus() }
+$('login').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  secret = $('secret').value.trim(); $('lerr').textContent = '';
+  try { items = (await api('GET')).items; store.set(secret, $('remember').checked); $('login').hidden = true; $('app').hidden = false; render() }
+  catch (err) { secret = ''; $('lerr').textContent = err.message }
+});
+
+secret = store.get();
+if (secret) { $('app').hidden = false; load() } else { $('login').hidden = false; $('secret').focus() }
+</script>
+</body>
+</html>

@@ -107,14 +107,20 @@ async function vote(req, env, id, { json, fail, sha }) {
   return json({ votes: n, voted: !had });
 }
 
-// GET /admin/feedback (everything, emails included) and POST /admin/feedback {id, status}, with x-admin-secret.
+// GET /admin/feedback (everything, emails included) and POST /admin/feedback {id, status} or {id, delete: true},
+// with x-admin-secret. The admin page (admin/index.html, served at /admin/) uses these.
 async function admin(req, env, { json, fail }) {
   if (!env.ADMIN_SECRET || req.headers.get('x-admin-secret') !== env.ADMIN_SECRET) return fail(403, 'Forbidden');
   if (req.method === 'GET') {
     const { results } = await env.DB.prepare('SELECT * FROM feedback ORDER BY created DESC LIMIT 200').all();
     return json({ items: results.map((r) => ({ ...shown(r), email: r.email })) });
   }
-  const { id, status } = await req.json().catch(() => ({}));
+  const { id, status, delete: del } = await req.json().catch(() => ({}));
+  if (del) {
+    const r = await env.DB.prepare('DELETE FROM feedback WHERE id = ?').bind(id).run();
+    await env.DB.prepare('DELETE FROM feedback_votes WHERE item = ?').bind(id).run();
+    return r.meta.changes ? json({ ok: true }) : fail(404, 'No such item');
+  }
   if (!STATUS.includes(status)) return fail(400, 'Status must be open, planned, done or hidden');
   const r = await env.DB.prepare('UPDATE feedback SET status = ?, updated = ? WHERE id = ?').bind(status, Date.now(), id).run();
   return r.meta.changes ? json({ ok: true }) : fail(404, 'No such item');
