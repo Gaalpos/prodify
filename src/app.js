@@ -1387,7 +1387,7 @@ async function wxFind(q){q=q.trim();if(!q){CFG.weather=null;WX=null;saveCfg();re
 const clockNow=()=>{const d=new Date();return tf(pad(d.getHours())+':'+pad(d.getMinutes()))};
 /* Home clock styles (CFG.clockStyle; right-click the clock card, or Settings). Each style draws the inside of .wxclock;
    the tick redraws it when the minute changes (the analog one every second, for its seconds hand). */
-const CLOCKS=[['classic','Classic'],['modern','Modern'],['digital','Digital'],['analog','Analog'],['flip','Flip'],['minimal','Minimal'],['words','Words'],['elegant','Elegant'],['outline','Outline'],['stacked','Stacked']];
+const CLOCKS=[['classic','Classic'],['modern','Modern'],['digital','Digital'],['analog','Analog'],['flip','Flip'],['minimal','Minimal'],['words','Words'],['elegant','Elegant'],['outline','Outline'],['stacked','Stacked'],['alarm','Alarm clock']];
 const clockSt=()=>CLOCKS.some(c=>c[0]===CFG.clockStyle)?CFG.clockStyle:'classic';
 // "14:05" or "2:05 PM" → {h:'14',m:'05',ap:''} / {h:'2',m:'05',ap:'PM'}
 const clockParts=()=>{const t=clockNow(),m=t.match(/^(\d{1,2}):(\d{2})\s*(.*)$/)||[0,t,'',''];return {h:m[1],m:m[2],ap:m[3]||''}};
@@ -1396,10 +1396,19 @@ function clockWords(){const d=new Date(),es=CFG.lang==='es',H=d.getHours(),M=d.g
  if(es){const n=ES[h12%12],art=h12===1?'Es la':'Son las',p={0:'en punto',5:'y cinco',10:'y diez',15:'y cuarto',20:'y veinte',25:'y veinticinco',30:'y media',35:'menos veinticinco',40:'menos veinte',45:'menos cuarto',50:'menos diez',55:'menos cinco'}[r];return `${art} ${n} <em>${p}</em>`}
  const n=EN[h12%12],p={0:`<em>${n}</em> o’clock`,5:`five past <em>${n}</em>`,10:`ten past <em>${n}</em>`,15:`quarter past <em>${n}</em>`,20:`twenty past <em>${n}</em>`,25:`twenty-five past <em>${n}</em>`,30:`half past <em>${n}</em>`,35:`twenty-five to <em>${n}</em>`,40:`twenty to <em>${n}</em>`,45:`quarter to <em>${n}</em>`,50:`ten to <em>${n}</em>`,55:`five to <em>${n}</em>`}[r];
  return `It’s ${p}`}
+// Alarm clock: real seven-segment digits (hexagonal bars), lit ones bright and the rest faintly visible.
+const SEGS={0:'abcdef',1:'bc',2:'abged',3:'abgcd',4:'fgbc',5:'afgcd',6:'afgedc',7:'abc',8:'abcdefg',9:'abcdfg'};
+function segDigit(ch,x){const w=14,on=SEGS[ch]||'',H=(y,a,b)=>`${x+a+w/2},${y} ${x+a+w},${y-w/2} ${x+b-w},${y-w/2} ${x+b-w/2},${y} ${x+b-w},${y+w/2} ${x+a+w},${y+w/2}`,
+ V=(xx,a,b)=>`${x+xx},${a+w/2} ${x+xx+w/2},${a+w} ${x+xx+w/2},${b-w} ${x+xx},${b-w/2} ${x+xx-w/2},${b-w} ${x+xx-w/2},${a+w}`,
+ S={a:H(6,4,56),g:H(50,4,56),d:H(94,4,56),f:V(6,4,52),b:V(54,4,52),e:V(6,48,96),c:V(54,48,96)};
+ return Object.entries(S).map(([k,pt])=>`<polygon points="${pt}" class="${on.includes(k)?'lit':''}"/>`).join('')}
+function segClock(h,m){const ds=[...h,':',...m];let x=0,out='';ds.forEach(c=>{if(c===':'){out+=`<circle cx="${x+9}" cy="32" r="5" class="lit"/><circle cx="${x+9}" cy="68" r="5" class="lit"/>`;x+=22}else{out+=segDigit(c,x);x+=72}});
+ return `<svg class="cksegs" viewBox="-2 -2 ${x-6} 104" aria-hidden="true">${out}</svg>`}
 function clockInner(st){const P=clockParts(),date=fmt(TD(),{weekday:'long',month:'long',day:'numeric'}),dm=`<span class="meta ckdate">${date}</span>`,ap=P.ap?`<span class="ckap">${P.ap}</span>`:'';
  if(st==='analog'){const d=new Date(),s=d.getSeconds(),m=d.getMinutes()+s/60,h=(d.getHours()%12)+m/60;
   return `<svg class="ckface" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" class="ckrim"/>${[...Array(12)].map((_,i)=>`<line x1="50" y1="${i%3?7:6}" x2="50" y2="${i%3?11:14}" transform="rotate(${i*30} 50 50)" class="cktick${i%3?'':' big'}"/>`).join('')}
 <line x1="50" y1="50" x2="50" y2="27" class="ckh" transform="rotate(${h*30} 50 50)"/><line x1="50" y1="50" x2="50" y2="15" class="ckm" transform="rotate(${m*6} 50 50)"/><line x1="50" y1="56" x2="50" y2="12" class="cks" transform="rotate(${s*6} 50 50)"/><circle cx="50" cy="50" r="3" class="ckpin"/></svg><div class="ckside"><b class="cktime">${clockNow()}</b>${dm}</div>`}
+ if(st==='alarm')return `<div class="ckalarm" role="img" aria-label="${clockNow()}">${segClock(P.h,P.m)}${ap}</div>${dm}`;
  if(st==='digital')return `<div class="cklcd"><b class="cktime"><span class="ckghost" aria-hidden="true">${P.h.replace(/\d/g,'8')}:88</span><span class="ckreal">${P.h}:${P.m}</span></b>${ap}</div>${dm}`;
  if(st==='flip')return `<div class="ckflip">${[...P.h].map(c=>`<span>${c}</span>`).join('')}<i>:</i>${[...P.m].map(c=>`<span>${c}</span>`).join('')}${ap}</div>${dm}`;
  if(st==='words')return `<b class="ckwords">${clockWords()}</b>${dm}`;
