@@ -747,9 +747,13 @@ function navCount(id){const t=TD();switch(id){
  case 'collections':return colKeys().length;
  case 'health':{const ws=weekStart(t);return workouts().filter(d=>d>=ws).length}
  default:return ''}}
+// Sidebar edit mode (right-click menu → Rearrange cards): cards can be dragged; Done or Esc ends it.
+let navEdit=false;
+const navEditSet=on=>{navEdit=on;renderNav();if(on)toast('Drag the cards to rearrange them · Done when finished')};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&navEdit){navEditSet(false)}});
 function renderNav(){const icons=CFG.navLayout==='icons'||CFG.navLayout==='grid',cards=CFG.navLayout==='cards'||icons;
  $('nav').innerHTML=`<div class="logo"><span>Prodify</span>${CFG.navLayout!=='top'?`<button class="navpin ${CFG.navAuto?'on':''}" data-act="navAuto" aria-pressed="${!!CFG.navAuto}" title="Auto-hide sidebar: ${CFG.navAuto?'on':'off'} (Ctrl+B)" aria-label="Auto-hide sidebar">${sym('sidebar-simple')}</button>`:''}</div>`+visTabs().filter(t=>!navHid(t[0])).map(t=>{const e=ico(t[0]),c=cards&&CFG.navCounts!==false&&!(CFG.navNoCount||[]).includes(t[0])?navCount(t[0]):'';
-  return `<button data-act="nav" data-v="${t[0]}" data-dnd="tab" data-id="${t[0]}" ${icons?`title="${esc(t[1])}"`:''} aria-label="${esc(t[1])}" class="navb ${view===t[0]?'on':''}" style="--tc:${vivid(secColor(t[0]))}${cards&&!icons&&navSpan(t[0])>1?`;grid-column:span ${navSpan(t[0])}`:''}"><span class="ni">${icoHTML(t[0])}</span><span class="nl">${esc(t[1])}</span>${c!==''&&!(icons&&!+c)?`<span class="nc" aria-label="${c} items">${c}</span>`:''}</button>`}).join('')}
+  return `<button data-act="nav" data-v="${t[0]}" data-dnd="tab" data-id="${t[0]}" ${icons?`title="${esc(t[1])}"`:''} aria-label="${esc(t[1])}" class="navb ${view===t[0]?'on':''}" style="--tc:${vivid(secColor(t[0]))}${cards&&!icons&&navSpan(t[0])>1?`;grid-column:span ${navSpan(t[0])}`:''}"><span class="ni">${icoHTML(t[0])}</span><span class="nl">${esc(t[1])}</span>${c!==''&&!(icons&&!+c)?`<span class="nc" aria-label="${c} items">${c}</span>`:''}</button>`}).join('')+(navEdit?`<div class="navdonebar"><span class="meta">Drag to rearrange</span><button class="b" data-act="navEditDone">Done</button></div>`:'');$('nav').classList.toggle('navedit',navEdit)}
 // Phone tab bar (shown instead of the sidebar on narrow windows): Home, three sections you pick, and More,
 // a sheet with every other section. "Edit" in that sheet picks the three (CFG.mobTabs).
 let mSheet=null;// null, 'more' or 'edit'
@@ -4388,6 +4392,8 @@ if(a==='dirGo'){switchFolder(b.dataset.copy==='1');return}
 if(a==='dirCancel'){pendDir=null;render();return}
 if(a==='dirDefault'){pendDir=BOOT.default_dir;render();return}
 if(a==='openDir'){TAURI.invoke('open_folder').catch(e=>toast('Could not open the folder: '+e));return}
+if(a==='navEditDone'){navEditSet(false);return}
+if(a==='nav'&&navEdit&&b.closest('#nav'))return;
 if(a==='nav'){wlFrom=null;mSheet=null;if(b.dataset.v==='settings')SETG=null;// The sidebar starts a fresh trail: back buttons then step within the section (a list goes back to Tasks), never to the section you left.
 if(b.closest('nav,#mtabs,#msheet')){NAVH=[];navSkip=true}
 if(b.dataset.v==='tasks'&&view==='tasks'){curList=null;edL=false}view=b.dataset.v;edT=null;addSubT=null;window.scrollTo(0,0)}
@@ -4916,7 +4922,7 @@ const navCtx=()=>{const id=ctxK.slice(4),w=(CFG.navWide||[]).includes(id),cnt=!(
  return `${CFG.navLayout==='cards'?`<p class="ctxlab">Card width</p>${navSpanSeg(id).map(([n,l,on])=>`<button role="menuitemradio" aria-checked="${on}" data-ctx="nwide" data-v="${n}"><span class="ctxchk">${on?'✓':''}</span>${l}</button>`).join('')}`:''}${['cards','icons','grid'].includes(CFG.navLayout)?`
 ${navCount(id)!==''?`<button role="menuitemcheckbox" aria-checked="${cnt}" data-ctx="ncount"><span class="ctxchk">${cnt?'✓':''}</span>Show item count</button>`:''}
 <p class="ctxlab">Color</p><div class="ctxsw">${LCOLORS.map(c=>`<button class="lsw ${col===c?'on':''}" data-ctx="ncolor" data-v="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${col===c}"></button>`).join('')}${swCustom(own&&!LCOLORS.includes(col)?col:'',`data-navcolor="${id}"`,'lsw')}</div>${own?'<button role="menuitem" data-ctx="ncolreset">Default color</button>':''}`:''}
-<button role="menuitem" data-ctx="nicon">Change icon…</button><hr class="ctxhr">${layoutItems()}${CFG.navLayout!=='top'?`<hr class="ctxhr">${sidebarItems()}`:''}<hr class="ctxhr"><button role="menuitem" data-ctx="nhid">Hide from sidebar</button>${id==='settings'?'':`<button role="menuitem" class="danger" data-ctx="nhide">Turn off <span>${esc((tabList().find(t=>t[0]===id)||[0,"section"])[1])}</span></button>`}`};
+<button role="menuitem" data-ctx="nicon">Change icon…</button><hr class="ctxhr">${layoutItems()}${CFG.navLayout!=='top'?`<hr class="ctxhr">${sidebarItems()}`:''}<hr class="ctxhr"><button role="menuitem" data-ctx="nedit">Rearrange cards</button><button role="menuitem" data-ctx="nhid">Hide from sidebar</button>${id==='settings'?'':`<button role="menuitem" class="danger" data-ctx="nhide">Turn off <span>${esc((tabList().find(t=>t[0]===id)||[0,"section"])[1])}</span></button>`}`};
 // On a note category (ctxK is "cat:<name>"): Edit and Delete (it is removed from its notes; the notes stay).
 let ctxCatSc='notes';
 const catCtx=()=>{const n=ctxK.slice(4),e=allCats(ctxCatSc).get(n.toLowerCase()),c=e?e.keys.length:0,w=ctxCatSc==='journal'?'day':'note';
@@ -4926,7 +4932,7 @@ const NAVLAYOUTS=[['side','Sidebar'],['cards','Cards'],['grid','Icon grid'],['ic
 const layoutItems=()=>`<p class="ctxlab">Layout</p>${NAVLAYOUTS.map(([v,l])=>`<button role="menuitemradio" aria-checked="${CFG.navLayout===v}" data-ctx="nlayout" data-v="${v}"><span class="ctxchk">${CFG.navLayout===v?'✓':''}</span>${l}</button>`).join('')}${CFG.navLayout==='cards'?`<p class="ctxlab">Columns</p>${[2,3].map(n=>`<button role="menuitemradio" aria-checked="${navCols()===n}" data-ctx="ncols" data-v="${n}"><span class="ctxchk">${navCols()===n?'✓':''}</span>${n} columns</button>`).join('')}`:''}`;
 // On the sidebar itself (ctxK is "navbar"): keep it shown or let it hide until hovered.
 const sidebarItems=()=>`<p class="ctxlab">Sidebar</p><button role="menuitemradio" aria-checked="${!CFG.navAuto}" data-ctx="nbshow"><span class="ctxchk">${CFG.navAuto?'':'✓'}</span>Always show</button><button role="menuitemradio" aria-checked="${!!CFG.navAuto}" data-ctx="nbhide"><span class="ctxchk">${CFG.navAuto?'✓':''}</span>Hide, show on hover</button>${(t=>t.length?`<p class="ctxlab">Hidden sections</p>${t.map(x=>`<button role="menuitem" data-ctx="nunhid" data-v="${x[0]}">Show <span>${esc(x[1])}</span></button>`).join('')}`:'')(visTabs().filter(x=>navHid(x[0])))}`;
-const navbarCtx=()=>`${layoutItems()}<hr class="ctxhr">${sidebarItems()}`;
+const navbarCtx=()=>`<button role="menuitem" data-ctx="nedit">Rearrange cards</button><hr class="ctxhr">${layoutItems()}<hr class="ctxhr">${sidebarItems()}`;
 /* On a task (ctxK is "task:<index>"): done, important (high priority), in progress, focus session, edit, subtask,
    due date, list and delete. */
 const taskCtx=()=>{const t=tasks()[+ctxK.slice(5)];if(!t)return '';const d=TD(),pf=prioToday(),inF=pf.includes(tKey(t)),ck=on=>`<span class="ctxchk">${on?'✓':''}</span>`,ls=userLists();
@@ -5057,7 +5063,7 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
  if(k&&k.startsWith('hp:')){const i=+k.slice(3),a=c.dataset.ctx;closeCtx();if(a==='hpren'){hpEdit=i;render();const n=$('hpname');if(n){n.focus();n.select()}}else if(a==='hpdel')hpDel(i);else if(a==='hpleft')hpMove(i,-1);else if(a==='hpright')hpMove(i,1);return}
  if(k&&k.startsWith('kc:')){const [key,id]=k.slice(3).split('|'),a=c.dataset.ctx;closeCtx();if(a==='kcren'){KED={key,id};render();const i=$('kren');if(i){i.focus();i.select()}}else if(a==='kcdel')kColDel(key,id);return}
  if(k==='hl'){closeCtx();CFG.hlColor=c.dataset.v;saveCfg();document.querySelectorAll('[data-md="mark"]').forEach(b=>b.innerHTML=hlIco());const ta=$('nb');if(ta&&ta.selectionEnd>ta.selectionStart)mdDo('mark');else if(ta)ta.focus();return}
- if(k==='navbar'){const a=c.dataset.ctx;closeCtx();if(a==='nunhid'){navHidSet(c.dataset.v,false);render();return}if(a==='nbshow'&&CFG.navAuto)navAutoSet(false);if(a==='nbhide'&&!CFG.navAuto)navAutoSet(true);if(a==='ncols'){CFG.navCols=+c.dataset.v;saveCfg();apply();render()}return}
+ if(k==='navbar'){const a=c.dataset.ctx;closeCtx();if(a==='nedit'){navEditSet(true);return}if(a==='nunhid'){navHidSet(c.dataset.v,false);render();return}if(a==='nbshow'&&CFG.navAuto)navAutoSet(false);if(a==='nbhide'&&!CFG.navAuto)navAutoSet(true);if(a==='ncols'){CFG.navCols=+c.dataset.v;saveCfg();apply();render()}return}
  if(k&&k.startsWith('cat:')){const n=k.slice(4),a=c.dataset.ctx;
   if(a==='catedit'){closeCtx();const sc=ctxCatSc,b=catBase(n,sc)||{},nm=(allCats(sc).get(n.toLowerCase())||{name:n}).name;catEd={sc,orig:nm,name:nm,sym:b.sym||'folder',emoji:b.emoji||'📁'};icoPick=null;
    if(sc==='journal'){view='journal';jtab='entries';render();window.scrollTo(0,0);const i=$('catname');if(i){i.focus();i.select()}return}
@@ -5065,6 +5071,7 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
   if(a==='catdel'){if(!ctxArm){ctxArm=true;ctxSet($('ctx'));$('ctx').querySelector('.danger').focus();return}closeCtx();catDelete(n,ctxCatSc);save();render();toast('Category deleted')}
   return}
  if(k&&k.startsWith('nav:')){const id=k.slice(4),a=c.dataset.ctx;closeCtx();
+  if(a==='nedit'){navEditSet(true);return}
   if(a==='nauto'){navAutoSet(!CFG.navAuto);return}
   if(a==='nbshow'){if(CFG.navAuto)navAutoSet(false);return}if(a==='nbhide'){if(!CFG.navAuto)navAutoSet(true);return}
   if(a==='ncount'){const cur=(CFG.navNoCount||[]).filter(x=>x!==id);CFG.navNoCount=cur.length===(CFG.navNoCount||[]).length?[...cur,id]:cur;saveCfg()}
@@ -5125,7 +5132,7 @@ const clearOver=()=>document.querySelectorAll('.over').forEach(x=>x.classList.re
 const dndEl=(g,id)=>document.querySelector(`[data-dnd="${g}"][data-id="${CSS.escape(id)}"]`);
 let drg=null,suppressClick=false;
 document.addEventListener('pointerdown',e=>{if(e.button!==0||drg)return;const el=e.target.closest&&e.target.closest('[data-dnd]');
- if(!el||e.target.closest('input,textarea,select,.epick')||(el.dataset.dnd==='home'&&(!homeEdit||boardMode()))||((el.dataset.dnd==='tab'||el.dataset.dnd==='mtab')&&!el.classList.contains('drow')&&!homeEdit))return;
+ if(!el||e.target.closest('input,textarea,select,.epick')||(el.dataset.dnd==='home'&&(!homeEdit||boardMode()))||((el.dataset.dnd==='tab'||el.dataset.dnd==='mtab')&&!el.classList.contains('drow')&&!homeEdit&&!(navEdit&&el.dataset.dnd==='tab')))return;
  drg={el,g:el.dataset.dnd,id:el.dataset.id,x:e.clientX,y:e.clientY,started:false,lastT:null}});
 // Moves the dragged item next to the one under the pointer (after it when moving forward, before it when moving back).
 function dragOver(tg){const o=drg.order,si=o.indexOf(drg.id),ti=o.indexOf(tg.dataset.id);if(si<0||ti<0||si===ti)return;

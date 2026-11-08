@@ -2816,3 +2816,9 @@ input[type=range]:disabled{opacity:.45;cursor:default}
 .minis{grid-auto-rows:4px;row-gap:0!important;align-items:start}
 .mcov.hasc{aspect-ratio:auto;min-height:60px}
 .mcov.hasc img{height:auto;max-height:320px;object-fit:contain}
+
+/* Sidebar edit mode: cards can be dragged; a Done bar ends it */
+#nav.navedit .navb{cursor:grab;outline:1.5px dashed color-mix(in srgb,var(--ink) 40%,transparent);outline-offset:-4px}
+#nav.navedit .navb:active{cursor:grabbing}
+.navdonebar{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 4px;padding:0 4px}
+.navdonebar .meta{font-size:12.5px}
