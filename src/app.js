@@ -747,8 +747,9 @@ function navCount(id){const t=TD();switch(id){
  case 'collections':return colKeys().length;
  case 'health':{const ws=weekStart(t);return workouts().filter(d=>d>=ws).length}
  default:return ''}}
-// Sidebar edit mode (right-click menu → Rearrange cards): cards can be dragged; Done or Esc ends it.
-let navEdit=false;
+// Sidebar cards: with a mouse, drag them any time. On touch screens a press scrolls or opens, so they move in an edit
+// mode instead (long-press menu → Rearrange cards; Done or Esc ends it).
+let navEdit=false;const navTouch=()=>matchMedia('(pointer:coarse)').matches&&!matchMedia('(pointer:fine)').matches;
 const navEditSet=on=>{navEdit=on;renderNav();if(on)toast('Drag the cards to rearrange them · Done when finished')};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&navEdit){navEditSet(false)}});
 function renderNav(){const icons=CFG.navLayout==='icons'||CFG.navLayout==='grid',cards=CFG.navLayout==='cards'||icons;
@@ -4922,7 +4923,7 @@ const navCtx=()=>{const id=ctxK.slice(4),w=(CFG.navWide||[]).includes(id),cnt=!(
  return `${CFG.navLayout==='cards'?`<p class="ctxlab">Card width</p>${navSpanSeg(id).map(([n,l,on])=>`<button role="menuitemradio" aria-checked="${on}" data-ctx="nwide" data-v="${n}"><span class="ctxchk">${on?'✓':''}</span>${l}</button>`).join('')}`:''}${['cards','icons','grid'].includes(CFG.navLayout)?`
 ${navCount(id)!==''?`<button role="menuitemcheckbox" aria-checked="${cnt}" data-ctx="ncount"><span class="ctxchk">${cnt?'✓':''}</span>Show item count</button>`:''}
 <p class="ctxlab">Color</p><div class="ctxsw">${LCOLORS.map(c=>`<button class="lsw ${col===c?'on':''}" data-ctx="ncolor" data-v="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${col===c}"></button>`).join('')}${swCustom(own&&!LCOLORS.includes(col)?col:'',`data-navcolor="${id}"`,'lsw')}</div>${own?'<button role="menuitem" data-ctx="ncolreset">Default color</button>':''}`:''}
-<button role="menuitem" data-ctx="nicon">Change icon…</button><hr class="ctxhr">${layoutItems()}${CFG.navLayout!=='top'?`<hr class="ctxhr">${sidebarItems()}`:''}<hr class="ctxhr"><button role="menuitem" data-ctx="nedit">Rearrange cards</button><button role="menuitem" data-ctx="nhid">Hide from sidebar</button>${id==='settings'?'':`<button role="menuitem" class="danger" data-ctx="nhide">Turn off <span>${esc((tabList().find(t=>t[0]===id)||[0,"section"])[1])}</span></button>`}`};
+<button role="menuitem" data-ctx="nicon">Change icon…</button><hr class="ctxhr">${layoutItems()}${CFG.navLayout!=='top'?`<hr class="ctxhr">${sidebarItems()}`:''}<hr class="ctxhr">${navTouch()?'<button role="menuitem" data-ctx="nedit">Rearrange cards</button>':''}<button role="menuitem" data-ctx="nhid">Hide from sidebar</button>${id==='settings'?'':`<button role="menuitem" class="danger" data-ctx="nhide">Turn off <span>${esc((tabList().find(t=>t[0]===id)||[0,"section"])[1])}</span></button>`}`};
 // On a note category (ctxK is "cat:<name>"): Edit and Delete (it is removed from its notes; the notes stay).
 let ctxCatSc='notes';
 const catCtx=()=>{const n=ctxK.slice(4),e=allCats(ctxCatSc).get(n.toLowerCase()),c=e?e.keys.length:0,w=ctxCatSc==='journal'?'day':'note';
@@ -4932,7 +4933,7 @@ const NAVLAYOUTS=[['side','Sidebar'],['cards','Cards'],['grid','Icon grid'],['ic
 const layoutItems=()=>`<p class="ctxlab">Layout</p>${NAVLAYOUTS.map(([v,l])=>`<button role="menuitemradio" aria-checked="${CFG.navLayout===v}" data-ctx="nlayout" data-v="${v}"><span class="ctxchk">${CFG.navLayout===v?'✓':''}</span>${l}</button>`).join('')}${CFG.navLayout==='cards'?`<p class="ctxlab">Columns</p>${[2,3].map(n=>`<button role="menuitemradio" aria-checked="${navCols()===n}" data-ctx="ncols" data-v="${n}"><span class="ctxchk">${navCols()===n?'✓':''}</span>${n} columns</button>`).join('')}`:''}`;
 // On the sidebar itself (ctxK is "navbar"): keep it shown or let it hide until hovered.
 const sidebarItems=()=>`<p class="ctxlab">Sidebar</p><button role="menuitemradio" aria-checked="${!CFG.navAuto}" data-ctx="nbshow"><span class="ctxchk">${CFG.navAuto?'':'✓'}</span>Always show</button><button role="menuitemradio" aria-checked="${!!CFG.navAuto}" data-ctx="nbhide"><span class="ctxchk">${CFG.navAuto?'✓':''}</span>Hide, show on hover</button>${(t=>t.length?`<p class="ctxlab">Hidden sections</p>${t.map(x=>`<button role="menuitem" data-ctx="nunhid" data-v="${x[0]}">Show <span>${esc(x[1])}</span></button>`).join('')}`:'')(visTabs().filter(x=>navHid(x[0])))}`;
-const navbarCtx=()=>`<button role="menuitem" data-ctx="nedit">Rearrange cards</button><hr class="ctxhr">${layoutItems()}<hr class="ctxhr">${sidebarItems()}`;
+const navbarCtx=()=>`${navTouch()?'<button role="menuitem" data-ctx="nedit">Rearrange cards</button><hr class="ctxhr">':''}${layoutItems()}<hr class="ctxhr">${sidebarItems()}`;
 /* On a task (ctxK is "task:<index>"): done, important (high priority), in progress, focus session, edit, subtask,
    due date, list and delete. */
 const taskCtx=()=>{const t=tasks()[+ctxK.slice(5)];if(!t)return '';const d=TD(),pf=prioToday(),inF=pf.includes(tKey(t)),ck=on=>`<span class="ctxchk">${on?'✓':''}</span>`,ls=userLists();
@@ -5132,7 +5133,7 @@ const clearOver=()=>document.querySelectorAll('.over').forEach(x=>x.classList.re
 const dndEl=(g,id)=>document.querySelector(`[data-dnd="${g}"][data-id="${CSS.escape(id)}"]`);
 let drg=null,suppressClick=false;
 document.addEventListener('pointerdown',e=>{if(e.button!==0||drg)return;const el=e.target.closest&&e.target.closest('[data-dnd]');
- if(!el||e.target.closest('input,textarea,select,.epick')||(el.dataset.dnd==='home'&&(!homeEdit||boardMode()))||((el.dataset.dnd==='tab'||el.dataset.dnd==='mtab')&&!el.classList.contains('drow')&&!homeEdit&&!(navEdit&&el.dataset.dnd==='tab')))return;
+ if(!el||e.target.closest('input,textarea,select,.epick')||(el.dataset.dnd==='home'&&(!homeEdit||boardMode()))||((el.dataset.dnd==='tab'||el.dataset.dnd==='mtab')&&!el.classList.contains('drow')&&!homeEdit&&!(el.dataset.dnd==='tab'&&(navEdit||e.pointerType==='mouse'))))return;
  drg={el,g:el.dataset.dnd,id:el.dataset.id,x:e.clientX,y:e.clientY,started:false,lastT:null}});
 // Moves the dragged item next to the one under the pointer (after it when moving forward, before it when moving back).
 function dragOver(tg){const o=drg.order,si=o.indexOf(drg.id),ti=o.indexOf(tg.dataset.id);if(si<0||ti<0||si===ti)return;
