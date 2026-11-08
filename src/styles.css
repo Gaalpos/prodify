@@ -2887,3 +2887,6 @@ button.chip.tagc{padding:3px 18px 3px 11px}
 .cksegs{height:72px;width:auto;display:block}.ck-alarm .ckalarm{align-self:flex-start}.cksegs polygon,.cksegs circle{fill:color-mix(in srgb,var(--ink) 6%,transparent)}.cksegs .lit{fill:var(--ink)}
 .ckalarm .ckap{color:var(--ink);font-size:13px;font-weight:700;opacity:.85;margin:0 0 2px}
 .ck-alarm .ckdate{margin-top:8px}.wxcard.wxoff .ckalarm{align-self:center}
+/* Daily recap tiles: icon top left, the number top right, the label underneath */
+.rctile{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"ico num" "lab lab";align-items:center;row-gap:6px}
+.rctile .rcico{grid-area:ico}.rctile b{grid-area:num;justify-self:end;font-size:20px;line-height:1}.rctile .meta{grid-area:lab}
