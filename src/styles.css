@@ -2833,3 +2833,5 @@ button.chip.tagc{padding:3px 18px 3px 11px}
 .hchid button .hchadd{display:inline-grid;opacity:.55}.hchid button .hchadd .sym{width:12px;height:12px}.hchid button:hover .hchadd{opacity:1}
 .drhico{display:inline-grid;place-items:center;width:22px;height:22px;flex:none;color:var(--ac);font-size:15px}.drhico .sym{width:18px;height:18px}
 .hchid button .hchico,.hchid button .hchico .sym,.drhico,.drhico .sym{color:var(--hc,var(--ac))!important}
+/* weather off: the clock and date sit in the middle of the card */
+.wxcard.wxoff .wxclock{align-items:center;text-align:center}
