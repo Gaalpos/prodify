@@ -1225,6 +1225,7 @@ const SETS=()=>[
  ...homeList().map(id=>{const x=homeDefs().find(y=>y[0]===id);return[`${x[1]} card`,'home cards dashboard show hide',()=>plainRow(dndRow('home',id,x[1]+' (Home card)',!homeOff().includes(id),false,x[2]&&!secOn(x[2])?'· its section is off':'')),'raw']}),
  ['Backups','backup restore daily automatic copy safety snapshot export',()=>backupSettings().replace(/^<section><h2>Backups<\/h2>/,'').replace(/<\/section>$/,''),'raw'],
  ['Keyboard shortcuts','keyboard shortcuts keys hotkeys go to quick capture help',()=>`<button class="g" data-act="kbOpen">Show keyboard shortcuts</button>`],
+ ['Help and feedback','help docs documentation bug report problem issue feature request idea suggestion feedback contact support',()=>helpLinks(),'raw'],
  ['Run setup again','setup onboarding welcome tour start features choose sections wizard',()=>`<button class="g" data-act="onbStart">Run setup again</button>`],
  ['Users','users people profiles family switch user multi multiple accounts add remove who is using',()=>usersSettings().replace(/^<section class="usersec"><h2>Users<\/h2>/,'').replace(/<\/section>$/,''),'raw'],
  ...(TAURI?[['Backup folder','backup folder mirror copy second drive usb external disk',()=>mirSection().replace(/^<p class="slab">[^<]*<\/p>/,''),'raw']]:[]),
@@ -2168,6 +2169,8 @@ let ONB=null;
 const onbSteps=()=>{if(ONB&&ONB.accStep===undefined)ONB.accStep=!ACCT&&!cloudOn();return ['welcome',...(ONB&&ONB.accStep?['account']:[]),...ONBF.map(f=>f[0]),'look','connect','done']};
 // Shows setup on first launch. Off while developing; set to true before building a release.
 const ONB_AUTO=false;
+// The hosted web app (a browser on any address but this computer) always offers setup on the first visit.
+const WEBAPP=!TAURI&&!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 function onbShow(){let o=$('onb');if(!ONB){if(o)o.remove();document.body.classList.remove('onboarding');return}
  if(!o){o=document.createElement('div');o.id='onb';o.className='onb';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label','Set up Prodify');document.body.appendChild(o)}
  document.body.classList.add('onboarding');const st=onbSteps(),i=Math.max(0,Math.min(ONB.i,st.length-1)),id=st[i],n=ONBF.length,fi=ONBF.findIndex(f=>f[0]===id);
@@ -2203,7 +2206,7 @@ const onbPw=(two,lab)=>`${L(lab||'Password')}<input type="password" id="onbpw" v
 function onbAccBody(){const A=onbA(),dis=A.busy?'disabled':'',local=A.mode==='local';
  if(A.step==='rk')return `${lineIco('M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z').replace('class="sym"','class="sym onbkey"')}<h1>Your recovery key</h1><p class="onbdesc">Write it down or keep it somewhere safe. If you forget your password, it’s the only way back in${ACCT&&ACCT.enc?': without either, nobody can open your encrypted data':''}. It isn’t shown again.</p><p class="rkey" data-notr>${esc(ACCRK)}</p><div class="row" style="margin:0"><button class="g" data-act="accCopyRk">Copy</button></div><div class="onbnav"><button class="b onbbig" data-act="onbRkDone">I’ve saved it${lineIco('M9 5l7 7-7 7')}</button></div>`;
  const cards=`<div class="onbacc" role="radiogroup" aria-label="Account type">
-<button class="onbopt ${local?'on':''}" role="radio" aria-checked="${local}" data-act="onbAcc" data-val="local" ${dis}><span class="onboptico">${lineIco('M4 5h16v11H4zM9 20h6M12 16v4')}</span><span class="onbopttx"><b>Local account <span class="onbtag">Default · Free forever</span></b><span class="meta">Everything stays on this ${TAURI?'device':'browser'}. No sign-up, works offline. Add a password and encryption if you like.</span></span><span class="onbradio"></span></button>
+<button class="onbopt ${local?'on':''}" role="radio" aria-checked="${local}" data-act="onbAcc" data-val="local" ${dis}><span class="onboptico">${lineIco('M4 5h16v11H4zM9 20h6M12 16v4')}</span><span class="onbopttx"><b>Local account <span class="onbtag">Default · Free forever</span></b><span class="meta">Everything stays ${TAURI?'on this device':'in this browser'}. No sign-up, works offline. Add a password and encryption if you like.</span></span><span class="onbradio"></span></button>
 <button class="onbopt ${local?'':'on'}" role="radio" aria-checked="${!local}" data-act="onbAcc" data-val="cloud" ${dis}><span class="onboptico">${lineIco('M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.1 9.3 4.5 4.5 0 0 0 7 18z')}</span><span class="onbopttx"><b>Prodify Cloud <span class="onbtag plus">Sync</span></b><span class="meta">Sync across your devices with encrypted cloud storage. Start free, and upgrade for more space.</span>
 <span class="onbplans"><span><b>Free</b>100 MB</span><span><b>Basic</b>5 GB<em>Subscription</em></span><span><b>Pro</b>50 GB<em>Subscription</em></span></span></span><span class="onbradio"></span></button></div>`;
  let more='',next='';
@@ -3412,7 +3415,7 @@ function dayDetail(d,T,E,dd){const out=[],tk=T.filter(x=>x.due===d),ev=evOn(E,d)
    to copy their files there or just switch; pending saves are finished first, then the app reloads from the new folder. */
 let pendDir=null,dirBusy=false;
 const atDefault=()=>!BOOT.default_dir||BOOT.dir===BOOT.default_dir;
-const storageBody=()=>!TAURI?'<p class="meta" style="margin:0">In this browser preview everything is stored inside the browser. In the desktop app you can choose any folder on your computer; the default is ~/Prodify.</p>'
+const storageBody=()=>!TAURI?'<p class="meta" style="margin:0">In the web app everything is stored inside this browser. Sign in to Prodify Cloud to keep a copy and sync it with your other devices. In the desktop app you can choose any folder on your computer; the default is ~/Prodify.</p>'
  :`<p class="meta" style="margin:0 0 6px">Your notes, journal, tasks, lists and photos are files in${atDefault()?' the default folder':' this folder'}:</p><p class="path">${esc(BOOT.dir||'')}</p>
 ${pendDir?`<div class="callout"><p style="margin:0 0 4px">Switch to <span class="path inline">${esc(pendDir)}</span>?</p><p class="meta" style="margin:0 0 10px">Copying never overwrites files already in that folder, and your current folder is left as it is.</p>
 <div class="row" style="margin:0"><button class="b" data-act="dirGo" data-copy="1" ${dirBusy?'disabled':''}>Copy my files there and switch</button><button class="g" data-act="dirGo" data-copy="0" ${dirBusy?'disabled':''}>Switch without copying</button><button class="x" data-act="dirCancel" ${dirBusy?'disabled':''}>Cancel</button></div></div>`
@@ -3524,10 +3527,12 @@ function setSplit(){const t=document.createElement('template'),by={};t.innerHTML
 const setTiles=by=>`<div class="setgrid">${SETGROUPS.map(([id,l,ic,em,,d])=>{const vis=(by[id]||[]).filter(el=>!el.hidden);if(!vis.length)return '';
  return `<button class="settile" data-act="setGroup" data-v="${id}"><span class="setico">${uiIco(ic,em)}</span><span class="settxt"><b>${l}</b><span class="meta">${d}</span></span>${lineIco('M9 5l7 7-7 7')}</button>`}).join('')}</div>`;
 // The installed version, shown at the bottom right of Settings (the desktop and phone apps report it; the preview says so).
-let APPVER='';try{if(TAURI&&window.__TAURI__.app)window.__TAURI__.app.getVersion().then(v=>{APPVER=v;if(view==='settings')rerenderKeep()}).catch(()=>{})}catch(e){}
-const verLine=()=>`<p class="appver" data-notr>Prodify ${APPVER?esc(APPVER):TAURI?'':'· preview'}</p>`;
+let APPVER=TAURI?'':String(window.PRODIFY_VERSION||'');try{if(TAURI&&window.__TAURI__.app)window.__TAURI__.app.getVersion().then(v=>{APPVER=v;if(view==='settings')rerenderKeep()}).catch(()=>{})}catch(e){}
+const verLine=()=>`<p class="appver" data-notr>Prodify ${APPVER?esc(APPVER):''}${TAURI?'':WEBAPP?' · web':' · preview'}</p>`;
 // The main Settings page ends with "Run setup again" on the left and the version on the right.
-V.settings=()=>{const page=V.settingsPage();return page+(SETG||setQ.trim()?verLine():`<div class="setfoot"><button class="g" data-act="onbStart">${lineIco('M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4')}Run setup again</button>${verLine()}</div>`)};
+const HELPL=[['Docs','https://gaalpos.github.io/prodify-web/docs/'],['Report a bug','https://gaalpos.github.io/prodify-web/feedback/#bug'],['Request a feature','https://gaalpos.github.io/prodify-web/feedback/#feature']];
+const helpLinks=()=>`<span class="sethelp">${HELPL.map(([l,u])=>`<a href="${u}" data-act="olink" data-v="${u}">${l}</a>`).join('')}</span>`;
+V.settings=()=>{const page=V.settingsPage();return page+(SETG||setQ.trim()?verLine():`<div class="setfoot"><button class="g" data-act="onbStart">${lineIco('M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4')}Run setup again</button>${helpLinks()}${verLine()}</div>`)};
 V.settingsPage=()=>{if(SETG&&!setQ.trim()){const g=SETGROUPS.find(x=>x[0]===SETG),by=setSplit();if(g)return `<div class="lnav">${backBtn('setGroup','Back to settings','Settings')}</div><h1 class="h1i">${uiIco(g[2],g[3])}${g[1]}</h1>${(by[g[0]]||[]).map(el=>{const h=el.querySelector('h2');if(h&&h.textContent.trim()===g[1])h.remove();return el.outerHTML}).join('')}`;SETG=null}
  return `<h1>Settings</h1><p class="sub">Saved ${TAURI?'on this computer':'in this browser'}. Your notes and journal are not affected by these.</p>
 <div class="hsearch setsearch secsearch">${sym('magnifying-glass')}<input id="setq" value="${esc(setQ)}" placeholder="Search settings" aria-label="Search settings" autocomplete="off">${setQ?'<button class="x" data-act="setqClear" aria-label="Clear search">Clear</button>':''}</div>
@@ -5260,7 +5265,7 @@ document.addEventListener('pointerdown',e=>{if(e.target.type==='range')rngShow(e
 document.addEventListener('focusout',e=>{if(e.target.type==='range')rngHide()},true);
 new MutationObserver(()=>{if(rngRaf)return;rngRaf=requestAnimationFrame(()=>{rngRaf=0;document.querySelectorAll('input[type=range]').forEach(rngPaint)})}).observe(document.body,{childList:true,subtree:true});
 // The lock screen, user picker and setup open once the whole file has run (they use parts defined further down).
-queueMicrotask(()=>{if(WHO)whoShow();else if(PWLOCK)lockShow();if(ONB_AUTO&&!CFG.onboarded){ONB={i:0};onbShow()}
+queueMicrotask(()=>{if(WHO)whoShow();else if(PWLOCK)lockShow();if((ONB_AUTO||WEBAPP)&&!CFG.onboarded){ONB={i:0};onbShow()}
 // A fresh user just opened: carry on creating their account (in setup, or in Settings).
 {let fr='';try{fr=sessionStorage.getItem('prodify.fresh')||'';sessionStorage.removeItem('prodify.fresh')}catch(e){}
  if(fr==='onb'||fr==='onb-cloud'){ONB={i:1};if(fr==='onb-cloud')onbA().mode='cloud';onbShow()}else if(fr==='settings'||fr==='settings-cloud'){const cl=fr==='settings-cloud';view='settings';SETG='account';accKind=cl?'cloud':'local';accFresh=false;accNameDraft=ME?ME.name:'';setTimeout(()=>{toast(cl?'This is your new, empty space. Sign in or create its cloud account.':'This is your new, empty space. Create its account.');const i=$(cl?'cloudemail':'accpw');if(i)i.focus()},300)}}});setInterval(showRem,15000);setTimeout(()=>{try{bdRemind()}catch(e){}try{bkAuto()}catch(e){}},2000);setInterval(()=>{try{bkAuto()}catch(e){}},3600000);setInterval(()=>{try{bdRemind()}catch(e){}},600000);try{if(window.claude&&claude.use){claude.use('downloads').then(d=>{DL=d}).catch(()=>{});claude.use('sample').then(s=>{SAMPLE=s;if(!qBusy)keepRender()}).catch(()=>{})}}catch(e){}

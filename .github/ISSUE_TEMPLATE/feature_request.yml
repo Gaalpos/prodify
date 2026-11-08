@@ -1,0 +1,42 @@
+name: Request a feature
+description: An idea that would make Prodify better for you.
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [open requests](https://gaalpos.github.io/prodify-web/feedback/#feature) first. If your idea is already there, add a 👍 to it instead: the most-liked ideas get looked at first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe the problem or the moment where Prodify falls short, not only the solution.
+      placeholder: I'd like to see my habits for the whole year at a glance, so I can spot the weeks I slipped.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: Your idea for a solution. Sketches and examples from other apps are welcome.
+  - type: dropdown
+    id: section
+    attributes:
+      label: Section
+      options:
+        - Home
+        - Notes
+        - Journal
+        - Tasks
+        - Projects
+        - Habits
+        - Health
+        - Collections
+        - Calendar
+        - Insights
+        - Storage
+        - Music
+        - Settings
+        - Prodify Cloud / sync
+        - Something new
