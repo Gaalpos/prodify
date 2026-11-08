@@ -2828,3 +2828,4 @@ input[type=range]:disabled{opacity:.45;cursor:default}
 .chip.tagc:has(>.cx){padding-right:3px!important}
 .chip.tagc>.cx{padding:0 9px 0 4px;border-radius:0}
 button.chip.tagc{padding:3px 18px 3px 11px}
+.nhnav{display:inline-flex;gap:2px;margin-right:4px}.nhnav .rbtn:disabled{opacity:.35;cursor:default}
