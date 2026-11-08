@@ -17,3 +17,5 @@ key.properties
 cloud/.dev.vars
 cloud/.wrangler/
 cloud/node_modules/
+cloud/web/
+cloud/.release/

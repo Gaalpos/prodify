@@ -2,6 +2,12 @@
 
 The sync server behind Prodify Plus: a Cloudflare Worker with a D1 database (users, sign-in codes, sessions, the object index) and an R2 bucket (the objects themselves).
 
+It also serves everything the public website needs, so the app's repository can stay private:
+
+- **The web app** at `/app/`: a copy of the app's `src/`, made by `scripts/web.mjs`.
+- **Downloads** at `/download/linux`, `/download/windows` and `/download/android` (always the latest release) and `/releases/latest` (its version and files), from R2 under `releases/`.
+- **The feedback board** at `/feedback`: bug reports and ideas from the website, with votes, stored in D1 (`src/public.js`).
+
 The app encrypts everything before it uploads it, including file names. The server only ever stores scrambled bytes and can't read anyone's notes.
 
 ## Plans
@@ -41,14 +47,45 @@ The server runs on `http://localhost:8787`. In the app, open Settings → Accoun
 7. Deploy: `npm run deploy`. Wrangler prints the address, for example `https://prodify-cloud.<you>.workers.dev`.
 8. In the app, put that address in `CLOUD_DEFAULT` in `src/app.js`, so users don't have to enter it. If you use your own domain instead of `workers.dev`, also add it to `connect-src` in `src-tauri/tauri.conf.json`.
 
+## Publish the web app
+
+```bash
+npm run deploy:web
+```
+
+This copies the app's current `src/` into `web/app/` and deploys. A plain `npm run deploy` keeps the web app that's already in `web/app/`, so a server fix doesn't also publish unfinished app changes.
+
+## Publish a release
+
+After building, upload the files. The website's Download buttons switch to them as soon as it finishes:
+
+```bash
+npm run release -- 1.18.3 \
+  ../src-tauri/target/release/bundle/deb/Prodify_1.18.3_amd64.deb \
+  ../src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Prodify_1.18.3_x64-setup.exe \
+  ../src-tauri/gen/android/app/build/outputs/apk/universal/release/Prodify_1.18.3_arm64.apk
+```
+
+## Feedback
+
+Reports and ideas sent from the website's feedback page show up on its public board right away. Emails people leave are never shown.
+
+- **Email alerts**: `npx wrangler secret put FEEDBACK_TO` with the address that should get one email per report (sent through Resend, like sign-in codes). Reply to the email to answer the sender, if they left an address.
+- **Read everything**, emails included: `ADMIN_SECRET=… npm run feedback`
+- **Change a status**: `ADMIN_SECRET=… npm run feedback -- 12 planned` (open, planned, done, or hidden to take it off the board)
+
+Each person can send 5 an hour, and votes count once per person (by a hash of their IP address, never the address itself).
+
 ## Update an existing server
 
-Passwords and two-step verification need new database columns. On a server set up before them, update the database once, then deploy:
+New features sometimes need new database tables. On a server set up before the feedback board, update the database once, then deploy:
 
 ```bash
 npm run db:migrate:remote
-npm run deploy
+npm run deploy:web
 ```
+
+(Servers from before passwords and two-step verification first need `migrations/0002_password_2fa.sql`: `npx wrangler d1 execute prodify-cloud --remote --file migrations/0002_password_2fa.sql`.)
 
 Locally, run `npm run db:migrate:local` before `npm run dev`.
 

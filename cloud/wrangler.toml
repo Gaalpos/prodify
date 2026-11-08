@@ -14,3 +14,10 @@ bucket_name = "prodify-cloud"
 
 [vars]
 MAIL_FROM = "Prodify <login@gaalpos.com>"
+
+# The web app: the app's src/ copied into web/app/ by scripts/web.mjs (npm run deploy:web), served at /app/.
+# Files that exist are served as they are; every other request (the sync API, downloads, feedback) reaches the worker.
+[assets]
+directory = "./web"
+html_handling = "auto-trailing-slash"
+not_found_handling = "none"

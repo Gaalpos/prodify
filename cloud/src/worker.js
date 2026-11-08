@@ -2,7 +2,11 @@
    The app encrypts everything before upload (contents and names), so this server only ever handles opaque bytes.
    It signs people in with a password or an emailed code, plus an authenticator code when two-step verification is
    on, keeps each user's objects with a revision number for safe concurrent
-   edits, tells devices what changed since they last looked, and enforces the storage of each plan. */
+   edits, tells devices what changed since they last looked, and enforces the storage of each plan.
+   It also serves the web app (static files in web/, see wrangler.toml) and the website's downloads and feedback
+   board (public.js). */
+
+import { publicRoute } from './public.js';
 
 const MB = 1024 * 1024, GB = 1024 * MB;
 const PLANS = { free: 100 * MB, basic: 5 * GB, pro: 50 * GB };
@@ -277,11 +281,13 @@ async function adminPlan(req, env) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const url = new URL(req.url), p = url.pathname;
     try {
       if (p === '/' && req.method === 'GET') return json({ service: 'Prodify Cloud', ok: true });
+      const pub = await publicRoute(req, env, ctx, url, { json, fail, sha, CORS });
+      if (pub) return pub;
       if (p === '/auth/start' && req.method === 'POST') return await authStart(req, env);
       if (p === '/auth/verify' && req.method === 'POST') return await authVerify(req, env);
       if (p === '/auth/login' && req.method === 'POST') return await authLogin(req, env);
