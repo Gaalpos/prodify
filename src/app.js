@@ -2497,7 +2497,7 @@ const newListModal=()=>{const l=LD,s=symbols();
 <div class="sbody"><div class="scard ldhero"><span class="ldbig">${lIcon(l)}</span><input id="ldname" value="${esc(l.name)}" placeholder="List name" aria-label="List name" autocomplete="off"></div>
 <div class="scard"><div class="swrow"><span><span class="lri" style="background:${l.color}">${s?sym('push-pin'):'📌'}</span>Pinned</span>${swBtn(l.pinned==='true','data-act="ldPin"','Pinned')}</div></div>
 <div class="scard"><div class="ldgrid">${LCOLORS.map(c=>`<button class="ldsw ${l.color===c?'on':''}" data-act="ldColor" data-val="${c}" style="--c:${c}" aria-label="Color ${c}" aria-pressed="${l.color===c}"></button>`).join('')}${swCustom(l.color,'data-ldcolor','ldsw')}</div></div>
-<div class="scard ldpick">${picker('newlist',l.emoji)}</div>
+<div class="scard ldpick">${picker('newlist',l.emoji).replace(/<span style="flex:1"><\/span><button class="b" data-act="icoDone">Done<\/button>/,'')}</div>
 </div></div>`};
 const tasksHome=()=>{const ts=tasks(),ls=allLists(),pin=ls.filter(l=>l.pinned==='true'),rest=ls.filter(l=>l.pinned!=='true');
  return `<div class="lnav"><h1 style="margin:0">Tasks</h1><button class="circ" data-act="newList" aria-label="New list" title="New list">${lineIco('M12 5v14M5 12h14')}</button></div>${pin.length?`<div class="ntabs ltabs">${pin.map(l=>lcard(l,ts)).join('')}</div>`:''}
