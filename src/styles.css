@@ -2835,3 +2835,50 @@ button.chip.tagc{padding:3px 18px 3px 11px}
 .hchid button .hchico,.hchid button .hchico .sym,.drhico,.drhico .sym{color:var(--hc,var(--ac))!important}
 /* weather off: the clock and date sit in the middle of the card */
 .wxcard.wxoff .wxclock{align-items:center;text-align:center}
+
+/* Home clock styles (.ck-<style> on .wxclock) */
+.wxclock .cktime{font-size:44px;line-height:1.05;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.wxclock .ckap{font-size:.42em;font-weight:600;margin-left:6px;opacity:.7;letter-spacing:0}
+/* Modern: light, airy numbers; the date small, spaced and in the accent */
+.ck-modern .cktime{font-size:54px;font-weight:300;letter-spacing:-.03em}
+.ck-modern .ckdate{text-transform:uppercase;letter-spacing:.14em;font-size:11.5px;font-weight:700;color:var(--ac)}
+/* Digital: an LCD panel with the unlit segments faintly behind the time */
+.ck-digital .cklcd{display:inline-flex;align-items:baseline;gap:4px;padding:8px 14px;border-radius:12px;background:color-mix(in srgb,var(--ink) 7%,transparent);border:1px solid var(--line)}
+.ck-digital .cktime{position:relative;font-family:ui-monospace,'JetBrains Mono',monospace;font-weight:700;font-size:44px;letter-spacing:.04em;color:var(--ac)}
+.ck-digital .ckghost{position:absolute;inset:0;opacity:.1}.ck-digital .ckreal{position:relative}
+.ck-digital .ckap{color:var(--ac)}
+.ck-digital .ckdate{margin-top:6px}
+/* Analog: a face with hour, minute and second hands */
+.wxclock.ck-analog{flex-direction:row;align-items:center;gap:14px}
+.ckface{width:92px;height:92px;flex:none}
+.ckrim{fill:color-mix(in srgb,var(--ink) 5%,transparent);stroke:var(--line);stroke-width:2}
+.cktick{stroke:var(--mut);stroke-width:1.5;stroke-linecap:round}.cktick.big{stroke:var(--ink);stroke-width:2.5}
+.ckh{stroke:var(--ink);stroke-width:4.5;stroke-linecap:round}.ckm{stroke:var(--ink);stroke-width:3;stroke-linecap:round}
+.cks{stroke:var(--ac);stroke-width:1.4;stroke-linecap:round}.ckpin{fill:var(--ac)}
+.ck-analog .ckside{display:flex;flex-direction:column;gap:2px}.ck-analog .cktime{font-size:22px}
+/* Flip: each digit on its own tile with a fold line */
+.ckflip{display:flex;align-items:center;gap:4px}
+.ckflip>span{position:relative;display:grid;place-items:center;width:34px;height:48px;border-radius:8px;background:color-mix(in srgb,var(--ink) 10%,var(--sf));font-size:32px;font-weight:700;font-variant-numeric:tabular-nums}
+.ckflip>span::after{content:'';position:absolute;left:0;right:0;top:50%;height:1px;background:color-mix(in srgb,var(--bg) 70%,transparent)}
+.ckflip>i{font-style:normal;font-size:28px;font-weight:700;opacity:.6;margin:0 1px}
+.ckflip .ckap{align-self:flex-end;margin-left:4px}
+.ck-flip .ckdate{margin-top:8px}
+/* Minimal: small and quiet */
+.ck-minimal .cktime{font-size:26px;font-weight:600;color:var(--mut)}
+/* Words: the time spelled out */
+.wxclock .ckwords{font-size:24px;line-height:1.25;font-weight:600;letter-spacing:-.01em}.ckwords em{font-style:normal;color:var(--ac)}
+/* Elegant: serif italic */
+.ck-elegant .cktime{font-family:Literata,Georgia,serif;font-style:italic;font-weight:500;font-size:50px;letter-spacing:-.01em}
+.ck-elegant .ckdate{font-family:Literata,Georgia,serif;font-style:italic;font-size:14px}
+/* Outline: hollow numbers drawn in the accent */
+.ck-outline .cktime{font-size:56px;font-weight:800;color:transparent;-webkit-text-stroke:1.6px var(--ac)}
+.ck-outline .ckap{-webkit-text-stroke:0;color:var(--ac)}
+/* Stacked: hours over minutes, the date beside them */
+.wxclock.ck-stacked{flex-direction:row;align-items:center;gap:14px}
+.ckstack{display:flex;flex-direction:column;line-height:.9}.ckstack b{font-size:44px;font-weight:800;font-variant-numeric:tabular-nums}.ckstack b+b{color:var(--ac)}
+.ck-stacked .ckside{display:flex;flex-direction:column;gap:2px}.ck-stacked .ckday{color:var(--ink);font-weight:700;font-size:15px}
+/* centered when weather is off */
+.wxcard.wxoff .wxclock.ck-analog,.wxcard.wxoff .wxclock.ck-stacked{justify-content:center;text-align:left}
+.wxcard.wxoff .ck-analog .ckside,.wxcard.wxoff .ck-stacked .ckside{align-items:flex-start}
+.wxcard.wxoff .ckflip,.wxcard.wxoff .cklcd{justify-content:center}
+.ctx .ctxtog{display:flex;align-items:center;justify-content:space-between;gap:12px}.ctx .ctxtog .sw{pointer-events:none;flex:none}

@@ -840,7 +840,7 @@ const hcSec=id=>id.startsWith('cc:')?'collections':id.startsWith('tc:')?'tasks':
 const hcKey=()=>boardMode()?'boardColors':'homeColors',hcMap=()=>(boardMode()&&CFG.boardColors?CFG.boardColors:CFG.homeColors)||{};
 const hcOwn=id=>hcMap()[id]||'',hcColor=id=>hcOwn(id)||secColor(hcSec(id));
 const homeCtx=()=>{const id=ctxK.slice(3),own=hcOwn(id),col=hcColor(id);
- return `<p class="ctxlab">Card color</p><div class="ctxsw">${LCOLORS.map(c=>`<button class="lsw ${own===c?'on':''}" data-ctx="hccol" data-v="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${own===c}"></button>`).join('')}${swCustom(own&&!LCOLORS.includes(own)?own:'',`data-homecolor="${esc(id)}"`,'lsw')}</div>${own?'<button role="menuitem" data-ctx="hcreset">Default color</button>':''}<hr class="ctxhr">${id==='weather'?`<button role="menuitemcheckbox" aria-checked="${CFG.wxShow!==false}" data-ctx="hcwx"><span class="ctxchk">${CFG.wxShow!==false?'✓':''}</span>Show weather</button>`:''}<button role="menuitem" data-ctx="hcedit">Customize Home…</button><button role="menuitem" data-ctx="hchide">Hide this card</button>`};
+ return `<p class="ctxlab">Card color</p><div class="ctxsw">${LCOLORS.map(c=>`<button class="lsw ${own===c?'on':''}" data-ctx="hccol" data-v="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${own===c}"></button>`).join('')}${swCustom(own&&!LCOLORS.includes(own)?own:'',`data-homecolor="${esc(id)}"`,'lsw')}</div>${own?'<button role="menuitem" data-ctx="hcreset">Default color</button>':''}<hr class="ctxhr">${id==='weather'?`<p class="ctxlab">Clock style</p>${CLOCKS.map(([v,l])=>`<button role="menuitemradio" aria-checked="${clockSt()===v}" data-ctx="hcclk" data-v="${v}"><span class="ctxchk">${clockSt()===v?'✓':''}</span>${l}</button>`).join('')}<hr class="ctxhr">`:''}${id==='weather'?`<button role="menuitemcheckbox" class="ctxtog" aria-checked="${CFG.wxShow!==false}" data-ctx="hcwx"><span>Show weather</span><span class="sw ${CFG.wxShow!==false?'on':''}" aria-hidden="true"><i></i></span></button><hr class="ctxhr">`:''}<button role="menuitem" class="danger" data-ctx="hchide">Hide this card</button>`};
 // A Home card's opening tag: its color (--cc) and classes added to whatever style/class it already has.
 const hcAttrs=(a,id)=>{const c=hcColor(id),cl=[homeEdit?'dragcard':'',hcOwn(id)?'hcolored':''].filter(Boolean).join(' ');
  a=/style="/.test(a)?a.replace('style="',`style="--cc:${c};`):a+` style="--cc:${c}"`;if(cl)a=/class="/.test(a)?a.replace('class="',`class="${cl} `):a+` class="${cl}"`;return a};
@@ -1186,6 +1186,7 @@ const SETS=()=>[
  ['Collections API keys','tmdb rawg movies games books series anime key connections catalog',colSettings],
  ['Commands','slash / shortcuts keywords words note task event project',cmdSettings],
  ['Where your data is kept','storage folder files location directory data save path disk vault app storage database markdown sqlite private inside',()=>(STORE_DB?'':storageBody())+storeModeBody(),'raw'],
+ ['Clock style','clock style home time classic modern digital analog flip minimal words elegant outline stacked watch',()=>seg('clockStyle',CLOCKS,clockSt())],
  ['Show weather on Home','weather show hide toggle forecast home card time clock',()=>swRow('Show weather on Home','wxShow',CFG.wxShow!==false)],
  ['Weather city','weather city location town forecast temperature home card time clock',()=>wxSettings()],
  ['Your name','greeting',()=>`<input id="sname" value="${esc(CFG.name)}" placeholder="Optional" style="max-width:260px">`],
@@ -1384,9 +1385,31 @@ async function wxFind(q){q=q.trim();if(!q){CFG.weather=null;WX=null;saveCfg();re
   if(!g){toast(`No city found for “${q}”`);return}CFG.weather={name:g.name,admin:g.admin1||'',country:g.country||'',lat:+g.latitude.toFixed(3),lon:+g.longitude.toFixed(3)};WX=null;saveCfg();toast(`Weather city: ${g.name}${g.country?', '+g.country:''}`);render();wxLoad(true)}
  catch(e){toast('Couldn’t look up that city. Check your connection.')}}
 const clockNow=()=>{const d=new Date();return tf(pad(d.getHours())+':'+pad(d.getMinutes()))};
+/* Home clock styles (CFG.clockStyle; right-click the clock card, or Settings). Each style draws the inside of .wxclock;
+   the tick redraws it when the minute changes (the analog one every second, for its seconds hand). */
+const CLOCKS=[['classic','Classic'],['modern','Modern'],['digital','Digital'],['analog','Analog'],['flip','Flip'],['minimal','Minimal'],['words','Words'],['elegant','Elegant'],['outline','Outline'],['stacked','Stacked']];
+const clockSt=()=>CLOCKS.some(c=>c[0]===CFG.clockStyle)?CFG.clockStyle:'classic';
+// "14:05" or "2:05 PM" → {h:'14',m:'05',ap:''} / {h:'2',m:'05',ap:'PM'}
+const clockParts=()=>{const t=clockNow(),m=t.match(/^(\d{1,2}):(\d{2})\s*(.*)$/)||[0,t,'',''];return {h:m[1],m:m[2],ap:m[3]||''}};
+function clockWords(){const d=new Date(),es=CFG.lang==='es',H=d.getHours(),M=d.getMinutes(),r=Math.round(M/5)*5%60,h=(r>30?H+1:H)%24,h12=h%12||12;
+ const EN=['twelve','one','two','three','four','five','six','seven','eight','nine','ten','eleven'],ES=['doce','una','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once'];
+ if(es){const n=ES[h12%12],art=h12===1?'Es la':'Son las',p={0:'en punto',5:'y cinco',10:'y diez',15:'y cuarto',20:'y veinte',25:'y veinticinco',30:'y media',35:'menos veinticinco',40:'menos veinte',45:'menos cuarto',50:'menos diez',55:'menos cinco'}[r];return `${art} ${n} <em>${p}</em>`}
+ const n=EN[h12%12],p={0:`<em>${n}</em> o’clock`,5:`five past <em>${n}</em>`,10:`ten past <em>${n}</em>`,15:`quarter past <em>${n}</em>`,20:`twenty past <em>${n}</em>`,25:`twenty-five past <em>${n}</em>`,30:`half past <em>${n}</em>`,35:`twenty-five to <em>${n}</em>`,40:`twenty to <em>${n}</em>`,45:`quarter to <em>${n}</em>`,50:`ten to <em>${n}</em>`,55:`five to <em>${n}</em>`}[r];
+ return `It’s ${p}`}
+function clockInner(st){const P=clockParts(),date=fmt(TD(),{weekday:'long',month:'long',day:'numeric'}),dm=`<span class="meta ckdate">${date}</span>`,ap=P.ap?`<span class="ckap">${P.ap}</span>`:'';
+ if(st==='analog'){const d=new Date(),s=d.getSeconds(),m=d.getMinutes()+s/60,h=(d.getHours()%12)+m/60;
+  return `<svg class="ckface" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" class="ckrim"/>${[...Array(12)].map((_,i)=>`<line x1="50" y1="${i%3?7:6}" x2="50" y2="${i%3?11:14}" transform="rotate(${i*30} 50 50)" class="cktick${i%3?'':' big'}"/>`).join('')}
+<line x1="50" y1="50" x2="50" y2="27" class="ckh" transform="rotate(${h*30} 50 50)"/><line x1="50" y1="50" x2="50" y2="15" class="ckm" transform="rotate(${m*6} 50 50)"/><line x1="50" y1="56" x2="50" y2="12" class="cks" transform="rotate(${s*6} 50 50)"/><circle cx="50" cy="50" r="3" class="ckpin"/></svg><div class="ckside"><b class="cktime">${clockNow()}</b>${dm}</div>`}
+ if(st==='digital')return `<div class="cklcd"><b class="cktime"><span class="ckghost" aria-hidden="true">${P.h.replace(/\d/g,'8')}:88</span><span class="ckreal">${P.h}:${P.m}</span></b>${ap}</div>${dm}`;
+ if(st==='flip')return `<div class="ckflip">${[...P.h].map(c=>`<span>${c}</span>`).join('')}<i>:</i>${[...P.m].map(c=>`<span>${c}</span>`).join('')}${ap}</div>${dm}`;
+ if(st==='words')return `<b class="ckwords">${clockWords()}</b>${dm}`;
+ if(st==='stacked')return `<div class="ckstack"><b>${P.h}</b><b>${P.m}</b></div><div class="ckside">${ap}<span class="meta ckday">${fmt(TD(),{weekday:'long'})}</span><span class="meta">${fmt(TD(),{month:'long',day:'numeric'})}</span></div>`;
+ if(st==='minimal')return `<b class="cktime">${clockNow()}</b><span class="meta ckdate">${fmt(TD(),{weekday:'short',month:'short',day:'numeric'})}</span>`;
+ return `<b class="cktime">${P.h}:${P.m}${ap}</b>${dm}`}
+const clockKey=st=>st==='analog'?new Date().getSeconds()+':'+clockNow():clockNow()+'|'+TD();
 // With Show weather off (CFG.wxShow) the card is just the clock and date, and no forecast is fetched.
 function wxCard(){const c=CFG.wxShow!==false&&CFG.weather,d=new Date();if(c)wxLoad();
- const clock=`<div class="wxclock"><b id="hclock">${clockNow()}</b><span class="meta">${fmt(TD(),{weekday:'long',month:'long',day:'numeric'})}</span></div>`;
+ const st=clockSt(),clock=`<div class="wxclock ck-${st}" id="hclockw" data-k="${esc(clockKey(st))}" title="Right-click to change the clock style">${clockInner(st)}</div>`;
  if(CFG.wxShow===false)return `<section class="wxcard wxoff">${clock}</section>`;
  if(!c)return `<section class="wxcard">${clock}<div class="wxset"><span class="meta">Add your city to see the weather here.</span><button class="g" data-act="wxSet">Set city</button></div></section>`;
  const W=WX&&WX.lat===c.lat&&WX.lon===c.lon?WX:null;
@@ -1395,7 +1418,7 @@ function wxCard(){const c=CFG.wxShow!==false&&CFG.weather,d=new Date();if(c)wxLo
  return `<section class="wxcard">${clock}<div class="wxnow"><span class="wxico">${sym(i.ico)}</span><div class="wxtemp"><b>${wxDeg(cu.temperature_2m)}</b><span>${i.label}</span></div><div class="wxmeta meta"><span data-notr>${sym('map-pin')}${esc(c.name)}</span><span>Feels like ${wxDeg(cu.apparent_temperature)}</span><span>High ${wxDeg(dl.temperature_2m_max[0])} · Low ${wxDeg(dl.temperature_2m_min[0])}</span></div></div>
 <div class="wxdays">${[1,2,3].map(k=>{const di=wxInfo(dl.weather_code[k]);return `<div title="${di.label}"><span class="meta">${DN[pd(dl.time[k]).getDay()]}</span>${sym(di.ico)}<b>${wxDeg(dl.temperature_2m_max[k])}</b><span class="meta">${wxDeg(dl.temperature_2m_min[k])}</span>${dl.precipitation_probability_max&&dl.precipitation_probability_max[k]>=30?`<span class="wxrain">${dl.precipitation_probability_max[k]}%</span>`:''}</div>`}).join('')}</div></section>`}
 document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='wcity'&&e.key==='Enter'){e.preventDefault();wxFind(e.target.value)}});
-setInterval(()=>{const c=$('hclock');if(c){const n=clockNow();if(c.textContent!==n)c.textContent=n}if(view==='today'&&CFG.weather&&WX&&Date.now()-WX.at>20*60000&&!document.hidden)wxLoad()},1000);
+setInterval(()=>{const c=$('hclockw');if(c){const st=clockSt(),k=clockKey(st);if(c.dataset.k!==k){c.dataset.k=k;c.innerHTML=clockInner(st)}}if(view==='today'&&CFG.weather&&WX&&Date.now()-WX.at>20*60000&&!document.hidden)wxLoad()},1000);
 /* Home Board (Settings → Home layout, or the board button on Home): instead of columns, cards float anywhere on a
    whiteboard and can be dragged and resized, next to sticky notes, pinned messages and images from Storage.
    - Positions live in CFG.homeBoard = {items: {bid: {x, y, w, h, z, ...}}, z} (bid: card:<id>, note:<key>, msg:<id>, img:<uid>).
@@ -3435,7 +3458,7 @@ async function switchFolder(copy){const path=pendDir;if(!path)return;if(path===B
 const swBtn=(on,attrs,label)=>`<button class="sw ${on?'on':''}" role="switch" aria-checked="${!!on}" aria-label="${esc(label||'')}" ${attrs}><i></i></button>`;
 const tog=(s,on,label)=>swBtn(on,`data-act="set" data-s="${s}" data-val="${on?'off':'on'}"`,label);
 const swRow=(label,s,on)=>`<div class="swrow"><span>${label}</span>${tog(s,on,label)}</div>`;
-const wxSettings=()=>`${swRow('Show weather on Home','wxShow',CFG.wxShow!==false)}${L('Weather city')}<div class="row" style="margin:0;gap:8px;flex-wrap:nowrap;max-width:420px"><input id="wcity" value="${esc(CFG.weather?CFG.weather.name:'')}" placeholder="For example Madrid" autocomplete="off" aria-label="Weather city"><button class="g" data-act="wxFind">Save</button></div><p class="meta" style="margin:6px 0 0">${CFG.weather?`Showing the weather for ${esc([...new Set([CFG.weather.name,CFG.weather.admin,CFG.weather.country].filter(Boolean))].join(', '))}. Leave it empty and save to turn it off.`:'Shown on the Time & weather card on Home. Forecasts come from Open-Meteo.'}</p>${L('Temperature')}${seg('tempUnit',[['c','°C'],['f','°F']],CFG.tempUnit==='f'?'f':'c')}`;
+const wxSettings=()=>`${L('Clock style')}${seg('clockStyle',CLOCKS,clockSt())}${swRow('Show weather on Home','wxShow',CFG.wxShow!==false)}${L('Weather city')}<div class="row" style="margin:0;gap:8px;flex-wrap:nowrap;max-width:420px"><input id="wcity" value="${esc(CFG.weather?CFG.weather.name:'')}" placeholder="For example Madrid" autocomplete="off" aria-label="Weather city"><button class="g" data-act="wxFind">Save</button></div><p class="meta" style="margin:6px 0 0">${CFG.weather?`Showing the weather for ${esc([...new Set([CFG.weather.name,CFG.weather.admin,CFG.weather.country].filter(Boolean))].join(', '))}. Leave it empty and save to turn it off.`:'Shown on the Time & weather card on Home. Forecasts come from Open-Meteo.'}</p>${L('Temperature')}${seg('tempUnit',[['c','°C'],['f','°F']],CFG.tempUnit==='f'?'f':'c')}`;
 const seg=(s,o,c)=>`<div class="moods seg">${o.map(([v,l])=>`<button data-act="set" data-s="${s}" data-val="${v}" class="${String(c)===String(v)?'on':''}">${l}</button>`).join('')}</div>`;
 // A setting's heading (also used in the card editors). Sub-labels under it stay small: class "meta lab0".
 const L=t=>`<p class="slab">${t}</p>`;
@@ -5074,6 +5097,7 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
   else if(a==='hchide'){const hk=homeOffKey();CFG[hk]=[...new Set([...homeOff(),id])];saveCfg();render();toast(boardMode()?'Card hidden on the board. Bring it back from Customize Home':'Card hidden. Bring it back from Customize Home');return}
   else if(a==='hcedit'){homeEdit=true;render();return}
   else if(a==='hcwx'){CFG.wxShow=CFG.wxShow===false;saveCfg();render();return}
+  else if(a==='hcclk'){CFG.clockStyle=c.dataset.v;saveCfg();render();return}
   CFG[hcKey()]=o;saveCfg();render();return}
  if(k&&k.startsWith('hp:')){const i=+k.slice(3),a=c.dataset.ctx;closeCtx();if(a==='hpren'){hpEdit=i;render();const n=$('hpname');if(n){n.focus();n.select()}}else if(a==='hpdel')hpDel(i);else if(a==='hpleft')hpMove(i,-1);else if(a==='hpright')hpMove(i,1);return}
  if(k&&k.startsWith('kc:')){const [key,id]=k.slice(3).split('|'),a=c.dataset.ctx;closeCtx();if(a==='kcren'){KED={key,id};render();const i=$('kren');if(i){i.focus();i.select()}}else if(a==='kcdel')kColDel(key,id);return}
