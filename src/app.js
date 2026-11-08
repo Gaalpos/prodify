@@ -3389,21 +3389,24 @@ function dayData(d){const ans=answers(),jf=FS[jp(d)]||'';
   notes:keys('notes/').filter(k=>noteDate(k)===d).sort().map(k=>{const l=noteLines(k);return {k,t:(l[0]||'Untitled').replace(/^#+\s*/,''),snip:l.slice(1).join(' ').slice(0,140)}}),
   hs:d<=TD()?habits():[],
   ps:projects().filter(p=>p.created===d)}}
+// The list a task lives in: its own list, or the Completed / All smart list when it has none.
+const tListOf=t=>t.list&&FS[listKey(t.list)]?t.list:t.done?'completed':'all';
+const tLink=t=>`<button class="clink" data-act="listGo" data-val="${esc(tListOf(t))}" title="Open in ${esc(getList(tListOf(t)).name)}" data-notr>${esc(t.title)}</button>`;
 function dayDetail(d,T,E,dd){const out=[],tk=T.filter(x=>x.due===d),ev=evOn(E,d),
  dn=T.filter(x=>x.done&&x.doneOn===d),rem=T.filter(x=>x.rem&&x.rem.slice(0,10)===d&&!tk.some(y=>y.i===x.i)),
- dot=c=>`<span class="dot" style="background:var(${c});margin-top:6px"></span>`,line=(c,t)=>`<div class="item">${dot(c)}<div class="t">${esc(t)}</div></div>`;
+ dot=c=>`<span class="dot" style="background:var(${c});margin-top:6px"></span>`,line=(c,t)=>`<div class="item">${dot(c)}<div class="t">${t}</div></div>`;
  if(dd.mood&&cOn('journal','calJournal'))out.push(sub('Mood')+`<p style="margin:0"><span class="dot" style="background:var(${MOOD[dd.mood-1][1]});width:10px;height:10px"></span> ${MOOD[dd.mood-1][0]}</p>`);
  if(ev.length)out.push(sub('Events')+ev.sort(evSort).map(e=>`<div class="item">${dot('--am')}<div class="t"><button class="clink evlink" data-act="evEdit" data-i="${e.i}" title="Edit event">${esc(e.title)}</button><span class="meta" style="display:block">${e.start?evTime(e):'All day'}</span></div><button class="x" data-act="delE" data-i="${e.i}">Delete</button></div>`).join(''));
  if(tk.length&&cOn('tasks','calTasks'))out.push(sub('Tasks due')+tk.map(taskRow).join(''));
- if(rem.length&&cOn('tasks','calTasks'))out.push(sub('Reminders')+rem.map(x=>`<div class="item">${dot('--ac')}<div class="t">${esc(x.title)}<span class="meta" style="display:block">Reminder · ${tf(x.rem.slice(11))}</span></div></div>`).join(''));
- if(dn.length&&cOn('tasks','calTasks'))out.push(sub('Tasks completed')+dn.map(x=>line('--m4',x.title)).join(''));
+ if(rem.length&&cOn('tasks','calTasks'))out.push(sub('Reminders')+rem.map(x=>`<div class="item">${dot('--ac')}<div class="t">${tLink(x)}<span class="meta" style="display:block">Reminder · ${tf(x.rem.slice(11))}</span></div></div>`).join(''));
+ if(dn.length&&cOn('tasks','calTasks'))out.push(sub('Tasks completed')+dn.map(x=>line('--m4',tLink(x))).join(''));
  if(dd.free.length&&cOn('journal','calJournal'))out.push(sub('Journal')+dd.free.map(e=>`<div class="item" style="display:block"><span class="meta">${esc(tf(e.time))}${e.mood?` · <span class="dot" style="background:var(${MOOD[e.mood-1][1]});width:8px;height:8px"></span> ${MOOD[e.mood-1][0]}`:''}</span><p class="body">${esc(e.text)}</p></div>`).join(''));
  if(dd.qa.length&&cOn('journal','calJournal'))out.push(sub('Questions answered')+dd.qa.map(e=>`<div class="item" style="display:block"><p class="q" style="font-size:16px;margin:0 0 2px">${esc(e.q)}</p><span class="meta">${esc(tf(e.time))}</span><p class="body">${esc(e.text)}</p></div>`).join(''));
  const open=dd.asked.filter(x=>!x.answered);
  if(open.length&&cOn('journal','calJournal'))out.push(sub('Questions asked, not answered')+open.map(x=>`<div class="item"><div class="t"><span class="q" style="font-size:16px">${esc(x.q)}</span></div><button class="x" data-act="askGo" data-k="${esc(x.q)}">Answer</button></div>`).join(''));
- if(dd.notes.length&&cOn('notes','calNotes'))out.push(sub('Notes created')+dd.notes.map(n=>`<div class="item" style="display:block"><b>${esc(n.t)}</b>${n.snip?`<p class="meta" style="margin:2px 0">${esc(n.snip)}</p>`:''}<button class="x" data-act="openN" data-k="${esc(n.k)}" style="margin-left:-6px">Open in Notes</button></div>`).join(''));
+ if(dd.notes.length&&cOn('notes','calNotes'))out.push(sub('Notes created')+dd.notes.map(n=>`<div class="item" style="display:block"><button class="clink" data-act="openN" data-k="${esc(n.k)}" data-notr>${esc(n.t)}</button>${n.snip?`<p class="meta" style="margin:2px 0">${esc(n.snip)}</p>`:''}</div>`).join(''));
   if(dd.hs.length&&cOn('habits','calHabits'))out.push(sub('Habits')+dd.hs.map(x=>habitItem(x,d)).join('')+`<button class="x" data-act="hOpen" data-d="${d}" style="margin-left:-6px">Open in Habits</button>`);
- if(dd.ps.length&&cOn('projects','calProjects'))out.push(sub('Projects started')+dd.ps.map(p=>`<div class="item">${dot('--m2')}<div class="t">${esc(p.name)}</div><button class="x" data-act="openPj" data-k="${esc(p.id)}">Open</button></div>`).join(''));
+ if(dd.ps.length&&cOn('projects','calProjects'))out.push(sub('Projects started')+dd.ps.map(p=>`<div class="item">${dot('--m2')}<div class="t"><button class="clink" data-act="openPj" data-k="${esc(p.id)}" data-notr>${esc(p.name)}</button></div></div>`).join(''));
  return out.join('')||'<p class="empty">Nothing on this day.</p>'}
 /* Settings → Storage: which folder the desktop app keeps its files in. After a folder is picked the person chooses
    to copy their files there or just switch; pending saves are finished first, then the app reloads from the new folder. */
