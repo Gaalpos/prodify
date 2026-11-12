@@ -139,7 +139,7 @@ const themeEditor=()=>{const e=THD,c=e[thSide],pv=k=>c[k];
 <div class="row" style="margin-top:14px"><button class="b tick" data-act="thSave" aria-label="Save theme" title="Save">${lineIco('M5 12.5l4.5 4.5L19 7')}</button><button class="g" data-act="thCancel">Cancel</button><button class="g" data-act="thCopy">Copy ${thSide==='light'?'Light to Dark':'Dark to Light'}</button>${(CFG.customThemes||[]).some(x=>x.id===e.id)?`<span style="flex:1"></span><button class="x" data-act="thDel">${armed==='th:'+e.id?'Click again to delete':'Delete theme'}</button>`:''}</div></section>`};
 const themeGrid=()=>{const cur=THEMES[CFG.palette];
  return `<div class="tgrid">${Object.keys(THEMES).map(themeCard).join('')}<button class="tcard tnew" data-act="thNew" title="Create a theme from the current one"><span class="tprev">${lineIco('M12 5v14M5 12h14')}</span><span class="tname">New theme</span></button></div>
-<div class="row" style="margin:10px 0 0">${cur&&cur.custom?`<button class="g" data-act="thEdit">Edit “${esc(cur.name)}”</button><button class="g" data-act="thExport">Export theme</button>`:''}<button class="g" data-act="thImport">Import theme</button></div>${THD?themeEditor():''}`};
+<div class="row" style="margin:10px 0 0">${cur&&cur.custom?`<button class="g" data-act="thEdit">Edit “${esc(cur.name)}”</button><button class="g" data-act="thExport">Export theme</button>`:''}<button class="g" data-act="thImport">Import theme</button></div>${thLock&&!themesOk()?thLockPanel():''}${LIC?`<p class="meta thlic">${uiIco('seal-check','✅')} Custom themes licensed to <span data-notr>${esc(LIC.e||'you')}</span> · <button class="x" data-act="licDrop">Remove from this device</button></p>`:''}${THD?themeEditor():''}`};
 // Keeps the editor's typed name and picked colors (the color inputs update THD live, see below).
 const thSync=()=>{if(!THD)return;const n=$('thname');if(n)THD.name=n.value};
 document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.thc;if(!k||!THD)return;THD[thSide][k]=e.target.value;const c=e.target.parentElement.querySelector('code');if(c)c.textContent=e.target.value;
@@ -821,6 +821,21 @@ function ipFinder(){const q=fold(ipQ.trim()),its=colKeys().map(colRead).filter(i
 ${its.length?`<div class="iplist">${its.map(it=>`<button class="ipitem" data-act="ipStart" data-k="${esc(it.k)}"><span class="qcov">${cimg(it)}</span><span class="cnt"><b data-notr>${esc(it.title)}</b><span class="meta">${esc([ctype(it.type).one,it.creator,statLabel(it.type,it.status)].filter(Boolean).join(' · '))}</span></span><span class="ipgo">${esc(statLabel(it.type,'doing'))}</span></button>`).join('')}</div>`:`<p class="meta" style="margin:6px 2px">${q?'Nothing in your collections matches.':'Your collections are empty.'}</p>`}
 ${ipQ.trim()?`<button class="g ipweb" data-act="ipWeb">${lineIco('M10.5 3a7.5 7.5 0 1 0 4.6 13.4l4.2 4.2M10.5 3a7.5 7.5 0 0 1 0 15')}Search online for “${esc(ipQ.trim())}”</button>`:''}</div>`}
 const colMini=x=>`<button class="mini" data-act="col:open" data-k="${esc(x.k)}" data-colk="${esc(x.k)}" title="${esc(x.title)}"><span class="mcov c-${esc(x.type)}${x.cover&&fieldOn(x.type,'cover')?' hasc':''}">${cimg(x)}<span class="cfav ${x.fav?'on':''}" data-act="col:fav" data-k="${esc(x.k)}" role="button" tabindex="0" aria-pressed="${x.fav}" aria-label="${x.fav?'Remove from favorites':'Add to favorites'}" title="${x.fav?'Remove from favorites':'Add to favorites'}">${heartIco(x.fav)}</span><span class="cbadge s-${x.status}">${esc(statLabel(x.type,x.status))}</span></span><b>${esc(x.title)}</b><span class="meta">${esc(colMeta(x)||ctype(x.type).label)}</span></button>`;
+/* Custom themes need a license: bought once, or included with Prodify Cloud Plus and Pro (the account says so in
+   /me). A license key is "PRODIFY-<payload>.<signature>", signed by Prodify Cloud; it's checked here, offline,
+   against LIC_PUB, and kept in this device's settings (CFG.license). */
+const LIC_PUB={kty:'EC',crv:'P-256',x:'zKeP9ywa_iSkfIcNTgg3XCaIQjIB9-XBl4TCygwvJeo',y:'27nxZG8_ihSaHQmPOTff88_afsh1yBu6iPOOE_VMdoM'};
+let LIC=null,thLock=false;
+const b64ud=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+async function licCheck(k){try{const m=String(k||'').trim().match(/^PRODIFY-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/);if(!m)return null;
+ const key=await crypto.subtle.importKey('jwk',LIC_PUB,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+ if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,b64ud(m[2]),new TextEncoder().encode('prodify-license:'+m[1])))return null;
+ return JSON.parse(new TextDecoder().decode(b64ud(m[1])))}catch(e){return null}}
+if(CFG.license)licCheck(CFG.license).then(x=>{LIC=x&&x.p==='themes'?x:null;if(LIC&&view==='settings')render()});
+const themesOk=()=>!!LIC||!!(typeof cloudMe==='function'&&cloudMe().themes);
+const thLockPanel=()=>`<section class="thlock"><div class="thlockh"><span class="thlockico">${uiIco('palette','🎨')}</span><div><b>Custom themes</b><p class="meta" style="margin:2px 0 0">Make your own themes, edit them, and import themes other people share. A one-time purchase, and included with Prodify Cloud Plus and Pro.</p></div></div>
+<div class="row" style="margin:12px 0 0"><button class="b" data-act="licBuy">Unlock for €2.99</button><button class="g" data-act="licLater">Not now</button></div>
+<p class="slab">Have a license key?</p><div class="row" style="margin:0"><input id="lickey" placeholder="PRODIFY-…" autocomplete="off" spellcheck="false" aria-label="License key"><button class="b tick" data-act="licSet" aria-label="Use this license key" title="Use this key">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div></section>`;
 // Each Home card's icon (symbol, emoji), shown where cards are picked or listed so they're easier to spot.
 const HCICO={level:['trophy','🏆'],focus:['target','🎯'],weather:['cloud-sun','⛅'],sounds:['speaker-high','🔊'],mood:['smiley','🙂'],question:['question','❓'],tasks:['check-square','✅'],habits:['repeat','🔁'],coming:['calendar-blank','📅'],projects:['folder','📁'],notes:['note','📝'],week:['chart-bar','📊'],collections:['books','📚'],recap:['clock-counter-clockwise','🕘'],timers:['timer','⏱️'],body:['person','🧍'],readlater:['bookmark-simple','🔖'],otd:['calendar-check','🗓️'],meditate:['flower-lotus','🧘'],shortcuts:['squares-four','🔲']};
 const hcIco=id=>{const t=id.startsWith('tc:')?['list-checks','📋']:id.startsWith('cc:')?['books','📚']:HCICO[id]||['square','▫️'];return uiIco(SYM[t[0]]?t[0]:'square',t[1])};
@@ -2110,7 +2125,18 @@ const ICLOUD='M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.1 9.3 4.5 4.5 0 0 0 7 18z',
 const accKindCards=k=>`<div class="onbacc" role="radiogroup" aria-label="Account type">
 <button class="onbopt ${k==='local'?'on':''}" role="radio" aria-checked="${k==='local'}" data-act="accKind" data-val="local"><span class="onboptico">${lineIco(IDEVICE)}</span><span class="onbopttx"><b>Local account</b><span class="meta">Everything stays ${TAURI?'on your devices':'in this browser'}: no email, no server. Protect it with a password and encrypt it if you like.</span></span><span class="onbradio"></span></button>
 <button class="onbopt ${k==='cloud'?'on':''}" role="radio" aria-checked="${k==='cloud'}" data-act="accKind" data-val="cloud"><span class="onboptico">${lineIco(ICLOUD)}</span><span class="onbopttx"><b>Prodify Cloud account</b><span class="meta">Sign in with your email and sync across your devices. Everything is encrypted before it’s uploaded.</span></span><span class="onbradio"></span></button></div>`;
-const cloudPlans=m=>`<div class="cplans">${[['free','Free','100 MB'],['basic','Basic','5 GB'],['pro','Pro','50 GB']].map(([id,l,sz])=>`<div class="cplan ${m&&m.plan===id?'on':''}"><b>${l}</b><span>${sz}</span>${m&&m.plan===id?'<span class="meta">Your plan</span>':id==='free'?'<span class="meta">Included</span>':'<span class="meta">Coming soon</span>'}</div>`).join('')}</div>`;
+/* Plans (the server's GET /billing/catalog has the same prices). A paid plan is bought on the payment provider's page
+   (cloudBuy opens it in the browser); the new plan shows up on the next sync. Yearly is two months free. */
+const PLANS_UI=[['free','Free','1 GB',null],['plus','Plus','20 GB',{month:'€0.99',year:'€9.99'}],['pro','Pro','100 GB',{month:'€2.99',year:'€29.99'}]];
+let planPer='year';
+const cloudPlans=m=>{const cur=m?(m.plan==='basic'?'plus':m.plan):'',paid=cur&&cur!=='free',signed=!!m;
+ return `<div class="cplanbar"><span class="meta">${signed?'Plans':'Prodify Cloud plans'}</span>${seg('planPer',[['month','Monthly'],['year','Yearly · 2 months free']],planPer).replace(/data-act="set" data-s="planPer"/g,'data-act="planPer"')}</div>
+<div class="cplans">${PLANS_UI.map(([id,l,sz,pr])=>`<div class="cplan ${cur===id?'on':''}"><b>${l}</b><span>${sz}</span><span class="cprice">${pr?`${pr[planPer]}<em>/${planPer==='year'?'year':'month'}</em>`:'Free'}</span>${cur===id?`<span class="meta">Your plan${paid&&m.planUntil?` · renews ${fmt(new Date(m.planUntil).toISOString().slice(0,10))}`:''}</span>`:signed&&pr?`<button class="${cur==='free'||id==='pro'?'b':'g'} cbuy" data-act="planBuy" data-v="${id}_${planPer}">${cur==='pro'?'Switch':'Upgrade'}</button>`:`<span class="meta">${id==='free'?'Included':'Sign in to upgrade'}</span>`}</div>`).join('')}</div>
+${paid?`<div class="row" style="margin:8px 0 0"><button class="x" data-act="planManage">Manage subscription…</button></div>`:''}`};
+// Buying (a plan, or themes): the server makes a checkout on the payment provider and the browser opens it.
+async function cloudBuy(item){try{const r=await cloudJson('POST','/billing/checkout',{item});if(r.url){openLink(r.url);toast('Finish paying in your browser. Prodify updates on its own afterwards.');setTimeout(()=>cloudSoon(15000),100)}}
+ catch(e){toast(e.message||'Couldn’t open the checkout')}}
+
 const cloudServer=()=>`<details class="cadv"><summary class="meta">Server</summary><div class="row" style="margin:6px 0 0"><input id="cloudurl" value="${esc(cloudUrl())}" placeholder="https://prodify-cloud.example.workers.dev" autocomplete="off" spellcheck="false" aria-label="Server address"><button class="g" data-act="cloudUrlSave">Save</button></div></details>`;
 // Signing in to Prodify Cloud: email and password, or an emailed code; then the authenticator code if two-step is on.
 const cloudOutForm=(c,dis)=>`${!cloudUrl()?'<p class="meta">Prodify Cloud isn’t available in this version yet.</p>'+cloudServer()
@@ -4542,6 +4568,14 @@ else if(a==='medFsPause'){MT.run?medPause():medStartT();return}
 else if(a==='medFsEnd'){medDone(false);return}
 else if(a==='medFsMin'){MEDFS=false;medFsShow();render();return}
 else if(a==='recapNav'){const t=TD(),cur=recapD&&recapD<=t?recapD:t,n=dAdd(cur,+b.dataset.val);recapD=n>t?t:n}
+else if((a==='thNew'||a==='thEdit'||a==='thImport')&&!themesOk()){thLock=true;THD=null;pendingFocus='#lickey'}
+else if(a==='licLater'){thLock=false}
+else if(a==='licBuy'){cloudBuy('themes');return}
+else if(a==='licSet'){const k=v('lickey');licCheck(k).then(x=>{if(!x||x.p!=='themes'){toast('That license key isn’t valid');return}CFG.license=k.trim();LIC=x;saveCfg();thLock=false;render();toast('Custom themes unlocked. Thank you!')});return}
+else if(a==='licDrop'){delete CFG.license;LIC=null;saveCfg();toast('License removed from this device')}
+else if(a==='planPer'){planPer=b.dataset.val}
+else if(a==='planBuy'){cloudBuy(b.dataset.v);return}
+else if(a==='planManage'){cloudJson('POST','/billing/portal',{}).then(r=>{if(r.url)openLink(r.url)}).catch(e=>toast(e.message));return}
 else if(a==='thNew'){const src=CFG.palette;THD={id:Date.now().toString(36),name:'My theme',light:themeColors(src,0),dark:themeColors(src,1)};thSide=document.documentElement.dataset.theme==='light'?'light':'dark'}
 else if(a==='thEdit'){const t=(CFG.customThemes||[]).find(x=>'c-'+x.id===CFG.palette);if(t)THD=JSON.parse(JSON.stringify(t))}
 else if(a==='thSide'){thSync();thSide=b.dataset.val}
@@ -5485,7 +5519,7 @@ window.addEventListener('popstate',()=>{inBack=true;let done=false;try{done=appB
    one I last saw", so nothing is overwritten. Deletes travel as tombstones. CFG.cloud keeps the server, session and
    position; the bases are kept, encrypted, under the "prodify.cloudbase" setting. */
 const CLOUD_DEFAULT='https://prodify-cloud.gaalpos.workers.dev';// Prodify Cloud (cloud/ in the repository); Settings → Account and data → Server can point elsewhere
-const PLANL={free:'Free',basic:'Basic',pro:'Pro'};
+const PLANL={free:'Free',plus:'Plus',basic:'Plus',pro:'Pro'};
 let CS=null,cloudBusy=false,cloudTimer=null,CLOUDUI=null,cloudErr='',cloudFull=false,cloudMismatch=null;
 const cloudUrl=()=>((CFG.cloud&&CFG.cloud.url)||CFG.cloudUrl||CLOUD_DEFAULT||'').replace(/\/+$/,'');
 const cloudOn=()=>!!(CFG.cloud&&CFG.cloud.token&&cloudUrl());

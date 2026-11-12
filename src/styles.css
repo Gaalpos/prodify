@@ -2891,3 +2891,14 @@ button.chip.tagc{padding:3px 18px 3px 11px}
 /* Daily recap tiles: icon top left, the number top right, the label underneath */
 .rctile{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"ico num" "lab lab";align-items:center;row-gap:6px}
 .rctile .rcico{grid-area:ico}.rctile b{grid-area:num;justify-self:end;font-size:20px;line-height:1}.rctile .meta{grid-area:lab}
+/* Prodify Cloud plans: monthly/yearly switch, price and upgrade button on each card */
+.cplanbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:14px 0 8px}
+.cplanbar .moods.seg button{padding:5px 11px;font-size:13px}
+.cplan .cprice{font-size:18px;font-weight:700;color:var(--ink);margin-top:4px}.cplan .cprice em{font-style:normal;font-size:12px;font-weight:500;color:var(--mut);margin-left:2px}
+.cplan .cbuy{margin-top:8px;justify-content:center;width:100%}
+/* Custom themes: unlock panel and license line */
+.thlock{margin:14px 0 0;padding:16px;border-radius:16px;border:1px solid var(--line);background:color-mix(in srgb,var(--ac) 7%,var(--sf))}
+.thlockh{display:flex;gap:12px;align-items:flex-start}.thlockh b{font-size:16px}
+.thlockico{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 20%,transparent);color:var(--ac);font-size:20px}.thlockico .sym{width:22px;height:22px}
+.thlock #lickey{flex:1;min-width:0;font-family:ui-monospace,monospace;font-size:13px}
+.thlic{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0 0}.thlic .sym{width:15px;height:15px;color:var(--ac)}

@@ -7,9 +7,10 @@
    board (public.js). */
 
 import { publicRoute } from './public.js';
+import { PLANS, billingMe, billingRoute } from './billing.js';
 
 const MB = 1024 * 1024, GB = 1024 * MB;
-const PLANS = { free: 100 * MB, basic: 5 * GB, pro: 50 * GB };
+// Storage per plan: PLANS in billing.js.
 const MAX_OBJECT = 25 * MB;
 const CODE_TTL = 10 * 60 * 1000, CODE_TRIES = 5, CODE_GAP = 60 * 1000;
 const ID_RX = /^(account|r\/[0-9a-f]{32}|a\/[A-Za-z0-9._-]{1,200})$/;
@@ -35,7 +36,7 @@ const sha = async (text) => hex(await crypto.subtle.digest('SHA-256', new TextEn
 const random = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const code6 = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
 
-const me = (u) => ({ email: u.email, plan: u.plan, used: u.used, quota: PLANS[u.plan] || PLANS.free, seq: u.seq, pw: !!u.pw_hash, mfa: !!u.totp });
+const me = (u) => ({ email: u.email, plan: u.plan === 'basic' ? 'plus' : u.plan, used: u.used, quota: PLANS[u.plan] || PLANS.free, seq: u.seq, pw: !!u.pw_hash, mfa: !!u.totp, ...billingMe(u) });
 const pwHash = (salt, pw) => sha('pw:' + salt + ':' + pw);
 
 // TOTP (RFC 6238): 30-second steps, 6 digits, HMAC-SHA1, as every authenticator app expects.
@@ -275,7 +276,7 @@ async function deleteObject(req, env, user, id) {
 async function adminPlan(req, env) {
   if (!env.ADMIN_SECRET || req.headers.get('x-admin-secret') !== env.ADMIN_SECRET) return fail(403, 'Forbidden');
   const { email, plan } = await req.json().catch(() => ({}));
-  if (!PLANS[plan]) return fail(400, 'Plan must be free, basic or pro');
+  if (!PLANS[plan] || plan === 'basic') return fail(400, 'Plan must be free, plus or pro');
   const r = await env.DB.prepare('UPDATE users SET plan = ? WHERE email = ?').bind(plan, String(email || '').toLowerCase()).run();
   return r.meta.changes ? json({ ok: true }) : fail(404, 'No such user');
 }
@@ -293,6 +294,9 @@ export default {
       if (p === '/auth/login' && req.method === 'POST') return await authLogin(req, env);
       if (p === '/auth/mfa' && req.method === 'POST') return await authMfa(req, env);
       if (p === '/admin/plan' && req.method === 'POST') return await adminPlan(req, env);
+      if (p === '/billing/catalog' || p === '/billing/webhook' || p === '/admin/license') return await billingRoute(req, env, url, null, { json, fail });
+      // themes can be bought without an account (the provider asks for an email and the license is mailed there)
+      if (p === '/billing/checkout' && !req.headers.get('authorization')) return await billingRoute(req, env, url, null, { json, fail });
       const s = await signedIn(req, env);
       if (!s) return fail(401, 'Please sign in again');
       if (p === '/me' && req.method === 'GET') return json(me(s.user));
@@ -305,6 +309,7 @@ export default {
       if (p === '/mfa/enable' && req.method === 'POST') return await mfaEnable(req, env, s.user);
       if (p === '/mfa/disable' && req.method === 'POST') return await mfaDisable(req, env, s.user);
       if (p === '/changes' && req.method === 'GET') return await changes(url, env, s.user);
+      if (p.startsWith('/billing/')) return await billingRoute(req, env, url, s, { json, fail });
       if (p.startsWith('/obj/')) {
         const id = decodeURIComponent(p.slice(5));
         if (!ID_RX.test(id)) return fail(400, 'Bad object id');
