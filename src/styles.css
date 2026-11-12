@@ -2902,3 +2902,4 @@ button.chip.tagc{padding:3px 18px 3px 11px}
 .thlockico{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 20%,transparent);color:var(--ac);font-size:20px}.thlockico .sym{width:22px;height:22px}
 .thlock #lickey{flex:1;min-width:0;font-family:ui-monospace,monospace;font-size:13px}
 .thlic{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0 0}.thlic .sym{width:15px;height:15px;color:var(--ac)}
+.htadd #tt{flex:1 1 auto;min-width:0}.htadd .htlsel,.htadd .dsel{flex:0 1 150px;min-width:0;max-width:170px}
