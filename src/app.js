@@ -824,6 +824,9 @@ const colMini=x=>`<button class="mini" data-act="col:open" data-k="${esc(x.k)}" 
 /* Custom themes need a license: bought once, or included with Prodify Cloud Plus and Pro (the account says so in
    /me). A license key is "PRODIFY-<payload>.<signature>", signed by Prodify Cloud; it's checked here, offline,
    against LIC_PUB, and kept in this device's settings (CFG.license). */
+// Payments switch: false until paid plans launch (the live server still has the old plans). Off, custom themes are free
+// and the plan cards show today's plans; on, plans can be bought and custom themes need a license.
+const PAY_ON=false;
 const LIC_PUB={kty:'EC',crv:'P-256',x:'zKeP9ywa_iSkfIcNTgg3XCaIQjIB9-XBl4TCygwvJeo',y:'27nxZG8_ihSaHQmPOTff88_afsh1yBu6iPOOE_VMdoM'};
 let LIC=null,thLock=false;
 const b64ud=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
@@ -832,7 +835,7 @@ async function licCheck(k){try{const m=String(k||'').trim().match(/^PRODIFY-([A-
  if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,b64ud(m[2]),new TextEncoder().encode('prodify-license:'+m[1])))return null;
  return JSON.parse(new TextDecoder().decode(b64ud(m[1])))}catch(e){return null}}
 if(CFG.license)licCheck(CFG.license).then(x=>{LIC=x&&x.p==='themes'?x:null;if(LIC&&view==='settings')render()});
-const themesOk=()=>!!LIC||!!(typeof cloudMe==='function'&&cloudMe().themes);
+const themesOk=()=>!PAY_ON||!!LIC||!!(typeof cloudMe==='function'&&cloudMe().themes);
 const thLockPanel=()=>`<section class="thlock"><div class="thlockh"><span class="thlockico">${uiIco('palette','🎨')}</span><div><b>Custom themes</b><p class="meta" style="margin:2px 0 0">Make your own themes, edit them, and import themes other people share. A one-time purchase, and included with Prodify Cloud Plus and Pro.</p></div></div>
 <div class="row" style="margin:12px 0 0"><button class="b" data-act="licBuy">Unlock for €2.99</button><button class="g" data-act="licLater">Not now</button></div>
 <p class="slab">Have a license key?</p><div class="row" style="margin:0"><input id="lickey" placeholder="PRODIFY-…" autocomplete="off" spellcheck="false" aria-label="License key"><button class="b tick" data-act="licSet" aria-label="Use this license key" title="Use this key">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div></section>`;
@@ -2130,7 +2133,8 @@ const accKindCards=k=>`<div class="onbacc" role="radiogroup" aria-label="Account
    (cloudBuy opens it in the browser); the new plan shows up on the next sync. Yearly is two months free. */
 const PLANS_UI=[['free','Free','1 GB',null],['plus','Plus','20 GB',{month:'€0.99',year:'€9.99'}],['pro','Pro','100 GB',{month:'€2.99',year:'€29.99'}]];
 let planPer='year';
-const cloudPlans=m=>{const cur=m?(m.plan==='basic'?'plus':m.plan):'',paid=cur&&cur!=='free',signed=!!m;
+const cloudPlansOld=m=>`<div class="cplans">${[['free','Free','100 MB'],['basic','Basic','5 GB'],['pro','Pro','50 GB']].map(([id,l,sz])=>`<div class="cplan ${m&&(m.plan===id||(id==='basic'&&m.plan==='plus'))?'on':''}"><b>${l}</b><span>${sz}</span>${m&&m.plan===id?'<span class="meta">Your plan</span>':id==='free'?'<span class="meta">Included</span>':'<span class="meta">Coming soon</span>'}</div>`).join('')}</div>`;
+const cloudPlans=m=>{if(!PAY_ON)return cloudPlansOld(m);const cur=m?(m.plan==='basic'?'plus':m.plan):'',paid=cur&&cur!=='free',signed=!!m;
  return `<div class="cplanbar"><span class="meta">${signed?'Plans':'Prodify Cloud plans'}</span>${seg('planPer',[['month','Monthly'],['year','Yearly · 2 months free']],planPer).replace(/data-act="set" data-s="planPer"/g,'data-act="planPer"')}</div>
 <div class="cplans">${PLANS_UI.map(([id,l,sz,pr])=>`<div class="cplan ${cur===id?'on':''}"><b>${l}</b><span>${sz}</span><span class="cprice">${pr?`${pr[planPer]}<em>/${planPer==='year'?'year':'month'}</em>`:'Free'}</span>${cur===id?`<span class="meta">Your plan${paid&&m.planUntil?` · renews ${fmt(new Date(m.planUntil).toISOString().slice(0,10))}`:''}</span>`:signed&&pr?`<button class="${cur==='free'||id==='pro'?'b':'g'} cbuy" data-act="planBuy" data-v="${id}_${planPer}">${cur==='pro'?'Switch':'Upgrade'}</button>`:`<span class="meta">${id==='free'?'Included':'Sign in to upgrade'}</span>`}</div>`).join('')}</div>
 ${paid?`<div class="row" style="margin:8px 0 0"><button class="x" data-act="planManage">Manage subscription…</button></div>`:''}`};
