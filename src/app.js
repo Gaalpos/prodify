@@ -3565,7 +3565,7 @@ const setTiles=by=>`<div class="setgrid">${SETGROUPS.map(([id,l,ic,em,,d])=>{con
 let APPVER=TAURI?'':String(window.PRODIFY_VERSION||'');try{if(TAURI&&window.__TAURI__.app)window.__TAURI__.app.getVersion().then(v=>{APPVER=v;if(view==='settings')rerenderKeep()}).catch(()=>{})}catch(e){}
 const verLine=()=>`<p class="appver" data-notr>Prodify ${APPVER?esc(APPVER):''}${TAURI?'':WEBAPP?' · web':' · preview'}</p>`;
 // The main Settings page ends with "Run setup again" on the left and the version on the right.
-const HELPL=[['Docs','https://gaalpos.github.io/prodify-web/docs/'],['Report a bug','https://gaalpos.github.io/prodify-web/feedback/#bug'],['Request a feature','https://gaalpos.github.io/prodify-web/feedback/#feature']];
+const HELPL=[['Docs','https://prodify.gaalpos.dev/docs/'],['Report a bug','https://prodify.gaalpos.dev/feedback/#bug'],['Request a feature','https://prodify.gaalpos.dev/feedback/#feature']];
 const helpLinks=()=>`<span class="sethelp">${HELPL.map(([l,u])=>`<a href="${u}" data-act="olink" data-v="${u}">${l}</a>`).join('')}</span>`;
 V.settings=()=>{const page=V.settingsPage();return page+(SETG||setQ.trim()?verLine():`<div class="setfoot"><button class="g" data-act="onbStart">${lineIco('M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4')}Run setup again</button>${helpLinks()}${verLine()}</div>`)};
 V.settingsPage=()=>{if(SETG&&!setQ.trim()){const g=SETGROUPS.find(x=>x[0]===SETG),by=setSplit();if(g)return `<div class="lnav">${backBtn('setGroup','Back to settings','Settings')}</div><h1 class="h1i">${uiIco(g[2],g[3])}${g[1]}</h1>${(by[g[0]]||[]).map(el=>{const h=el.querySelector('h2');if(h&&h.textContent.trim()===g[1])h.remove();return el.outerHTML}).join('')}`;SETG=null}
