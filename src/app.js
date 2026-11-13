@@ -99,7 +99,7 @@ const saveCfg=()=>{store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));cfg
    that kind's settings back, and a change on one device reaches the others of its kind (the newest one wins). What
    only makes sense on this device stays out: the cloud session, lock, folders, running timers and sync times. */
 const CFGKIND=/Android|iPhone|iPad/i.test(navigator.userAgent)?'phone':'computer',CFGV='prodify:settings/'+CFGKIND;
-const CFG_LOCAL=['syncSettings','cloud','lock','bio','mirDir','mirWhat','lastBackup','focusRun','raLast','smLast','bdNotified'];
+const CFG_LOCAL=['syncSettings','cloud','lock','bio','mirDir','mirWhat','lastBackup','focusRun','raLast','smLast','bdNotified','localAcct'];
 const isCfgV=k=>k.startsWith('prodify:settings/');
 const cfgJSON=()=>JSON.stringify(Object.fromEntries(Object.keys(CFG).sort().filter(k=>!CFG_LOCAL.includes(k)&&CFG[k]!==undefined).map(k=>[k,CFG[k]])));
 // A settings change waits a moment, then goes up with the next cloud round.
@@ -798,7 +798,7 @@ let acctOpen=false;
 const uIsMe=u=>ME?u.id===ME.id:!!u.main;
 function uFixName(){if(!ME||!(ME.name===''||/^New account( \d+)?$/.test(ME.name)))return;const n=(ACCT&&ACCT.name)||(((CFG.cloud&&CFG.cloud.email)||'').split('@')[0])||(CFG.name||'').trim();if(n){ME.name=n;userSave()}}
 function navAcct(){if(CFG.navLayout==='top')return '';uFixName();
- const nm=(uBest()==='Me'&&ME&&ME.name)||uBest(),me=ME||{id:'main',name:nm},cl=cloudOn(),plan=cl?(PLANL[cloudMe().plan]||'Free'):ACCT?'Local':'';
+ const nm=(uBest()==='Me'&&ME&&ME.name)||uBest(),me=ME||{id:'main',name:nm},cl=cloudOn(),plan=cl?(PLANL[cloudMe().plan]||'Free'):ACCT||CFG.localAcct?'Local':'';
  const others=USERS.filter(u=>!uIsMe(u));
  const menu=!acctOpen?'':`<div class="naccmenu" role="menu">${USERS.length>1?`<div class="naccsec">${USERS.map(u=>`<button role="menuitem" class="naccit" data-act="${uIsMe(u)?'acctClose':'userGo'}" data-v="${esc(u.id)}"><span class="naccav sm" style="--uc:${uColor(u)}">${uInit(u)}</span><span class="nacci" data-notr>${esc(uIsMe(u)?nm:u.name)}</span>${uIsMe(u)?sym('check'):''}</button>`).join('')}</div>`:''}
 <div class="naccsec"><button role="menuitem" class="naccit" data-act="acctAdd">${sym('user-plus')}<span class="nacci">Add account…</span></button>
@@ -2030,7 +2030,7 @@ const lockCheck=async pw=>!!(CFG.lock&&pw&&await lockHash(pw,CFG.lock.salt)===CF
 const lockOn=()=>!!(ACCT||(CFG.lock&&CFG.lock.hash)),lockIdleMin=()=>ACCT?+CFG.accIdle||0:+((CFG.lock||{}).idle)||0;
 /* Account actions. The first unlock decrypts every file into FS (accLoad); later unlocks (after Lock now or idle) only
    check the password, since the data key is still in memory. */
-let lockRec=false,ACCUI=null,ACCRK='',accBusy=false,accEncOn=true,accViaRec=false;
+let lockRec=false,ACCUI=null,ACCRK='',accBusy=false,accEncOn=true,accViaRec=false,accPwOn=false;
 async function accLoad(raw){const plain={},bad=[],r2={};DISKK={};NHK=null;
  for(const dk in raw){const r=raw[dk];let k=dk,t=r;
   if(isEncT(r)){try{t=await decText(r)}catch(e){bad.push(dk);continue}if(dk.startsWith('enc/')){const i=t.indexOf('\n');k=t.slice(0,i);t=t.slice(i+1)}}
@@ -2206,12 +2206,17 @@ const cloudOutForm=(c,dis)=>`${!cloudUrl()?'<p class="meta">Prodify Cloud isn’
 const accSettings=()=>{const a=ACCT,dis=accBusy?'disabled':'',c=CFG.cloud||{},m=c.me,cdis=cloudBusy?'disabled':'',cl=cloudOn();
  if(ACCUI==='recovery')return `<section class="accsec"><h2>Your recovery key</h2><p class="meta" style="margin:0 0 10px">Write it down or keep it somewhere safe, away from this computer. If you forget your password, it’s the only way back in${a&&a.enc?': without either, nobody can open your encrypted data, not even you':''}. It isn’t shown again.</p>
 <p class="rkey" data-notr>${esc(ACCRK)}</p><div class="row"><button class="g" data-act="accCopyRk">${lineIco('M8 8h11v11H8zM5 16V5h11')}Copy</button><button class="b" data-act="accRkDone">I’ve saved it</button></div></section>`;
+ // A local account without a password is just your name (CFG.localAcct): nothing to unlock, nothing encrypted.
+ if(!a&&!cl&&CFG.localAcct&&!accKind){const nm=(CFG.name||'').trim()||'Me';return `<section class="accsec"><h2>Account</h2><div class="acchead"><span class="accav">${esc(nm[0].toUpperCase())}</span><div class="accwho"><b data-notr>${esc(nm)}</b><span class="meta"><span class="acckind">${lineIco(IDEVICE)}Local account</span> · no password</span></div></div>
+<div class="row accbtns"><button class="g" data-act="accAddPw">Add a password…</button><button class="g" data-act="accKind" data-val="cloud">Move to Prodify Cloud…</button><button class="x" data-act="accLocalDel">Remove account</button></div>
+<p class="meta" style="margin:10px 0 0">Prodify opens without asking for anything. Add a password to lock it, and to encrypt your data if you like.</p></section>`}
  if(!a&&!cl){const legacy=CFG.lock&&CFG.lock.hash,own=hasOwnData(),cm=own?+accFresh||0:0,fresh=cm===1,nm=`${L('Your name')}<input type="text" id="accname" value="${esc(accNameDraft)}" autocomplete="name" aria-label="Your name" ${dis}>`;
   const freshGo=`${nm}<p class="meta" style="margin:8px 0 0">Prodify opens a new, empty space for this account. Your current notes and files stay as they are, as their own user. ${accKind==='cloud'?'You sign in or create the cloud account there.':'You choose the account’s password there.'}</p><div class="row" style="margin-top:12px"><button class="b" data-act="accFreshGo" ${dis}>Start fresh</button></div>`;
   const wipeGo=`<p class="meta" style="margin:8px 0 0">You’re asked twice before anything is deleted. Then you sign in or create the cloud account here.</p><div class="row" style="margin-top:12px"><button class="b danger" data-act="ownWipe" ${dis}>Delete what’s here…</button></div>`;
-  const body=accKind==='local'?`${own?accChoice(cm,'accFreshSet'):''}${fresh?freshGo:`${nm}${accField('accpw','Password','new-password')}${accField('accpw2','Repeat the password','new-password')}
-<div class="swrow" style="margin-top:12px"><span>Encrypt my data <span class="meta">Notes, journal, tasks, photos and everything else are stored encrypted, so they can only be opened in Prodify with your password or recovery key.</span></span>${swBtn(accEncOn,'data-act="accEncTog"','Encrypt my data')}</div>
-<div class="row" style="margin-top:12px"><button class="b" data-act="accCreate" ${dis}>${accBusy?'Creating…':'Create account'}</button></div>`}`
+  const body=accKind==='local'?`${own?accChoice(cm,'accFreshSet'):''}${fresh?freshGo:`${nm}<div class="swrow" style="margin-top:12px"><span>Protect with a password <span class="meta">Prodify asks for it when it opens. Optional.</span></span>${swBtn(accPwOn,'data-act="accPwTog"','Protect with a password')}</div>
+${accPwOn?`${accField('accpw','Password','new-password')}${accField('accpw2','Repeat the password','new-password')}
+<div class="swrow" style="margin-top:12px"><span>Encrypt my data <span class="meta">Notes, journal, tasks, photos and everything else are stored encrypted, so they can only be opened in Prodify with your password or recovery key.</span></span>${swBtn(accEncOn,'data-act="accEncTog"','Encrypt my data')}</div>`:''}
+<div class="row" style="margin-top:12px"><button class="b" data-act="accCreate" ${dis}>${accBusy?'Creating…':CFG.localAcct?'Add password':'Create account'}</button></div>`}`
    :accKind==='cloud'?`${own?accChoice(cm,'accFreshSet',true):''}${cm===2?wipeGo:fresh?freshGo:`<div style="margin-top:12px">${cloudOutForm(c,cdis)}</div>${cloudPlans(null)}`}`:'';
   return `<section class="accsec"><h2>Account</h2><p class="meta" style="margin:0 0 10px">Use Prodify without an account, or create one: local, or in Prodify Cloud to sync your devices.</p>${accKindCards(accKind)}${body}${legacy?'<p class="meta" style="margin:8px 0 0">Your current password lock is replaced by the account.</p>':''}</section>${legacy&&!accKind?lockSettings():''}`}
  const panel=ACCUI==='enc'?`<div class="accpanel"><p style="margin:0 0 6px">${a.enc?'Decrypt your data? Your files go back to plain Markdown that any app can read.':'Encrypt your data? Every file, photo and backup is rewritten encrypted. Other apps won’t be able to read them.'}</p>${accField('accpw0','Your password','current-password')}<div class="row"><button class="b" data-act="accEncGo" ${dis}>${accBusy?(a.enc?'Decrypting…':'Encrypting…'):a.enc?'Decrypt my data':'Encrypt my data'}</button><button class="g" data-act="accCancel" ${dis}>Cancel</button></div></div>`
@@ -4737,9 +4742,13 @@ else if(a==='accCancel'){ACCUI=null;accViaRec=false}
 else if(a==='accEncTog'){accEncOn=!accEncOn;const sw=b;sw.classList.toggle('on',accEncOn);sw.setAttribute('aria-checked',accEncOn);return}
 else if(a==='accCopyRk'){navigator.clipboard.writeText(ACCRK).then(()=>toast('Recovery key copied'),()=>toast('Couldn’t copy it. Select it and copy it by hand.'));return}
 else if(a==='accRkDone'){ACCRK='';ACCUI=null}
+else if(a==='accPwTog'){accNameDraft=v('accname')||accNameDraft;accPwOn=!accPwOn;render();if(accPwOn)pendingFocus='#accpw';return}
+else if(a==='accAddPw'){accKind='local';accPwOn=true;accNameDraft=CFG.name||'';pendingFocus='#accpw'}
+else if(a==='accLocalDel'){askConfirm({title:'Remove the account?',text:'Your notes and files stay as they are; only the account name goes.',ok:'Remove'}).then(ok=>{if(!ok)return;delete CFG.localAcct;CFG.name='';if(ME){ME.name='';userSave()}saveCfg();render()});return}
 else if(a==='accCreate'){const nm=v('accname'),p1=($('accpw')||{}).value||'',p2=($('accpw2')||{}).value||'';
- if(!nm){toast('Type your name');return}if(p1.length<8){toast('Use at least 8 characters for the password');return}if(p1!==p2){toast('The passwords don’t match');return}
- accBusy=true;render();accCreate(nm,p1,accEncOn).then(rk=>{ACCRK=rk;ACCUI='recovery';accKind=null;toast(accEncOn?'Account created · your data is encrypted':'Account created')}).catch(e=>toast('Could not create the account: '+(e&&e.message||e))).finally(()=>{accBusy=false;render()});return}
+ if(!nm){toast('Type your name');return}
+ if(!accPwOn){CFG.name=nm;CFG.localAcct=true;saveCfg();if(ME){ME.name=nm;userSave()}accKind=null;accNameDraft='';toast('Local account created');render();return}if(p1.length<8){toast('Use at least 8 characters for the password');return}if(p1!==p2){toast('The passwords don’t match');return}
+ accBusy=true;render();accCreate(nm,p1,accEncOn).then(rk=>{delete CFG.localAcct;saveCfg();ACCRK=rk;accPwOn=false;ACCUI='recovery';accKind=null;toast(accEncOn?'Account created · your data is encrypted':'Account created')}).catch(e=>toast('Could not create the account: '+(e&&e.message||e))).finally(()=>{accBusy=false;render()});return}
 else if(['accEncGo','accRkGo','accDelGo','accPwGo','accAskGo'].includes(a)){const pw=($('accpw0')||{}).value||'',p1=($('accpw')||{}).value||'',p2=($('accpw2')||{}).value||'';
  if(a==='accPwGo'){if(p1.length<8){toast('Use at least 8 characters for the password');return}if(p1!==p2){toast('The passwords don’t match');return}}
  accBusy=true;render();(async()=>{if(!(a==='accPwGo'&&accViaRec)&&!await accKey(pw,false)){toast('Wrong password');return}
@@ -4775,7 +4784,7 @@ else if(['onbAccNext','onbCloudStart','onbCloudVerify','onbCloudJoin','onbCloudC
  const run=f=>{A.busy=true;A.err='';onbShow();f().catch(e=>{A.err=String(e&&e.message||e)}).finally(()=>{A.busy=false;onbShow()})};
  if(a==='onbRkDone'){ACCRK='';A.step=A.mode==='cloud'?'ready':null;if(A.mode==='cloud'){cloudSoon(200);onbShow()}else{ONB.i++;onbShow()}return}
  if(a==='onbCloudBack'){A.step=null;A.code='';A.mfa='';A.lpw='';onbShow();return}
- if(a==='onbAccNext'){if(!A.pw){ONB.i++;onbShow();return}if(!pwOk()){onbShow();return}run(async()=>{ACCRK=await accCreate(nm,A.p1,A.enc);A.p1=A.p2='';A.step='rk'});return}
+ if(a==='onbAccNext'){if(!A.pw){if((CFG.name||'').trim()){CFG.localAcct=true;saveCfg()}ONB.i++;onbShow();return}if(!pwOk()){onbShow();return}run(async()=>{ACCRK=await accCreate(nm,A.p1,A.enc);A.p1=A.p2='';A.step='rk'});return}
  if(a==='onbCloudStart'){if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(A.email)){A.err='Type your email';onbShow();return}
   run(async()=>{CFG.cloud={...(CFG.cloud||{}),url:cloudUrl(),email:A.email};saveCfg();const r=await cloudJson('POST','/auth/start',{email:A.email});A.dev=r.devCode||'';A.step='code';setTimeout(()=>{const i=$('onbcode');if(i)i.focus()})});return}
  // signed in (or waiting for the authenticator code): the cloud's account file decides the next step
