@@ -1325,7 +1325,7 @@ const SETS=()=>[
  ['RetroAchievements','retroachievements retro achievements trophies games import sync username web api key emulator mastered beaten collections',()=>raSettings(),'raw'],
  ['Steam','steam achievements trophies games playtime library import sync profile web api key perfect collections',()=>smSettings(),'raw'],
  ['Prodify version','version about app release build update number',()=>verLine(),'raw'],
- ['Reset','reset settings erase delete wipe all data defaults',()=>`<div class="row" style="margin:0"><button class="g" data-act="resetCfg">Reset settings</button><button class="g" data-act="wipe">${armed==='wipe'?'Click again to erase your data':'Erase all notes, journal and tasks'}</button><button class="x" data-act="wipeAll">Delete everything…</button></div>`]];
+ ['Reset','reset settings erase delete wipe all data defaults',()=>`<div class="row" style="margin:0"><button class="g" data-act="resetCfg">Reset settings</button><button class="g" data-act="wipe">${armed==='wipe'?'Click again to erase your data':'Erase all notes, journal and tasks'}</button><button class="g gdanger" data-act="wipeAll">Delete everything…</button></div>`]];
 const plainRow=h=>h.replace(/ data-dnd="[^"]*"/,'').replace(/<span class="grip"[^>]*>⠿<\/span>/,'');
 function homeResults(){if(hq.startsWith('/'))return cmdHelp();const G=[hqSaveRow()],lim=5,more=(n,act)=>n>lim?`<button class="x" ${act}>See all ${n}</button>`:'';
  const on=secOn,nk=on('notes')?keys('notes/').filter(k=>hMatch(FS[k])):[];
@@ -3705,7 +3705,7 @@ ${secOn('calendar')&&secOn('projects')?swRow('Calendar shows projects','calProje
 ${aiSection()}
 <section><h2>Commands</h2>${cmdSettings()}</section>
 ${storageSection()}
-<section><h2>Reset</h2><div class="row" style="margin:0"><button class="g" data-act="resetCfg">Reset settings</button><button class="g" data-act="wipe">${armed==='wipe'?'Click again to erase your data':'Erase all notes, journal and tasks'}</button><button class="x" data-act="wipeAll">Delete everything…</button></div><p class="meta">${TAURI?'This deletes the Markdown files in your Prodify folder. ':''}Export a .zip from Files first if you want a backup.</p></section>`;
+<section><h2>Reset</h2><div class="row" style="margin:0"><button class="g" data-act="resetCfg">Reset settings</button><button class="g" data-act="wipe">${armed==='wipe'?'Click again to erase your data':'Erase all notes, journal and tasks'}</button><button class="g gdanger" data-act="wipeAll">Delete everything…</button></div><p class="meta">${TAURI?'This deletes the Markdown files in your Prodify folder. ':''}Export a .zip from Files first if you want a backup.</p></section>`;
 /* ---------- Collections: books, movies, series, anime and games ----------
    Each item is a Markdown file in collections/<type>/ named "Title (Year).md", with Obsidian-style properties
    (type, title, creator, year, status, rating, genres, cover, length, source, added, started, finished) and the

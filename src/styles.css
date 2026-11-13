@@ -2947,3 +2947,4 @@ button.chip.tagc{padding:3px 18px 3px 11px}
 }
 .b.danger,.b.onbbig.danger{background:#c2453d;border-color:#c2453d;color:#fff}.b.danger:hover,.b.onbbig.danger:hover{background:#ad3a33}
 .onbstore{margin-top:18px}
+.g.gdanger{color:#d0574f;border-color:color-mix(in srgb,#d0574f 45%,var(--line))}.g.gdanger:hover{background:color-mix(in srgb,#d0574f 12%,transparent);color:#e0665e}
