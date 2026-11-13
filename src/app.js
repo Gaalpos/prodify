@@ -391,6 +391,14 @@ window.addEventListener('resize',colHeadFit);
 function stMasonry(){document.querySelectorAll(MSEL).forEach(g=>{masonry(g);if(msMO)msMO.observe(g,{childList:true});if(stRO)[...g.children].forEach(c=>stRO.observe(c))})}
 /* Confirmation pop-up: askConfirm({title, text, ok, att}) resolves true (Delete button or Enter) or false (Cancel, Esc
    or a click outside). att shows a stored image as a thumbnail. */
+/* Erasing data empties every file but keeps the account (its file holds the password and key) and clears the name.
+   Delete everything also signs out of Prodify Cloud first (so the cloud copy isn't touched), removes the account from
+   this device, puts every setting back to its default and starts setup again. */
+function wipeData(){const acc=FS[ACCK];FS=acc?{[ACCK]:acc}:{};edN=edJ=curQ=null;ND=null;CD=null;colSel=null;try{localStorage.removeItem('daybook.v1')}catch(e){}CFG.name='';saveCfg();save()}
+async function wipeAll(){const cl=cloudOn();
+ if(!await askConfirm({title:'Delete everything?',text:`Your notes, journal, tasks, collections and everything else on this device are deleted, your name and settings go back to the start, and setup opens again.${ACCT?' Your account is removed from this device.':''}${cl?' You’re signed out of Prodify Cloud first, so what’s in the cloud stays there.':''} This can’t be undone.`,ok:'Delete everything'}))return;
+ try{if(cl)await cloudSignOut();if(ACCT)await accRemove()}catch(e){}
+ wipeData();CFG={...DEF};saveCfg();apply();view='today';SETG=null;ONB={i:0};onbShow();render();toast('Everything deleted')}
 function askConfirm({title,text='',ok='Delete',att=''}){return new Promise(res=>{closeCtx();let o=$('cfm');if(o)o.remove();o=document.createElement('div');o.id='cfm';o.className='cfm';
  o.innerHTML=`<div class="cfmbox" role="alertdialog" aria-modal="true" aria-labelledby="cfmt"${text?' aria-describedby="cfmd"':''}>${att?`<img class="cfmimg" data-att="${esc(att)}" alt="">`:''}<h2 id="cfmt">${esc(title)}</h2>${text?`<p class="meta" id="cfmd">${esc(text)}</p>`:''}<div class="cfmbtns"><button class="g" data-cfm="0">Cancel</button><button class="b cfmok" data-cfm="1">${esc(ok)}</button></div></div>`;
  document.body.appendChild(o);if(att)hydrateImgs();if(CFG.lang==='es')i18nRun(o);
@@ -1277,7 +1285,7 @@ const SETS=()=>[
  ['RetroAchievements','retroachievements retro achievements trophies games import sync username web api key emulator mastered beaten collections',()=>raSettings(),'raw'],
  ['Steam','steam achievements trophies games playtime library import sync profile web api key perfect collections',()=>smSettings(),'raw'],
  ['Prodify version','version about app release build update number',()=>verLine(),'raw'],
- ['Reset','reset settings erase delete wipe all data defaults',()=>`<div class="row" style="margin:0"><button class="g" data-act="resetCfg">Reset settings</button><button class="g" data-act="wipe">${armed==='wipe'?'Click again to erase everything':'Erase all notes, journal and tasks'}</button></div>`]];
+ ['Reset','reset settings erase delete wipe all data defaults',()=>`<div class="row" style="margin:0"><button class="g" data-act="resetCfg">Reset settings</button><button class="g" data-act="wipe">${armed==='wipe'?'Click again to erase your data':'Erase all notes, journal and tasks'}</button><button class="x" data-act="wipeAll">Delete everything…</button></div>`]];
 const plainRow=h=>h.replace(/ data-dnd="[^"]*"/,'').replace(/<span class="grip"[^>]*>⠿<\/span>/,'');
 function homeResults(){if(hq.startsWith('/'))return cmdHelp();const G=[hqSaveRow()],lim=5,more=(n,act)=>n>lim?`<button class="x" ${act}>See all ${n}</button>`:'';
  const on=secOn,nk=on('notes')?keys('notes/').filter(k=>hMatch(FS[k])):[];
@@ -3644,7 +3652,7 @@ ${secOn('calendar')&&secOn('projects')?swRow('Calendar shows projects','calProje
 ${aiSection()}
 <section><h2>Commands</h2>${cmdSettings()}</section>
 ${storageSection()}
-<section><h2>Reset</h2><div class="row" style="margin:0"><button class="g" data-act="resetCfg">Reset settings</button><button class="g" data-act="wipe">${armed==='wipe'?'Click again to erase everything':'Erase all notes, journal and tasks'}</button></div><p class="meta">${TAURI?'This deletes the Markdown files in your Prodify folder. ':''}Export a .zip from Files first if you want a backup.</p></section>`;
+<section><h2>Reset</h2><div class="row" style="margin:0"><button class="g" data-act="resetCfg">Reset settings</button><button class="g" data-act="wipe">${armed==='wipe'?'Click again to erase your data':'Erase all notes, journal and tasks'}</button><button class="x" data-act="wipeAll">Delete everything…</button></div><p class="meta">${TAURI?'This deletes the Markdown files in your Prodify folder. ':''}Export a .zip from Files first if you want a backup.</p></section>`;
 /* ---------- Collections: books, movies, series, anime and games ----------
    Each item is a Markdown file in collections/<type>/ named "Title (Year).md", with Obsidian-style properties
    (type, title, creator, year, status, rating, genres, cover, length, source, added, started, finished) and the
@@ -4844,7 +4852,8 @@ else if(a==='set'&&ONB){const s2=b.dataset.s;let val=b.dataset.val;if(s2==='week
 else if(a==='set'&&b.dataset.s.startsWith('mir:')){const id=b.dataset.s.slice(4),cur=MIRC.map(x=>x[0]).filter(mirOn);CFG.mirWhat=b.dataset.val==='on'?[...new Set([...cur,id])]:cur.filter(x=>x!==id);saveCfg();mirReset()}
 else if(a==='set'){const s=b.dataset.s;let val=b.dataset.val;if(s==='week'||s==='size'||(s==='homeCols'&&val!=='auto')||s==='healthCols'||s==='zoom'||s==='navCols')val=+val;if(typeof DEF[s]==='boolean')val=val==='on';CFG[s]=val;saveCfg();apply()}
 else if(a==='resetCfg'){CFG={...DEF};saveCfg();apply()}
-else if(a==='wipe'){if(armed==='wipe'){FS={};edN=edJ=curQ=null;try{localStorage.removeItem('daybook.v1')}catch(e){}armed=null;toast('All data erased')}else armed='wipe'}
+else if(a==='wipe'){if(armed==='wipe'){wipeData();armed=null;toast('All data erased')}else armed='wipe'}
+else if(a==='wipeAll'){wipeAll();return}
 else if(a==='delQ'){const key='q:'+nq(k);if(armed===key||!CFG.confirmQuestion){deleteQ(k);armed=null}else armed=key}
 else if(a==='askGo'){ansQ=k;view='journal';jtab='questions';window.scrollTo(0,0)}
 else if(a==='hOpen'){hday=b.dataset.d;view='habits';window.scrollTo(0,0)}
