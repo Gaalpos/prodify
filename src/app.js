@@ -99,7 +99,7 @@ const saveCfg=()=>{store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));cfg
    that kind's settings back, and a change on one device reaches the others of its kind (the newest one wins). What
    only makes sense on this device stays out: the cloud session, lock, folders, running timers and sync times. */
 const CFGKIND=/Android|iPhone|iPad/i.test(navigator.userAgent)?'phone':'computer',CFGV='prodify:settings/'+CFGKIND;
-const CFG_LOCAL=['syncSettings','cloud','lock','bio','mirDir','mirWhat','lastBackup','focusRun','raLast','smLast','bdNotified','localAcct'];
+const CFG_LOCAL=['syncSettings','cloud','lock','bio','mirDir','mirWhat','lastBackup','focusRun','raLast','smLast','bdNotified','localAcct','folderName'];
 const isCfgV=k=>k.startsWith('prodify:settings/');
 const cfgJSON=()=>JSON.stringify(Object.fromEntries(Object.keys(CFG).sort().filter(k=>!CFG_LOCAL.includes(k)&&CFG[k]!==undefined).map(k=>[k,CFG[k]])));
 // A settings change waits a moment, then goes up with the next cloud round.
@@ -401,11 +401,27 @@ async function ownWipe(){const ks=Object.keys(FS).filter(k=>k!==ACCK&&!k.startsW
  if(!await askConfirm({title:'Delete what’s here?',text:`Your notes, journal, tasks and everything else on this ${where} are deleted, and it starts with what’s in your cloud account.`,ok:'Continue'}))return false;
  if(!await askConfirm({title:'Are you sure?',text:`${n} file${n===1?' is':'s are'} deleted from this ${where}. This can’t be undone.`,ok:'Delete them'}))return false;
  ks.forEach(k=>delete FS[k]);edN=edJ=curQ=null;ND=null;CD=null;colSel=null;save();toast(`Deleted ${n} file${n===1?'':'s'}`);return true}
+/* The folder Prodify keeps people's folders in: the nearest folder named "Prodify" around the open one (…/Prodify/Gabriel
+   → …/Prodify), else the open folder's parent when it's a person's folder, else the open folder itself. */
+function prodBase(d){const t=String(d||'').replace(/[\\/]+$/,''),sep=ufSep(t),parts=t.split(/[\\/]/);
+ for(let i=parts.length-1;i>0;i--)if(/^prodify$/i.test(parts[i]))return parts.slice(0,i+1).join(sep);
+ return ME&&uNamed(ME)||ufParts(t)[1]==='Me'?ufParts(t)[0]:t}
 async function wipeAll(){const cl=cloudOn();
- if(!await askConfirm({title:'Delete everything?',text:`Your notes, journal, tasks, collections and everything else on this device are deleted, your name and settings go back to the start, and setup opens again.${ACCT?' Your account is removed from this device.':''}${cl?' You’re signed out of Prodify Cloud first, so what’s in the cloud stays there.':''} This can’t be undone.`,ok:'Delete everything'}))return;
+ if(!await askConfirm({title:'Delete everything?',text:`Your notes, journal, tasks, collections, photos, backups and everything else on this device are deleted, your name and settings go back to the start, and setup opens again.${ACCT?' Your account is removed from this device.':''}${cl?' You’re signed out of Prodify Cloud first, so what’s in the cloud stays there.':''} This can’t be undone.`,ok:'Delete everything'}))return;
  try{if(cl)await cloudSignOut();if(ACCT)await accRemove()}catch(e){}
  wipeData();if(ME)ME.name='';if(USERS.length<=1)USERS=[];userSave();// the name in the user list goes too
- CFG={...DEF};saveCfg();apply();view='today';SETG=null;ONB={i:0};onbShow();render();toast('Everything deleted')}
+ CFG={...DEF};
+ // In the app, the folder goes too: Prodify's files are removed from it (photos and backups included), and a new
+ // folder "Me" in the Prodify folder takes over; setup renames it after the name you give.
+ if(TAURI&&!STORE_DB){try{await SQ;const desk=uDesk(),base=desk?prodBase(BOOT.dir):BOOT.dir;await TAURI.invoke('wipe_folder',{stop:base});
+  if(desk){CFG.folderName=1;saveCfg();await SQ;await TAURI.invoke('set_data_dir',{path:base.replace(/[\\/]+$/,'')+ufSep(base)+'Me',copy:false});try{sessionStorage.setItem('prodify.switched','1')}catch(e){}location.reload();return}}
+  catch(e){toast('Could not clear the folder: '+e)}}
+ saveCfg();apply();view='today';SETG=null;ONB={i:0};onbShow();render();toast('Everything deleted')}
+// After Delete everything, the new folder "Me" is renamed after the name given in setup (…/Prodify/Me → …/Prodify/Ana).
+async function folderAfterSetup(){if(!TAURI||!CFG.folderName||!uDesk())return false;delete CFG.folderName;saveCfg();
+ const nm=ufName(CFG.name),[par,last]=ufParts(BOOT.dir);if(last!=='Me'||nm==='Me')return false;
+ try{await SQ;await TAURI.invoke('user_folder_rename',{from:BOOT.dir,to:par+ufSep(BOOT.dir)+nm});try{sessionStorage.setItem('prodify.switched','1')}catch(e){}location.reload();return true}
+ catch(e){toast('Could not rename the folder: '+e);return false}}
 function askConfirm({title,text='',ok='Delete',att=''}){return new Promise(res=>{closeCtx();let o=$('cfm');if(o)o.remove();o=document.createElement('div');o.id='cfm';o.className='cfm';
  o.innerHTML=`<div class="cfmbox" role="alertdialog" aria-modal="true" aria-labelledby="cfmt"${text?' aria-describedby="cfmd"':''}>${att?`<img class="cfmimg" data-att="${esc(att)}" alt="">`:''}<h2 id="cfmt">${esc(title)}</h2>${text?`<p class="meta" id="cfmd">${esc(text)}</p>`:''}<div class="cfmbtns"><button class="g" data-cfm="0">Cancel</button><button class="b cfmok" data-cfm="1">${esc(ok)}</button></div></div>`;
  document.body.appendChild(o);if(att)hydrateImgs();if(CFG.lang==='es')i18nRun(o);
@@ -4801,7 +4817,7 @@ else if(['onbAccNext','onbCloudStart','onbCloudVerify','onbCloudJoin','onbCloudC
 else if(a==='onbNext'){onbSave();ONB.i++;onbShow();return}
 else if(a==='onbGo'){onbSave();ONB.i=+b.dataset.val;onbShow();return}
 else if(a==='onbPick'){const id=b.dataset.id,on=b.dataset.val==='on',cur=CFG.tabOff||[];CFG.tabOff=on?cur.filter(x=>x!==id):[...new Set([...cur,id])];saveCfg();ONB.i++;apply();render();onbShow();return}
-else if(a==='onbDone'){onbSave();const st=ONB&&ONB.store;CFG.onboarded=true;saveCfg();ONB=null;if(TAURI&&st&&(st==='db')!==STORE_DB)setTimeout(()=>storeSwitch(st,true),300);onbShow();view='today';render();window.scrollTo(0,0);return}
+else if(a==='onbDone'){onbSave();const st=ONB&&ONB.store;CFG.onboarded=true;saveCfg();ONB=null;if(CFG.folderName&&!(TAURI&&st&&(st==='db')!==STORE_DB)){folderAfterSetup();}if(TAURI&&st&&(st==='db')!==STORE_DB)setTimeout(()=>storeSwitch(st,true),300);onbShow();view='today';render();window.scrollTo(0,0);return}
 else if(a==='onbStart'){ONB={i:0};onbShow();return}
 else if(a==='aiMenu'){aiMenu=!aiMenu}
 else if(a==='aiNote'){aiNote(b.dataset.val);return}

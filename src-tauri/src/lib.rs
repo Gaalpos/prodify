@@ -880,6 +880,56 @@ fn app_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), Stri
     Ok(())
 }
 
+/// "Delete everything": removes Prodify's own files from the open folder (notes and other .md files, attachments,
+/// backups and the old-files folder from switching storage), then the folders left empty, going up from the open
+/// folder until `stop` (which is kept). Anything else in the folder stays. Returns how many files were removed.
+#[tauri::command]
+async fn wipe_folder(app: AppHandle, stop: String) -> Result<usize, String> {
+    let root = files_root(&app)?;
+    let stop = PathBuf::from(stop.trim());
+    let mut files = Vec::new();
+    app_files(&root, &root, &mut files)?;
+    for rel in &files {
+        fs::remove_file(root.join(rel)).map_err(|e| format!("Could not delete {}: {e}", rel.display()))?;
+    }
+    for hidden in [".prodify-backups", ".prodify-old"] {
+        let d = root.join(hidden);
+        if d.is_dir() {
+            fs::remove_dir_all(&d).map_err(|e| format!("Could not delete {}: {e}", d.display()))?;
+        }
+    }
+    fn prune(dir: &Path) {
+        if let Ok(entries) = fs::read_dir(dir) {
+            for e in entries.flatten() {
+                if e.file_type().is_ok_and(|k| k.is_dir()) {
+                    prune(&e.path());
+                }
+            }
+        }
+        let _ = fs::remove_dir(dir); // only succeeds when empty
+    }
+    if let Ok(entries) = fs::read_dir(&root) {
+        for e in entries.flatten() {
+            if e.file_type().is_ok_and(|k| k.is_dir()) {
+                prune(&e.path());
+            }
+        }
+    }
+    if stop.is_absolute() && root != stop && root.starts_with(&stop) {
+        let mut d = root.clone();
+        while d != stop && d.starts_with(&stop) {
+            if fs::remove_dir(&d).is_err() {
+                break;
+            }
+            match d.parent() {
+                Some(p) => d = p.to_path_buf(),
+                None => break,
+            }
+        }
+    }
+    Ok(files.len())
+}
+
 #[derive(Serialize)]
 struct FolderSwitch {
     dir: String,
@@ -1355,6 +1405,7 @@ pub fn run() {
             download_attachment,
             pick_folder,
             set_data_dir,
+            wipe_folder,
             mirror_files,
             storage_switch,
             ra_api,
