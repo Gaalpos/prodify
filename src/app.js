@@ -83,7 +83,7 @@ const save=()=>{if(LOCKED||!ACCREADY)return;
   if(TAURI)await TAURI.invoke('sync_files',{write,remove});else{remove.forEach(k=>delete LSRAW[k]);Object.assign(LSRAW,write);localStorage.setItem(K+USUF,JSON.stringify(LSRAW))}
   gone.forEach(k=>{delete DISK[k];delete RAW[k];delete DISKK[k]});Object.assign(DISK,plain);for(const k in plain){RAW[k]=write[dks[k]];DISKK[k]=dks[k];NEEDW.delete(k)}if(typeof mirSoon==='function')mirSoon();if(typeof cloudSoon==='function')cloudSoon()},'your files')};
 const HERE=TAURI?'in your Prodify folder':'in this browser';
-const DEF={swipeNav:true,hqNote:true,wxShow:true,appIcon:'aurora',aiUse:true,searchLow:true,homeFixed:false,pageWidth:'wide',zoom:100,calView:'month',theme:'system',palette:'classic',accent:'teal',font:'jetbrains',size:16,week:1,time:'24',name:'',prompts:true,focus:[],confirmTask:true,confirmNote:true,confirmProject:true,confirmQuestion:true,navLayout:'cards',cmdKeys:{},propTypes:{created:'date'},defaultTpl:'',notesView:'panel',notesSort:'date',newNoteFocus:'title',noteOpen:'view',jInNotes:true,catView:'covers',catSort:'alpha',navCounts:true,lang:'en',scrollbars:false,navAuto:false,cardColors:'soft',homeCols:3,healthCols:2,shineColor:'status',iconStyle:'symbols',shine:true,icons:{},syms:{},tabOrder:[],tabOff:[],navWide:[],homeOrder:[],homeOff:[],intAi:true,intRem:true,intNotif:true,calTasks:true,calJournal:true,calNotes:true,calHabits:true,calProjects:true,start:'today'};
+const DEF={syncSettings:true,swipeNav:true,hqNote:true,wxShow:true,appIcon:'aurora',aiUse:true,searchLow:true,homeFixed:false,pageWidth:'wide',zoom:100,calView:'month',theme:'system',palette:'classic',accent:'teal',font:'jetbrains',size:16,week:1,time:'24',name:'',prompts:true,focus:[],confirmTask:true,confirmNote:true,confirmProject:true,confirmQuestion:true,navLayout:'cards',cmdKeys:{},propTypes:{created:'date'},defaultTpl:'',notesView:'panel',notesSort:'date',newNoteFocus:'title',noteOpen:'view',jInNotes:true,catView:'covers',catSort:'alpha',navCounts:true,lang:'en',scrollbars:false,navAuto:false,cardColors:'soft',homeCols:3,healthCols:2,shineColor:'status',iconStyle:'symbols',shine:true,icons:{},syms:{},tabOrder:[],tabOff:[],navWide:[],homeOrder:[],homeOff:[],intAi:true,intRem:true,intNotif:true,calTasks:true,calJournal:true,calNotes:true,calHabits:true,calProjects:true,start:'today'};
 let CFG={...DEF};
 try{Object.assign(CFG,JSON.parse(store.get('daybook.settings.v1'+USUF)||'{}'))}catch(e){}
 // Category covers became the default view; switch an old Tiles default over once.
@@ -93,7 +93,23 @@ if(!CFG.fontJB){if(CFG.font==='default')CFG.font='jetbrains';CFG.fontJB=1}
 if(!CFG.sbLowDef){CFG.searchLow=true;CFG.sbLowDef=1}
 if(!CFG.catCovers){if(CFG.catView==='tiles')CFG.catView='covers';CFG.catCovers=1}
 if(CFG.start==='questions')CFG.start='journal'; // Questions is now part of Journal
-const saveCfg=()=>store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));
+const saveCfg=()=>{store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));cfgSoon()};
+/* Settings sync (Prodify Cloud): phones share one set of settings and computers another. Each is a JSON object in the
+   cloud, encrypted like everything else and kept out of your files. Signing in on a new phone or computer brings
+   that kind's settings back, and a change on one device reaches the others of its kind (the newest one wins). What
+   only makes sense on this device stays out: the cloud session, lock, folders, running timers and sync times. */
+const CFGKIND=/Android|iPhone|iPad/i.test(navigator.userAgent)?'phone':'computer',CFGV='prodify:settings/'+CFGKIND;
+const CFG_LOCAL=['syncSettings','cloud','lock','bio','mirDir','mirWhat','lastBackup','focusRun','raLast','smLast','bdNotified'];
+const isCfgV=k=>k.startsWith('prodify:settings/');
+const cfgJSON=()=>JSON.stringify(Object.fromEntries(Object.keys(CFG).sort().filter(k=>!CFG_LOCAL.includes(k)&&CFG[k]!==undefined).map(k=>[k,CFG[k]])));
+// A settings change waits a moment, then goes up with the next cloud round.
+let cfgTimer=null;
+function cfgSoon(){if(CFG.syncSettings===false)return;clearTimeout(cfgTimer);cfgTimer=setTimeout(()=>{cfgTimer=null;
+ if(cloudOn()&&cfgJSON()!==(CS&&CS.base[CFGV]))cloudSoon(1500)},800)}
+// Settings from another device of this kind: take them, keeping this device's own ones.
+function cfgApply(t){let o;try{o=JSON.parse(t)}catch(e){return false}if(!o||typeof o!=='object')return false;
+ const keep={};for(const k of CFG_LOCAL)if(k in CFG)keep[k]=CFG[k];
+ CFG={...DEF,...o,...keep};store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));try{apply()}catch(e){}return true}
 const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const ACC={teal:['#1f6f78','#d9ecee','#5cb8c2','#1f3a3f'],indigo:['#4a55b8','#e0e3f6','#9aa5f0','#2a2f55'],plum:['#8a4a8f','#efdff1','#d29bd6','#47294a'],forest:['#2f7a4a','#dcefe2','#7fcf9c','#1f3d2b'],amber:['#a35f12','#f6e8d2','#e6b05c','#47341a'],rose:['#b0405c','#f7dfe5','#ec8fa6','#4a2530']};
 const FONTS={serif:'Literata,Georgia,serif',sans:'Figtree,system-ui,sans-serif',mono:'ui-monospace,"DejaVu Sans Mono",Menlo,monospace',jetbrains:'"JetBrains Mono",ui-monospace,monospace'};
@@ -2179,7 +2195,7 @@ ${cloudMismatch?`<div class="accpanel"><p style="margin:0 0 6px">This cloud belo
  return `<section class="accsec"><h2>Account</h2>${head}${cloudBits}
 <div class="swrow" style="margin-top:10px"><span>Ask for the password when Prodify opens <span class="meta">${accAsk()?'Prodify stays locked until you type your password.':'Prodify opens without asking on this '+(TAURI?'device':'browser')+'. Lock now still asks for it.'}</span></span>${swBtn(accAsk(),'data-act="accUi" data-v="ask"','Ask for the password when Prodify opens')}</div>
 ${accAsk()?`${L('Lock after')}${seg('accIdle',[['0','Only at start'],['5','5 min idle'],['15','15 min'],['30','30 min'],['60','1 hour']],String(CFG.accIdle||0))}${bioRow()}`:''}
-${cl?(m&&!cloudMismatch?mfaBlock(m,cdis):''):`<div class="swrow" style="margin-top:10px"><span>Encrypt my data <span class="meta">${a.enc?'Your files, photos and backups are encrypted. They open only in Prodify, with your password or recovery key.':'Your files are plain Markdown that any app can read.'}</span></span>${swBtn(a.enc,'data-act="accUi" data-v="enc"','Encrypt my data')}</div>`}
+${cl?(m&&!cloudMismatch?mfaBlock(m,cdis)+`<div class="swrow" style="margin-top:10px"><span>Sync settings <span class="meta">Your ${CFGKIND==='phone'?'phones':'computers'} share their settings, and signing in on a new one brings them back. Phones and computers keep separate settings.</span></span>${tog('syncSettings',CFG.syncSettings!==false,'Sync settings')}</div>`:''):`<div class="swrow" style="margin-top:10px"><span>Encrypt my data <span class="meta">${a.enc?'Your files, photos and backups are encrypted. They open only in Prodify, with your password or recovery key.':'Your files are plain Markdown that any app can read.'}</span></span>${swBtn(a.enc,'data-act="accUi" data-v="enc"','Encrypt my data')}</div>`}
 <div class="row accbtns"><button class="g" data-act="accUi" data-v="pw">Change password…</button><button class="g" data-act="accUi" data-v="rk">New recovery key…</button>${cl?'<button class="x" data-act="cloudOut">Sign out</button>':'<button class="x" data-act="accUi" data-v="del">Remove account…</button>'}</div>${panel}
 ${!cl?`<div class="swrow" style="margin-top:14px"><span>Move to Prodify Cloud <span class="meta">Turn this into a cloud account and sync it across your devices. Your account password becomes your cloud password.</span></span><button class="g" data-act="accUi" data-v="cloud">${ACCUI==='cloud'?'Cancel':'Move…'}</button></div>${ACCUI==='cloud'?`<div class="accpanel">${cloudOutForm(c,cdis)}</div>${cloudPlans(null)}`:''}`:cloudPlans(m)}
 <p class="meta" style="margin:10px 0 0">Press Ctrl+L to lock Prodify. ${cl?'Your cloud password is your account password: changing it changes both. Signing out keeps the account on this device as a local account. ':''}${a.enc?'Your data key never leaves this device unencrypted. If you lose both your password and your recovery key, your data can’t be recovered.':'Your password protects the app, but your files stay readable in '+(TAURI?'your Prodify folder':'this browser’s storage')+'.'}</p></section>`};
@@ -5593,6 +5609,7 @@ async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||clou
     const res=await cloudApi('GET','/obj/'+encodeURIComponent(id));if(!res.ok)continue;
     const d=await decText(await res.text()),i=d.indexOf('\n'),k=d.slice(0,i),t=d.slice(i+1),base=CS.base[k];
     // an open note or collection item keeps a copy of its file: pending edits go in first, and the copy is rebuilt after
+    if(isCfgV(k)){if(k===CFGV&&CFG.syncSettings!==false&&t!==base&&cfgApply(t))changed=true;CS.base[k]=t;CS.rev[id]=it.rev;CS.ids[id]=k;continue}// settings never become a file
     if(ND&&ND.k===k)flushNote();if(CD&&CD.k===k)colFlush();const mine=FS[k];
     if(mine===undefined){if(base===undefined){FS[k]=t;changed=true}}// a file deleted here stays deleted (the delete is pushed below)
     else{const out=merge3(base===undefined?'':base,mine,t);if(out!==mine){FS[k]=out;changed=true}}
@@ -5605,9 +5622,12 @@ async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||clou
    const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),body,{'if-match':String(CS.rev[id]||0)});
    if(r.status===409){again=true;continue}if(r.status===413){cloudFull=true;break}if(!r.ok)throw new Error('Upload failed ('+r.status+')');
    CS.rev[id]=(await r.json()).rev;CS.base[k]=FS[k];CS.ids[id]=k;cloudFull=false}
-  for(const k of Object.keys(CS.base)){if(k in FS)continue;const id=await cloudId(k);
+  for(const k of Object.keys(CS.base)){if(k in FS||isCfgV(k))continue;const id=await cloudId(k);
    const r=await cloudApi('DELETE','/obj/'+encodeURIComponent(id),undefined,{'if-match':String(CS.rev[id]||0)});
    if(r.status===409){again=true;continue}if(r.ok){CS.rev[id]=(await r.json()).rev;delete CS.base[k]}}
+  if(CFG.syncSettings!==false&&!cloudFull){const t=cfgJSON();if(t!==CS.base[CFGV]){const id=await cloudId(CFGV);
+   const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),await encText(CFGV+'\n'+t),{'if-match':String(CS.rev[id]||0)});
+   if(r.status===409)again=true;else if(r.status===413)cloudFull=true;else if(r.ok){CS.rev[id]=(await r.json()).rev;CS.base[CFGV]=t;CS.ids[id]=CFGV}}}
   if(!cloudFull)for(const n of attRefs()){const id='a/'+n;if(CS.rev[id])continue;let u;try{u=await attRead(n)}catch(e){continue}if(!u)continue;if(!isEncB(u))u=await encBytes(u);
    const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),u,{'if-match':'0'});if(r.status===409){CS.rev[id]=(await r.json().catch(()=>({}))).rev||1;continue}if(r.status===413){cloudFull=true;break}if(r.ok)CS.rev[id]=(await r.json()).rev}
   try{CFG.cloud.me=await cloudJson('GET','/me')}catch(e){}
