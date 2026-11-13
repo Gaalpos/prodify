@@ -404,7 +404,8 @@ async function ownWipe(){const ks=Object.keys(FS).filter(k=>k!==ACCK&&!k.startsW
 async function wipeAll(){const cl=cloudOn();
  if(!await askConfirm({title:'Delete everything?',text:`Your notes, journal, tasks, collections and everything else on this device are deleted, your name and settings go back to the start, and setup opens again.${ACCT?' Your account is removed from this device.':''}${cl?' You’re signed out of Prodify Cloud first, so what’s in the cloud stays there.':''} This can’t be undone.`,ok:'Delete everything'}))return;
  try{if(cl)await cloudSignOut();if(ACCT)await accRemove()}catch(e){}
- wipeData();CFG={...DEF};saveCfg();apply();view='today';SETG=null;ONB={i:0};onbShow();render();toast('Everything deleted')}
+ wipeData();if(ME)ME.name='';if(USERS.length<=1)USERS=[];userSave();// the name in the user list goes too
+ CFG={...DEF};saveCfg();apply();view='today';SETG=null;ONB={i:0};onbShow();render();toast('Everything deleted')}
 function askConfirm({title,text='',ok='Delete',att=''}){return new Promise(res=>{closeCtx();let o=$('cfm');if(o)o.remove();o=document.createElement('div');o.id='cfm';o.className='cfm';
  o.innerHTML=`<div class="cfmbox" role="alertdialog" aria-modal="true" aria-labelledby="cfmt"${text?' aria-describedby="cfmd"':''}>${att?`<img class="cfmimg" data-att="${esc(att)}" alt="">`:''}<h2 id="cfmt">${esc(title)}</h2>${text?`<p class="meta" id="cfmd">${esc(text)}</p>`:''}<div class="cfmbtns"><button class="g" data-cfm="0">Cancel</button><button class="b cfmok" data-cfm="1">${esc(ok)}</button></div></div>`;
  document.body.appendChild(o);if(att)hydrateImgs();if(CFG.lang==='es')i18nRun(o);
@@ -795,7 +796,7 @@ function renderNav(){const icons=CFG.navLayout==='icons'||CFG.navLayout==='grid'
    accounts never mix; the first cloud account of a space without one signs in right there. */
 let acctOpen=false;
 const uIsMe=u=>ME?u.id===ME.id:!!u.main;
-function uFixName(){if(!ME||!/^New account( \d+)?$/.test(ME.name))return;const n=(ACCT&&ACCT.name)||(((CFG.cloud&&CFG.cloud.email)||'').split('@')[0])||(CFG.name||'').trim();if(n){ME.name=n;userSave()}}
+function uFixName(){if(!ME||!(ME.name===''||/^New account( \d+)?$/.test(ME.name)))return;const n=(ACCT&&ACCT.name)||(((CFG.cloud&&CFG.cloud.email)||'').split('@')[0])||(CFG.name||'').trim();if(n){ME.name=n;userSave()}}
 function navAcct(){if(CFG.navLayout==='top')return '';uFixName();
  const nm=(uBest()==='Me'&&ME&&ME.name)||uBest(),me=ME||{id:'main',name:nm},cl=cloudOn(),plan=cl?(PLANL[cloudMe().plan]||'Free'):ACCT?'Local':'';
  const others=USERS.filter(u=>!uIsMe(u));
