@@ -149,6 +149,11 @@ themesSync();
 const themeCard=id=>{const t=THEMES[id],a=ACC[CFG.accent]||ACC.teal,half=dark=>{const v=t[dark?'dark':'light'],ac=t.acc?a[dark?2:0]:v.ac;
   return `<span class="tp" style="background:${v.bg}"><i style="background:${v.sf};border-color:${v.line}"><em style="background:${v.ink}"></em><em style="background:${v.mut};width:60%"></em></i><b style="background:${ac}"></b></span>`};
  return `<button class="tcard ${CFG.palette===id?'on':''}" data-act="set" data-s="palette" data-val="${id}" aria-pressed="${CFG.palette===id}"><span class="tprev">${half(0)}${half(1)}</span><span class="tname">${t.name}</span></button>`};
+// No pinch zoom (touchpad or touch screen): the app has its own zoom setting, and a pinched page gets stuck half-zoomed.
+// Touchpad pinches arrive as Ctrl + wheel, touch pinches as two-finger moves or (WebKit) gesture events.
+addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches.length>1||(e.scale&&e.scale!==1))e.preventDefault()},{passive:false});
+['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 /* Zoom (Settings → Appearance → Zoom, Ctrl + / Ctrl − / Ctrl 0): the desktop app zooms the whole window natively;
    the browser version uses CSS zoom. */
 const ZOOMS=[80,90,100,110,125,150];
@@ -5586,9 +5591,12 @@ async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||clou
     if(id.startsWith('a/')){if(!it.deleted){const u=new Uint8Array(await (await cloudApi('GET','/obj/'+encodeURIComponent(id))).arrayBuffer());await attWrite(id.slice(2),u);delete ATTURL[id.slice(2)];gotAtt=true}CS.rev[id]=it.rev;continue}
     if(it.deleted){const k=CS.ids[id];if(k!==undefined){if(FS[k]===CS.base[k]){delete FS[k];changed=true}delete CS.base[k]}CS.rev[id]=it.rev;continue}
     const res=await cloudApi('GET','/obj/'+encodeURIComponent(id));if(!res.ok)continue;
-    const d=await decText(await res.text()),i=d.indexOf('\n'),k=d.slice(0,i),t=d.slice(i+1),base=CS.base[k],mine=FS[k];
+    const d=await decText(await res.text()),i=d.indexOf('\n'),k=d.slice(0,i),t=d.slice(i+1),base=CS.base[k];
+    // an open note or collection item keeps a copy of its file: pending edits go in first, and the copy is rebuilt after
+    if(ND&&ND.k===k)flushNote();if(CD&&CD.k===k)colFlush();const mine=FS[k];
     if(mine===undefined){if(base===undefined){FS[k]=t;changed=true}}// a file deleted here stays deleted (the delete is pushed below)
     else{const out=merge3(base===undefined?'':base,mine,t);if(out!==mine){FS[k]=out;changed=true}}
+    if(FS[k]!==mine){if(ND&&ND.k===k)ND=null;if(CD&&CD.k===k)CD=null}
     CS.base[k]=t;CS.rev[id]=it.rev;CS.ids[id]=k}
    since=r.seq;more=r.more;CFG.cloud.me=r.me}
   CFG.cloud.seq=since;
@@ -5610,6 +5618,7 @@ async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||clou
  catch(e){cloudErr=String(e&&e.message||e);if(view==='settings')rerenderKeep();return false}
  finally{cloudBusy=false}}
 setInterval(()=>cloudSync(),60000);window.addEventListener('focus',()=>cloudSoon(300));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloudSoon(300)});// phones: back to the app
 // Joining a cloud that belongs to another account: this device takes that account (its password unlocks it), and
 // its own notes are re-encrypted with that account's key and merged into the cloud on the next round.
 async function cloudAdopt(pw){const t=cloudMismatch&&cloudMismatch.text,a=accParse(t);if(!a)return false;const k=await accKey(pw,false,a)||await accKey(pw,true,a);if(!k)return false;
