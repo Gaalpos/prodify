@@ -181,6 +181,33 @@ async function setPassword(req, env, s) {
   return json({ ok: true });
 }
 
+/* POST /account/delete {pw}: deletes the account for good. Needs the password (the app's verifier), or, for an account
+   without one, a session signed in within the last 15 minutes. Removes every stored file and photo, the account,
+   its sessions and sign-in codes and its license records, and takes the email off any feedback it sent. */
+async function deleteAccount(req, env, s) {
+  const body = await req.json().catch(() => ({})), u = s.user;
+  if (u.pw_hash) {
+    if (!(body.pw && (await pwHash(u.pw_salt, String(body.pw))) === u.pw_hash)) return fail(403, 'That password isn’t right');
+  } else if (Date.now() - s.created > FRESH) return fail(403, 'Please sign in again, then delete the account');
+  for (let cursor; ; ) {
+    const page = await env.BLOBS.list({ prefix: `${u.id}/`, cursor, limit: 1000 });
+    const keys = page.objects.map((o) => o.key);
+    if (keys.length) await env.BLOBS.delete(keys);
+    if (!page.truncated) break;
+    cursor = page.cursor;
+  }
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM objects WHERE user_id = ?').bind(u.id),
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
+    env.DB.prepare('DELETE FROM tickets WHERE user_id = ?').bind(u.id),
+    env.DB.prepare('DELETE FROM codes WHERE email = ?').bind(u.email),
+    env.DB.prepare('DELETE FROM licenses WHERE email = ?').bind(u.email),
+    env.DB.prepare("UPDATE feedback SET email = '' WHERE email = ?").bind(u.email),
+    env.DB.prepare('DELETE FROM users WHERE id = ?').bind(u.id),
+  ]);
+  return json({ ok: true });
+}
+
 // Two-step verification. POST /mfa/setup: a new secret to scan (not active yet). POST /mfa/enable {code}: turns it on
 // once the app shows the right code, and returns the backup codes (shown once). POST /mfa/disable {code}: turns it off.
 async function mfaSetup(env, u) {
@@ -305,6 +332,7 @@ export default {
         return json({ ok: true });
       }
       if (p === '/auth/password' && req.method === 'POST') return await setPassword(req, env, s);
+      if (p === '/account/delete' && req.method === 'POST') return await deleteAccount(req, env, s);
       if (p === '/mfa/setup' && req.method === 'POST') return await mfaSetup(env, s.user);
       if (p === '/mfa/enable' && req.method === 'POST') return await mfaEnable(req, env, s.user);
       if (p === '/mfa/disable' && req.method === 'POST') return await mfaDisable(req, env, s.user);
