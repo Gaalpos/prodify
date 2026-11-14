@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Feedback admin · Prodify</title>
+<title>Admin · Prodify</title>
 <link rel="icon" href="../app/favicon.svg">
-<!-- The admin side of the website's feedback board. Served by Prodify Cloud at /admin/; every request carries the
-     admin secret (wrangler secret put ADMIN_SECRET), which stays in this tab unless "Remember" is ticked. -->
+<!-- Prodify admin: the website's feedback board and the Prodify Cloud accounts. Served by Prodify Cloud at /admin/;
+     every request carries the admin secret (wrangler secret put ADMIN_SECRET), which stays in this tab unless
+     "Remember" is ticked. -->
 <style>
 @font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:100 800;font-display:swap;src:url(../app/fonts/jetbrains-mono-latin-wght-normal.woff2) format('woff2')}
 @font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:100 800;font-display:swap;src:url(../app/fonts/jetbrains-mono-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
@@ -22,6 +23,7 @@ a{color:var(--ac)}
 h1{font-size:26px;margin:0}
 .meta{color:var(--mut);font-size:13px}
 .btn{cursor:pointer;border:1px solid var(--line);background:var(--sf);border-radius:8px;padding:7px 12px;font-weight:600}
+a.btn{color:var(--ink)}
 .btn:hover{border-color:var(--mut)}
 .btn.primary{background:var(--ac);border-color:var(--ac);color:var(--onac)}
 .btn.danger{color:var(--err)}
@@ -67,13 +69,26 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;fl
 .acts .sp{flex:1}
 .empty{color:var(--mut);background:var(--sf);border:1px dashed var(--line);border-radius:12px;padding:28px;text-align:center}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:9px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+/* Tabs and accounts */
+.tabs{display:inline-flex;gap:4px;margin:4px 0 0}
+.tabs button{cursor:pointer;border:0;background:none;border-radius:8px;padding:6px 12px;font-weight:700;font-size:16px;color:var(--mut)}
+.tabs button.on{background:var(--acs);color:var(--ink)}
+.acct .email{font-weight:700;font-size:16px;margin:0;overflow-wrap:anywhere}
+.badge{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--bg);color:var(--mut)}
+.badge.paid{background:var(--acs);color:var(--ink)}
+.badge.warn{color:var(--err)}
+.meter{height:6px;border-radius:99px;background:var(--bg);overflow:hidden;margin:10px 0 4px;max-width:420px}
+.meter i{display:block;height:100%;background:var(--ac);border-radius:99px}
+.meter i.full{background:var(--err)}
+.devs{margin:10px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
+.devs b{color:var(--ink);font-weight:600}
 @media (max-width:640px){.stats{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <form id="login" hidden>
-    <h1>Feedback admin</h1>
+    <h1>Prodify admin</h1>
     <p class="meta">Enter the admin secret you set with <code>wrangler secret put ADMIN_SECRET</code>.</p>
     <input type="password" id="secret" autocomplete="current-password" placeholder="Admin secret" required>
     <label class="chk"><input type="checkbox" id="remember"> Remember on this device</label>
@@ -83,13 +98,14 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;fl
 
   <div id="app" hidden>
     <header>
-      <div><h1>Feedback</h1><p class="meta" id="sub">Bug reports and ideas from the website</p></div>
+      <div><div class="tabs" role="tablist" aria-label="Admin"><button type="button" role="tab" data-tab="feedback" class="on" aria-selected="true">Feedback</button><button type="button" role="tab" data-tab="accounts" aria-selected="false">Accounts</button></div><p class="meta" id="sub">Bug reports and ideas from the website</p></div>
       <div class="bar" style="margin:0">
         <button class="btn" id="reload" type="button">Refresh</button>
         <a class="btn" href="https://prodify.gaalpos.dev/feedback/" target="_blank" rel="noopener" style="text-decoration:none">Public board ↗</a>
         <button class="btn" id="signout" type="button">Sign out</button>
       </div>
     </header>
+    <section id="vFeedback">
     <div class="stats" id="stats"></div>
     <div class="bar">
       <div class="seg" id="fkind" role="group" aria-label="Kind"></div>
@@ -98,6 +114,18 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;fl
       <input type="search" id="q" placeholder="Search titles, text and emails" aria-label="Search">
     </div>
     <div id="list" aria-live="polite"></div>
+    </section>
+
+    <section id="vAccounts" hidden>
+      <div class="stats" id="astats"></div>
+      <div class="bar">
+        <div class="seg" id="aplan" role="group" aria-label="Plan"></div>
+        <select id="asort" aria-label="Sort"><option value="new">Newest</option><option value="seen">Last active</option><option value="used">Most storage</option><option value="email">Email</option></select>
+        <input type="search" id="aq" placeholder="Search emails and devices" aria-label="Search accounts">
+      </div>
+      <p class="meta" style="margin:0 0 12px">Notes and files are encrypted on people's devices, so only these account details are visible here.</p>
+      <div id="alist" aria-live="polite"></div>
+    </section>
   </div>
 </div>
 <div id="toast" role="status" hidden></div>
@@ -107,7 +135,7 @@ const API = location.origin;
 const KEY = 'prodify.admin';
 const STATUS = [['open', 'Open'], ['planned', 'Planned'], ['done', 'Done'], ['hidden', 'Hidden']];
 const KINDS = [['all', 'All'], ['bug', 'Bugs'], ['idea', 'Ideas']];
-let secret = '', items = [], fk = 'all', fs = 'active';
+let secret = '', items = [], fk = 'all', fs = 'active', accts = [], plans = [], ap = 'all', tab = 'feedback';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -116,16 +144,60 @@ const store = { get: () => { try { return sessionStorage.getItem(KEY) || localSt
   clear: () => { try { sessionStorage.removeItem(KEY); localStorage.removeItem(KEY) } catch {} } };
 function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 2600) }
 
-async function api(method, body) {
-  const r = await fetch(API + '/admin/feedback', { method, headers: { 'x-admin-secret': secret, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+async function api(method, body, path = '/admin/feedback') {
+  const r = await fetch(API + path, { method, headers: { 'x-admin-secret': secret, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const d = await r.json().catch(() => ({}));
   if (r.status === 403) { const e = new Error('That admin secret isn’t right'); e.auth = true; throw e }
   if (!r.ok) throw new Error(d.error || 'Error ' + r.status);
   return d;
 }
 async function load() {
-  try { items = (await api('GET')).items; render() }
-  catch (e) { if (e.auth) return signOut(e.message); toast(e.message) }
+  try {
+    const [f, a] = await Promise.all([api('GET'), api('GET', null, '/admin/users')]);
+    items = f.items; accts = a.users; plans = a.plans; render(); renderAccounts();
+  } catch (e) { if (e.auth) return signOut(e.message); toast(e.message) }
+}
+function showTab(t) {
+  tab = t;
+  document.querySelectorAll('[data-tab]').forEach((b) => { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-selected', String(b.dataset.tab === t)) });
+  $('vFeedback').hidden = t !== 'feedback'; $('vAccounts').hidden = t !== 'accounts';
+  t === 'feedback' ? render() : renderAccounts();
+  try { sessionStorage.setItem('prodify.adminTab', t) } catch {}
+}
+
+// Accounts
+const size = (b) => b >= 1e9 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 1e6 ? (b / 1048576).toFixed(1) + ' MB' : b >= 1e3 ? Math.round(b / 1024) + ' KB' : b + ' B';
+const ago = (t) => { if (!t) return 'never'; const m = Math.round((Date.now() - t) / 6e4); return m < 2 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago' };
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+function renderAccounts() {
+  if (tab !== 'accounts') return;
+  const week = Date.now() - 7 * 864e5;
+  $('sub').textContent = `${accts.length} Prodify Cloud account${accts.length === 1 ? '' : 's'}`;
+  $('astats').innerHTML = [['Accounts', accts.length], ['New this week', accts.filter((u) => u.created > week).length], ['Active this week', accts.filter((u) => u.lastSeen > week).length], ['Storage used', size(accts.reduce((a, u) => a + (u.used || 0), 0))]]
+    .map(([l, n]) => `<div class="stat"><b>${n}</b><span class="meta">${l}</span></div>`).join('');
+  const pc = (p) => accts.filter((u) => p === 'all' || u.plan === p).length;
+  $('aplan').innerHTML = ['all', ...plans].map((p) => `<button type="button" data-ap="${p}" class="${ap === p ? 'on' : ''}" aria-pressed="${ap === p}">${p === 'all' ? 'All' : cap(p)}<span class="n">${pc(p)}</span></button>`).join('');
+  const q = $('aq').value.trim().toLowerCase(), sort = $('asort').value;
+  const shown = accts.filter((u) => (ap === 'all' || u.plan === ap) && (!q || [u.email, ...u.devices.map((d) => d.device)].join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => sort === 'seen' ? b.lastSeen - a.lastSeen : sort === 'used' ? b.used - a.used : sort === 'email' ? a.email.localeCompare(b.email) : b.created - a.created);
+  $('alist').innerHTML = shown.length ? shown.map(acct).join('') : `<div class="empty">${accts.length ? 'No accounts match.' : 'No Prodify Cloud accounts yet.'}</div>`;
+}
+function acct(u) {
+  const pct = Math.min(100, Math.round((u.used / (u.quota || 1)) * 100));
+  const badges = [`<span class="badge ${u.plan === 'free' ? '' : 'paid'}">${cap(u.plan)}</span>`,
+    u.password ? '<span class="badge">Password</span>' : '<span class="badge">Email codes only</span>',
+    u.twoStep ? '<span class="badge paid">Two-step on</span>' : '', u.themes ? '<span class="badge">Themes</span>' : '',
+    u.locked ? '<span class="badge warn">Locked: too many wrong passwords</span>' : ''].join(' ');
+  const devs = u.devices.length ? `<ul class="devs">${u.devices.map((d) => `<li><b>${esc(d.device || 'Unknown device')}</b> · signed in ${when(d.created)} · active ${ago(d.lastUsed)}</li>`).join('')}</ul>` : '<p class="meta" style="margin:10px 0 0">Not signed in on any device.</p>';
+  return `<article class="item acct" data-uid="${esc(u.id)}">
+    <div class="top"><div class="t"><p class="email">${esc(u.email)}</p><div style="margin-top:6px">${badges}</div></div>
+      <span class="votes" title="Last active">${ago(u.lastSeen)}</span></div>
+    <div class="meter" title="${pct}%"><i class="${pct >= 90 ? 'full' : ''}" style="width:${pct}%"></i></div>
+    <div class="facts"><span>Storage: <b>${size(u.used)} of ${size(u.quota)}</b></span><span>Files: <b>${u.files}</b></span><span>Created: <b>${when(u.created)}</b></span>${u.planUntil ? `<span>Paid until: <b>${when(u.planUntil)}</b></span>` : ''}</div>
+    ${devs}
+    <div class="acts"><span class="lbl">Plan</span>${plans.map((p) => `<button type="button" class="st ${u.plan === p ? 'on' : ''}" data-plan="${p}" aria-pressed="${u.plan === p}">${cap(p)}</button>`).join('')}
+      <span class="sp"></span><a class="btn" href="mailto:${esc(u.email)}" style="text-decoration:none">Email</a>${u.devices.length ? '<button type="button" class="btn danger" data-signout>Sign out everywhere</button>' : ''}</div>
+  </article>`;
 }
 
 function counts(list) { const c = { all: list.length, bug: 0, idea: 0 }; list.forEach((x) => c[x.kind]++); return c }
@@ -162,6 +234,27 @@ function card(x) {
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('button');
   if (!t) return;
+  if (t.dataset.tab) return showTab(t.dataset.tab);
+  if (t.dataset.ap) { ap = t.dataset.ap; return renderAccounts() }
+  const ae = t.closest('.acct');
+  if (ae) {
+    const u = accts.find((a) => a.id === ae.dataset.uid);
+    if (!u) return;
+    try {
+      if (t.dataset.plan && t.dataset.plan !== u.plan) {
+        if (!confirm(`Change ${u.email} to the ${cap(t.dataset.plan)} plan? Their storage limit changes straight away.`)) return;
+        t.disabled = true;
+        await api('POST', { email: u.email, plan: t.dataset.plan }, '/admin/plan');
+        toast(`${u.email} is now on ${cap(t.dataset.plan)}`); await load();
+      } else if ('signout' in t.dataset) {
+        if (!confirm(`Sign ${u.email} out on all ${u.devices.length} device${u.devices.length === 1 ? '' : 's'}? Their data stays; they sign in again to keep syncing.`)) return;
+        t.disabled = true;
+        const r = await api('POST', { id: u.id, action: 'signout' }, '/admin/users');
+        toast(`Signed out on ${r.devices} device${r.devices === 1 ? '' : 's'}`); await load();
+      }
+    } catch (err) { if (err.auth) return signOut(err.message); toast(err.message); t.disabled = false }
+    return;
+  }
   if (t.dataset.k) { fk = t.dataset.k; return render() }
   if (t.dataset.s) { fs = t.dataset.s; return render() }
   const el = t.closest('.item'), id = el && +el.dataset.id, x = items.find((i) => i.id === id);
@@ -181,6 +274,8 @@ document.addEventListener('click', async (e) => {
   } catch (err) { if (err.auth) return signOut(err.message); toast(err.message); t.disabled = false }
 });
 $('q').addEventListener('input', render);
+$('aq').addEventListener('input', renderAccounts);
+$('asort').addEventListener('change', renderAccounts);
 $('sort').addEventListener('change', render);
 $('reload').addEventListener('click', load);
 $('signout').addEventListener('click', () => signOut(''));
@@ -189,12 +284,13 @@ function signOut(msg) { secret = ''; items = []; store.clear(); $('app').hidden 
 $('login').addEventListener('submit', async (e) => {
   e.preventDefault();
   secret = $('secret').value.trim(); $('lerr').textContent = '';
-  try { items = (await api('GET')).items; store.set(secret, $('remember').checked); $('login').hidden = true; $('app').hidden = false; render() }
+  try { await api('GET'); store.set(secret, $('remember').checked); $('login').hidden = true; $('app').hidden = false; await load() }
   catch (err) { secret = ''; $('lerr').textContent = err.message }
 });
 
 secret = store.get();
-if (secret) { $('app').hidden = false; load() } else { $('login').hidden = false; $('secret').focus() }
+try { tab = sessionStorage.getItem('prodify.adminTab') === 'accounts' ? 'accounts' : 'feedback' } catch {}
+if (secret) { $('app').hidden = false; showTab(tab); load() } else { $('login').hidden = false; $('secret').focus() }
 </script>
 </body>
 </html>

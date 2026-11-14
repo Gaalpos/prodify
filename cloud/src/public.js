@@ -2,6 +2,8 @@
    Downloads live in R2 under "releases/": "releases/latest.json" describes the current release and each file is
    "releases/<version>/<file name>" (scripts/release.mjs uploads them). Feedback lives in D1 (migrations/0003). */
 
+import { PLANS } from './billing.js';
+
 const KINDS = ['bug', 'idea'], STATUS = ['open', 'planned', 'done', 'hidden'];
 const PLATFORMS = { linux: /_amd64\.deb$/, windows: /_x64-setup\.exe$/, android: /_arm64\.apk$/ };
 const SEND_LIMIT = 5, SEND_WINDOW = 60 * 60 * 1000; // reports per person per hour
@@ -126,6 +128,39 @@ async function admin(req, env, { json, fail }) {
   return r.meta.changes ? json({ ok: true }) : fail(404, 'No such item');
 }
 
+// GET /admin/users: every Prodify Cloud account with its plan, storage, signed-in devices and last activity, for the
+// admin page. Only facts about the account: no password hashes or authenticator secrets (just whether they're set),
+// and nobody's notes, which are encrypted anyway. POST /admin/users {id, action: 'signout'} signs an account out on
+// every device. Plans are changed with POST /admin/plan (worker.js).
+async function adminUsers(req, env, { json, fail }) {
+  if (!env.ADMIN_SECRET || req.headers.get('x-admin-secret') !== env.ADMIN_SECRET) return fail(403, 'Forbidden');
+  if (req.method === 'POST') {
+    const { id, action } = await req.json().catch(() => ({}));
+    if (action !== 'signout') return fail(400, 'Unknown action');
+    const r = await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(String(id || '')).run();
+    return json({ ok: true, devices: r.meta.changes });
+  }
+  const [{ results: users }, { results: sessions }, { results: files }] = await env.DB.batch([
+    env.DB.prepare('SELECT * FROM users ORDER BY created DESC LIMIT 1000'),
+    env.DB.prepare('SELECT user_id, device, created, last_used FROM sessions ORDER BY last_used DESC'),
+    env.DB.prepare('SELECT user_id, COUNT(*) AS n FROM objects WHERE deleted = 0 GROUP BY user_id'),
+  ]);
+  const dev = {}, nfiles = Object.fromEntries(files.map((f) => [f.user_id, f.n]));
+  for (const x of sessions) (dev[x.user_id] ||= []).push({ device: x.device, created: x.created, lastUsed: x.last_used });
+  return json({
+    users: users.map((u) => {
+      const plan = u.plan === 'basic' ? 'plus' : u.plan, d = dev[u.id] || [];
+      return {
+        id: u.id, email: u.email, plan, used: u.used, quota: PLANS[u.plan] || PLANS.free, created: u.created,
+        lastSeen: d.length ? d[0].lastUsed : 0, devices: d, files: nfiles[u.id] || 0,
+        password: !!u.pw_hash, twoStep: !!u.totp, locked: (u.lock_until || 0) > Date.now(),
+        planUntil: u.plan_until || 0, themes: !!u.themes,
+      };
+    }),
+    plans: Object.keys(PLANS).filter((k) => k !== 'basic'),
+  });
+}
+
 // Handles the public routes; returns null for anything else so the sync API takes over.
 export async function publicRoute(req, env, ctx, url, h) {
   const p = url.pathname, m = req.method;
@@ -139,5 +174,6 @@ export async function publicRoute(req, env, ctx, url, h) {
   const v = p.match(/^\/feedback\/(\d{1,9})\/vote$/);
   if (v && m === 'POST') return vote(req, env, +v[1], h);
   if (p === '/admin/feedback' && (m === 'GET' || m === 'POST')) return admin(req, env, h);
+  if (p === '/admin/users' && (m === 'GET' || m === 'POST')) return adminUsers(req, env, h);
   return null;
 }
