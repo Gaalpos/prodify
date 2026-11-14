@@ -23,6 +23,10 @@ ureq = "2"
 # App storage (Settings → Data and backups): SQLite built in, so nothing extra is needed on any platform.
 rusqlite = { version = "0.32", features = ["bundled"] }
 
+# Remembers where the window was and its size (computers only).
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-window-state = "2"
+
 # Fingerprint or face unlock (Settings → Privacy / Account); phones only.
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-biometric = "2"
