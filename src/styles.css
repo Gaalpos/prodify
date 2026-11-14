@@ -2996,3 +2996,8 @@ body.mpon #app:not(.nav-top) nav{padding-bottom:24px!important}
 .hcfix .swrow{padding:2px 0;gap:12px;justify-content:flex-start;flex:0 1 auto}
 .hcfix .seg button{padding-top:4px;padding-bottom:4px}
 .hclab{margin:8px 0 6px;padding-top:8px}
+/* Settings: updates */
+.updbox{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin:14px 0 4px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--sf)}
+.updbox>span{flex:1 1 260px;min-width:0}
+.updbar{flex:1 1 100%;height:6px;border-radius:99px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden}
+.updbar i{display:block;height:100%;width:0;border-radius:99px;background:var(--ac);transition:width .2s}

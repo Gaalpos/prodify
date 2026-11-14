@@ -1431,12 +1431,78 @@ async fn ext_open(app: AppHandle, dir: String) -> Result<(), String> {
     app.opener().open_path(d.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
 
+/// In-app updates (computers). The update server (Prodify Cloud's /update route) says whether there's a newer version,
+/// with the file's minisign signature; the updater plugin only installs files signed with the key whose public half is
+/// in tauri.conf.json. A .deb is installed with dpkg (the system asks for the password); Windows runs the installer.
+/// `update_check` keeps the update it found for `update_install`, which reports progress as "update-progress"
+/// events ([downloaded, total]). Phones: no in-app installs (the app links to the download instead).
+#[cfg(desktop)]
+static PENDING_UPDATE: Mutex<Option<tauri_plugin_updater::Update>> = Mutex::new(None);
+
+#[derive(Serialize)]
+struct UpdateInfo {
+    version: String,
+    notes: Option<String>,
+    date: Option<String>,
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+async fn update_check(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let found = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    let info = found.as_ref().map(|u| UpdateInfo {
+        version: u.version.clone(),
+        notes: u.body.clone(),
+        date: u.date.map(|d| d.to_string()),
+    });
+    *PENDING_UPDATE.lock().map_err(|e| e.to_string())? = found;
+    Ok(info)
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn update_check(_app: AppHandle) -> Result<Option<UpdateInfo>, String> {
+    Ok(None)
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+async fn update_install(app: AppHandle) -> Result<(), String> {
+    use tauri::Emitter;
+    let update = PENDING_UPDATE
+        .lock()
+        .map_err(|e| e.to_string())?
+        .take()
+        .ok_or_else(|| "Check for updates first.".to_string())?;
+    let mut got: usize = 0;
+    let events = app.clone();
+    update
+        .download_and_install(
+            move |chunk, total| {
+                got += chunk;
+                let _ = events.emit("update-progress", (got, total));
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn update_install(_app: AppHandle) -> Result<(), String> {
+    Err("Updates on phones come from the download page.".into())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
     // Computers: the window opens where it was last time, at the same size (and maximized if it was).
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
+    let builder = builder
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_updater::Builder::new().build());
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -1469,6 +1535,8 @@ pub fn run() {
             pick_folder,
             set_data_dir,
             wipe_folder,
+            update_check,
+            update_install,
             ext_load,
             ext_sync,
             ext_open,

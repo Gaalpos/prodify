@@ -61,5 +61,16 @@
         "section": "utils"
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk5NzlEMjNDMDlDQkIwRjYKUldUMnNNc0pQTko1bVQ1d3BpTTFoUEZjSFVBRVFBRm5DN0lsaE5oSG9CZXJscWdJTUZyU0ZadVoK",
+      "endpoints": [
+        "https://prodify-cloud.gaalpos.workers.dev/update/{{target}}/{{arch}}/{{current_version}}/{{bundle_type}}"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

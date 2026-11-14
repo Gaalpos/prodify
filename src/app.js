@@ -1376,7 +1376,7 @@ const SETS=()=>[
  ...(innerWidth<=760?[['Phone tab bar','phone mobile tab bar bottom icons navigation more pick reorder sections',()=>'<button class="g" data-act="mEditOpen">Edit tab bar</button>','raw']]:[]),
  ['RetroAchievements','retroachievements retro achievements trophies games import sync username web api key emulator mastered beaten collections',()=>raSettings(),'raw'],
  ['Steam','steam achievements trophies games playtime library import sync profile web api key perfect collections',()=>smSettings(),'raw'],
- ['Prodify version','version about app release build update number',()=>verLine(),'raw'],
+ ['Prodify version','version about app release build update number upgrade new',()=>updBox()+verLine(),'raw'],
  ['Reset','reset settings erase delete wipe all data defaults',()=>`<div class="row" style="margin:0"><button class="g" data-act="resetCfg">Reset settings</button><button class="g" data-act="wipe">${armed==='wipe'?'Click again to erase your data':'Erase all notes, journal and tasks'}</button><button class="g gdanger" data-act="wipeAll">Delete everything…</button></div>`]];
 const plainRow=h=>h.replace(/ data-dnd="[^"]*"/,'').replace(/<span class="grip"[^>]*>⠿<\/span>/,'');
 function homeResults(){if(hq.startsWith('/'))return cmdHelp();const G=[hqSaveRow()],lim=5,more=(n,act)=>n>lim?`<button class="x" ${act}>See all ${n}</button>`:'';
@@ -3734,7 +3734,29 @@ const verLine=()=>`<p class="appver" data-notr>Prodify ${APPVER?esc(APPVER):''}$
 // The main Settings page ends with "Run setup again" on the left and the version on the right.
 const HELPL=[['Docs','https://prodify.gaalpos.dev/docs/'],['Report a bug','https://prodify.gaalpos.dev/feedback/#bug'],['Request a feature','https://prodify.gaalpos.dev/feedback/#feature']];
 const helpLinks=()=>`<span class="sethelp">${HELPL.map(([l,u])=>`<a href="${u}" data-act="olink" data-v="${u}">${l}</a>`).join('')}</span>`;
-V.settings=()=>{const page=V.settingsPage();return page+(SETG||setQ.trim()?verLine():`<div class="setfoot"><button class="g" data-act="onbStart">${lineIco('M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4')}Run setup again</button>${helpLinks()}${verLine()}</div>`)};
+/* Updates (the app only). Computers: the updater asks Prodify Cloud whether there's a newer signed release, then
+   downloads it, checks the signature and installs it (Linux asks for the password, as apt does) and Prodify
+   restarts. Phones: the newer .apk opens in the browser to download and install. Checked shortly after opening and
+   every 6 hours; a new version shows in the bell once, and in Settings until it's installed. */
+let UPD=null,updBusy=false,updPct=-1,updMsg='';
+async function updCheck(manual){if(!TAURI||updBusy||updPct>=0)return;updBusy=true;updMsg='';if(manual&&view==='settings')rerenderKeep();
+ try{if(uDesk()){const r=await TAURI.invoke('update_check');UPD=r?{version:r.version,notes:r.notes||''}:null}
+  else{if(!APPVER&&window.__TAURI__.app)APPVER=await window.__TAURI__.app.getVersion();const r=await fetch(`${CLOUD_DEFAULT}/update/android/aarch64/${encodeURIComponent(APPVER)}/apk`);UPD=r.status===200?await r.json():null}
+  if(UPD&&CFG.updSeen!==UPD.version){CFG.updSeen=UPD.version;saveCfg();notify(`Prodify ${UPD.version} is ready`,uDesk()?'Open Settings to update. It takes a moment and Prodify restarts.':'Open Settings to download it.',{ico:'arrow-circle-up',go:{view:'settings'},key:'upd-'+UPD.version})}
+  if(manual&&!UPD)updMsg='You have the latest version.'}
+ catch(e){updMsg=manual?'Couldn’t check for updates: '+(e&&e.message||e):''}
+ finally{updBusy=false;if(view==='settings')rerenderKeep()}}
+async function updInstall(){if(!UPD)return;if(!uDesk()){openLink(UPD.url);return}
+ let off=null;try{const ev=window.__TAURI__.event;if(ev&&ev.listen)off=await ev.listen('update-progress',e=>{const [got,total]=e.payload||[];updPct=total?Math.min(100,Math.round(got/total*100)):0;const b=document.querySelector('.updbar i');if(b)b.style.width=updPct+'%';const t=document.querySelector('.updpct');if(t)t.textContent=updPct+'%'})}catch(e){}
+ updPct=0;updMsg='';if(view==='settings')rerenderKeep();
+ try{flushNote();save();await SQ;await TAURI.invoke('update_install');toast('Updated · restarting…');setTimeout(()=>TAURI.invoke('relaunch'),600)}
+ catch(e){updPct=-1;updMsg='The update didn’t install: '+(e&&e.message||e);if(view==='settings')rerenderKeep()}
+ finally{if(off)off()}}
+const updBox=()=>!TAURI?'':`<div class="updbox">${updPct>=0?`<span>Installing Prodify ${esc(UPD?UPD.version:'')}… <b class="updpct">${updPct}%</b></span><span class="updbar"><i style="width:${updPct}%"></i></span>`
+ :UPD?`<span><b>Prodify ${esc(UPD.version)} is ready.</b> ${uDesk()?(/Linux/i.test(navigator.userAgent)?'Linux asks for your password to install it. ':'')+'Prodify restarts when it’s done.':'It downloads in your browser; open it to install.'}</span><button class="b" data-act="updGo">${uDesk()?'Update and restart':'Download'}</button>`
+ :`<span class="meta">${updBusy?'Checking for updates…':esc(updMsg||'Prodify checks for updates on its own.')}</span><button class="g" data-act="updCheck" ${updBusy?'disabled':''}>Check for updates</button>`}</div>`;
+if(TAURI){setTimeout(()=>updCheck(false),20000);setInterval(()=>updCheck(false),6*3600*1000)}
+V.settings=()=>{const page=V.settingsPage();return page+(SETG||setQ.trim()?updBox()+verLine():`<div class="setfoot"><button class="g" data-act="onbStart">${lineIco('M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4')}Run setup again</button>${helpLinks()}${updBox()}${verLine()}</div>`)};
 V.settingsPage=()=>{if(SETG&&!setQ.trim()){const g=SETGROUPS.find(x=>x[0]===SETG),by=setSplit();if(g)return `<div class="lnav">${backBtn('setGroup','Back to settings','Settings')}</div><h1 class="h1i">${uiIco(g[2],g[3])}${g[1]}</h1>${(by[g[0]]||[]).map(el=>{const h=el.querySelector('h2');if(h&&h.textContent.trim()===g[1])h.remove();return el.outerHTML}).join('')}`;SETG=null}
  return `<h1>Settings</h1><p class="sub">Saved ${TAURI?'on this computer':'in this browser'}. Your notes and journal are not affected by these.</p>
 <div class="hsearch setsearch secsearch">${sym('magnifying-glass')}<input id="setq" value="${esc(setQ)}" placeholder="Search settings" aria-label="Search settings" autocomplete="off">${setQ?'<button class="x" data-act="setqClear" aria-label="Clear search">Clear</button>':''}</div>
@@ -4819,6 +4841,8 @@ else if(a==='cloudOut'){askConfirm({title:'Sign out of Prodify Cloud?',text:'Thi
 else if(a==='cloudJoin'){cloudBusy=true;render();cloudApi('GET','/obj/account').then(async r=>{if(!r.ok){toast('This cloud is empty. Create an account with encryption first, then sync.');return}const t=await r.text(),ac=accParse(t);cloudMismatch={text:t,name:ac&&ac.name};pendingFocus='#cloudpw'}).catch(e=>{cloudErr=e.message}).finally(()=>{cloudBusy=false;render()});return}
 else if(a==='cloudAdopt'){const pw=($('cloudpw')||{}).value||'';cloudBusy=true;render();cloudAdopt(pw).then(async ok=>{if(!ok){toast('Wrong password');return}if(!cloudMe().pw)try{await cloudSetPw(pw)}catch(e){}toast('This device now uses your cloud account · syncing…');setTimeout(()=>cloudSync(),50)}).finally(()=>{cloudBusy=false;render()});return}
 else if(a==='raSync'){raSync(false);render();return}
+else if(a==='updCheck'){updCheck(true);return}
+else if(a==='updGo'){updInstall();return}
 else if(a==='raConnect'){view='settings';SETG='connections';setQ='';window.scrollTo(0,0)}
 else if(a==='smSync'){smSync(false);render();return}
 else if(a==='gamesSync'){(async()=>{if(raOn())await raSync(false);if(smOn())await smSync(false)})();render();return}

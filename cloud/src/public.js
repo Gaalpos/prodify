@@ -45,6 +45,27 @@ async function download(env, path, method, CORS) {
   });
 }
 
+/* GET /update/<target>/<arch>/<current version>/<bundle type>: what the app's updater asks. 204 when the current
+   release isn't newer or has no signed file for that install; else {version, pub_date, url, signature} (the
+   minisign signature scripts/release.mjs made). Phones (/update/android/…) get {version, url} to show a download. */
+const UPD = { 'linux-deb': PLATFORMS.linux, 'windows-nsis': PLATFORMS.windows, 'android-apk': PLATFORMS.android };
+const semver = (v) => String(v || '').replace(/^v/, '').split('-')[0].split('.').map((x) => +x || 0);
+const newer = (a, b) => { const x = semver(a), y = semver(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+async function update(env, url, path, CORS) {
+  const [target, , current, bundle] = path.split('/').filter(Boolean);
+  const rx = UPD[`${target}-${bundle || (target === 'windows' ? 'nsis' : target === 'linux' ? 'deb' : 'apk')}`];
+  const rel = rx && (await latest(env));
+  const f = rel && rel.files.find((x) => rx.test(x.name));
+  const none = new Response(null, { status: 204, headers: CORS });
+  if (!f || !newer(rel.version, current)) return none;
+  const link = `${url.origin}/download/${rel.version}/${encodeURIComponent(f.name)}`;
+  if (target === 'android') return new Response(JSON.stringify({ version: rel.version, pub_date: rel.date, url: link }), { headers: { 'content-type': 'application/json', ...CORS } });
+  if (!f.sig) return none;
+  return new Response(JSON.stringify({ version: rel.version, pub_date: `${rel.date}T00:00:00Z`, notes: rel.notes || '', url: link, signature: f.sig }), {
+    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...CORS },
+  });
+}
+
 async function notify(env, item) {
   if (!env.FEEDBACK_TO || !env.RESEND_API_KEY) return;
   const lines = [item.body, '', `Platform: ${item.platform || '-'}`, `Version: ${item.version || '-'}`, `Section: ${item.section || '-'}`, `Reply to: ${item.email || '(no email given)'}`, '', `#${item.id} · change its status with: npm run feedback -- ${item.id} planned|done|hidden`];
@@ -169,6 +190,7 @@ export async function publicRoute(req, env, ctx, url, h) {
     return rel ? h.json(rel, 200, { 'cache-control': 'public, max-age=300' }) : h.fail(404, 'No release yet');
   }
   if (p.startsWith('/download/') && (m === 'GET' || m === 'HEAD')) return download(env, p.slice(10), m, h.CORS);
+  if (p.startsWith('/update/') && m === 'GET') return update(env, url, p.slice(8), h.CORS);
   if (p === '/feedback' && m === 'GET') return list(url, env, h);
   if (p === '/feedback' && m === 'POST') return submit(req, env, { ...h, ctx });
   const v = p.match(/^\/feedback\/(\d{1,9})\/vote$/);
