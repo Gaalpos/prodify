@@ -4005,10 +4005,8 @@ ${ls.length?`<div class="cgrid" style="--csz:${cardSzV('col')}">${ls.map(colCard
 function colDetail(){if(!CD||CD.k!==colSel)CD=colRead(colSel);const it=CD,t=ctype(it.type),on=x=>fieldOn(it.type,x);
  const text=(f,ph,extra='')=>`<label class="meta">${esc(fieldLabel(it.type,CFIELDS.find(x=>x.id===f)||{label:f}))} <input data-colf="${f}" value="${esc(it[f])}"${ph?` placeholder="${esc(ph)}"`:''}${extra}></label>`;
  const sugg=f=>{const d=CFIELDS.find(x=>x.id===f);return `<datalist id="dl-${f}">${[...new Set([...colKeys().map(k=>colRead(k)[f]).filter(Boolean),...(d.sugg||[])])].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`};
- return `<div class="lnav">${backBtn('col:back','Back to collections','Collections')}<button class="g" data-act="col:del">Delete…</button></div>
-${coverPanel()}<div class="cdetail cd-${esc(it.type)}" style="--tc:${t.color}"><div><div class="cbig${it.cover&&on('cover')?' hasc':''}">${cimg(it,1)}</div>${on('cover')?`<div class="row" style="justify-content:center"><button class="g" data-act="col:alts">${CALT&&CALT.k===it.k?'Hide covers':it.cover?'Change cover':'Add cover'}</button>${it.cover?'<button class="x" data-act="col:nocover">Remove</button>':''}</div>`:''}</div><div class="cinfo">
-<textarea class="ntitle ctitle" data-colf="title" rows="1" aria-label="Title" spellcheck="false">${esc(it.title)}</textarea><button class="cfavbig ${it.fav?'on':''}" data-act="col:fav" data-k="${esc(it.k)}" aria-pressed="${it.fav}" title="${it.fav?'Remove from favorites':'Add to favorites'}">${heartIco(it.fav)}${it.fav?'Favorite':'Add to favorites'}</button>
-<div class="cfields">
+ // with room, the item's details sit under the cover and the right side keeps what's yours (status, rating, dates, notes)
+ const wide=colWide(),fieldsH=`<div class="cfields">
 <label class="meta">Type <select data-colf="type">${CTYPES.map(x=>`<option value="${x.id}" ${x.id===it.type?'selected':''}>${x.one[0].toUpperCase()+x.one.slice(1)}</option>`).join('')}</select></label>
 ${on('creator')?text('creator'):''}${on('year')?text('year','',' inputmode="numeric"'):''}
 ${on('length')?text('length',{book:'e.g. 320 pages',movie:'e.g. 128 min',series:'e.g. 5 seasons',anime:'e.g. 24 episodes',game:'e.g. 40 hours'}[it.type]):''}
@@ -4018,7 +4016,11 @@ ${on('device')?text('device','e.g. PC',' list="dl-device"')+sugg('device'):''}
 ${on('downloaded')?`<div class="meta cfseg"><span>Downloaded</span><div class="moods seg">${[['yes','Yes'],['no','No']].map(([v,l])=>`<button data-act="col:dl" data-val="${v}" class="${it.downloaded===v?'on':''}" aria-pressed="${it.downloaded===v}">${l}</button>`).join('')}</div></div>`:''}
 ${on('source')?`<label class="meta cwide">Link <input data-colf="source" value="${esc(it.source)}" placeholder="https://…" inputmode="url"></label>`:''}
 ${on('genres')?`<div class="meta cwide">Genres<div class="pval" style="margin-top:4px">${it.genres.map((g,i)=>`<span class="chip">${esc(g)}<button class="cx" data-act="col:gdel" data-i="${i}" aria-label="Remove ${esc(g)}">×</button></span>`).join('')}<input class="pinp" id="colgen" placeholder="${it.genres.length?'Add genre':'Add genres (Enter or comma)'}" aria-label="Add a genre"></div></div>`:''}
-</div>
+</div>`;
+ return `<div class="lnav">${backBtn('col:back','Back to collections','Collections')}<button class="g" data-act="col:del">Delete…</button></div>
+${coverPanel()}<div class="cdetail cd-${esc(it.type)}${wide?' cside':''}" style="--tc:${t.color}"><div><div class="cbig${it.cover&&on('cover')?' hasc':''}">${cimg(it,1)}</div>${on('cover')?`<div class="row" style="justify-content:center"><button class="g" data-act="col:alts">${CALT&&CALT.k===it.k?'Hide covers':it.cover?'Change cover':'Add cover'}</button>${it.cover?'<button class="x" data-act="col:nocover">Remove</button>':''}</div>`:''}${wide?fieldsH:''}</div><div class="cinfo">
+<textarea class="ntitle ctitle" data-colf="title" rows="1" aria-label="Title" spellcheck="false">${esc(it.title)}</textarea><button class="cfavbig ${it.fav?'on':''}" data-act="col:fav" data-k="${esc(it.k)}" aria-pressed="${it.fav}" title="${it.fav?'Remove from favorites':'Add to favorites'}">${heartIco(it.fav)}${it.fav?'Favorite':'Add to favorites'}</button>
+${wide?'':fieldsH}
 ${L('Status')}<div class="moods seg">${CSTAT.map((s,i)=>`<button data-act="col:status" data-val="${s}" class="${it.status===s?'on':''}">${t.st[i]}</button>`).join('')}</div>
 ${on('rating')?L('Your rating')+stars(it.rating,1):''}
 ${on('dates')?`<div class="row"><label class="meta lab">Started <input type="date" data-colf="started" value="${esc(it.started)}"></label><label class="meta lab">Finished <input type="date" data-colf="finished" value="${esc(it.finished)}"></label></div>`:''}
@@ -4026,6 +4028,9 @@ ${it.type==='series'?szDetail(it):''}${it.type==='game'&&it.raId?raDetail(it):''
 ${on('notes')?L('Notes')+`<textarea data-colf="body" class="cnotes" placeholder="Your thoughts, quotes, where you left off…">${esc(it.body)}</textarea>`:''}
 ${(qs=>`${L('Quotes and highlights')}${qs.map(x=>quoteCard(x,0)).join('')}<div class="qadd"><textarea id="qnew" placeholder="Add a quote or a moment you want to remember…" rows="2"></textarea><div class="row" style="margin:6px 0 0"><input id="qat" placeholder="${it.type==='book'?'Page (e.g. p. 42)':'Time or episode (e.g. 1:12:05)'}" style="flex:0 0 220px"><button class="g" data-act="col:quoteAdd">${lineIco('M12 5v14M5 12h14')}Add quote</button></div></div>`)(quotesRead().filter(x=>x.k===it.k))}
 <p class="meta">Added ${it.added?fmt(it.added):''}${on('source')&&/^https?:\/\//.test(it.source)?` · <button class="x" data-act="col:link" data-val="${esc(it.source)}" style="margin-left:-6px">Open on ${esc(hostOf(it.source))} ${sym('arrow-square-out')}</button>`:''}</p></div></div>`}
+// Wide enough for the details to go under the cover (Collections item page)
+const colWide=()=>innerWidth>=1100;let colWideWas=colWide();
+window.addEventListener('resize',()=>{const w=colWide();if(w===colWideWas)return;colWideWas=w;if(view==='collections'&&colSel){colFlush();rerenderKeep()}});
 V.collections=()=>{if(colSel&&!FS[colSel])colSel=null;return colSel?colDetail():colHome()};
 // Typing in an item's fields saves after a short pause; title or year changes rename the file.
 function colField(f,v){if(!CD)return;CD[f]=v;clearTimeout(colTimer);colTimer=setTimeout(()=>{colTimer=null;if(CD&&FS[CD.k]!==undefined){colPut(CD);save()}},500)}
