@@ -196,12 +196,15 @@ async function deleteAccount(req, env, s) {
     if (!page.truncated) break;
     cursor = page.cursor;
   }
+  // The licenses table arrives with the billing migration (0004); until then there are no license records to remove,
+  // and naming a missing table would fail the whole batch after the files above are already gone.
+  const lic = await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'licenses'").first();
   await env.DB.batch([
     env.DB.prepare('DELETE FROM objects WHERE user_id = ?').bind(u.id),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
     env.DB.prepare('DELETE FROM tickets WHERE user_id = ?').bind(u.id),
     env.DB.prepare('DELETE FROM codes WHERE email = ?').bind(u.email),
-    env.DB.prepare('DELETE FROM licenses WHERE email = ?').bind(u.email),
+    ...(lic ? [env.DB.prepare('DELETE FROM licenses WHERE email = ?').bind(u.email)] : []),
     env.DB.prepare("UPDATE feedback SET email = '' WHERE email = ?").bind(u.email),
     env.DB.prepare('DELETE FROM users WHERE id = ?').bind(u.id),
   ]);
