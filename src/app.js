@@ -105,15 +105,23 @@ const saveCfg=()=>{store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));cfg
    only makes sense on this device stays out: the cloud session, lock, folders, running timers and sync times. */
 const CFGKIND=/Android|iPhone|iPad/i.test(navigator.userAgent)?'phone':'computer',CFGV='prodify:settings/'+CFGKIND;
 const CFG_LOCAL=['syncSettings','cloud','lock','bio','mirDir','mirWhat','lastBackup','focusRun','raLast','smLast','bdNotified','localAcct','folderName','noteDirs'];
-const isCfgV=k=>k.startsWith('prodify:settings/');
-const cfgJSON=()=>JSON.stringify(Object.fromEntries(Object.keys(CFG).sort().filter(k=>!CFG_LOCAL.includes(k)&&CFG[k]!==undefined).map(k=>[k,CFG[k]])));
+const isCfgV=k=>k.startsWith('prodify:');
+/* Connection keys and accounts (AI, RetroAchievements, Steam, TMDB, RAWG) belong to the account, not to a kind of
+   device: one more encrypted cloud object, prodify:keys, shared by every device signed in, so they're never pasted
+   in again after signing in. Taken whole: the newest one wins, and a key removed on one device goes everywhere. */
+const ACC_KEYS=['aiKey','aiModel','raUser','raKey','raUlid','smKey','smId64','tmdbKey','rawgKey'],KEYV='prodify:keys';
+const keysJSON=()=>JSON.stringify(Object.fromEntries(ACC_KEYS.filter(k=>CFG[k]!==undefined&&CFG[k]!=='').map(k=>[k,CFG[k]])));
+function keysApply(t){let o;try{o=JSON.parse(t)}catch(e){return false}if(!o||typeof o!=='object')return false;let ch=false;
+ for(const k of ACC_KEYS){const v=o[k];if(v===undefined||v===''){if(CFG[k]!==undefined&&CFG[k]!==''){delete CFG[k];ch=true}}else if(JSON.stringify(CFG[k])!==JSON.stringify(v)){CFG[k]=v;ch=true}}
+ if(ch)store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));return ch}
+const cfgJSON=()=>JSON.stringify(Object.fromEntries(Object.keys(CFG).sort().filter(k=>!CFG_LOCAL.includes(k)&&!ACC_KEYS.includes(k)&&CFG[k]!==undefined).map(k=>[k,CFG[k]])));
 // A settings change waits a moment, then goes up with the next cloud round.
 let cfgTimer=null;
-function cfgSoon(){if(CFG.syncSettings===false)return;clearTimeout(cfgTimer);cfgTimer=setTimeout(()=>{cfgTimer=null;
- if(cloudOn()&&cfgJSON()!==(CS&&CS.base[CFGV]))cloudSoon(1500)},800)}
+function cfgSoon(){clearTimeout(cfgTimer);cfgTimer=setTimeout(()=>{cfgTimer=null;
+ if(cloudOn()&&((CFG.syncSettings!==false&&cfgJSON()!==(CS&&CS.base[CFGV]))||keysJSON()!==(CS&&CS.base[KEYV]||'{}')))cloudSoon(1500)},800)}
 // Settings from another device of this kind: take them, keeping this device's own ones.
 function cfgApply(t){let o;try{o=JSON.parse(t)}catch(e){return false}if(!o||typeof o!=='object')return false;
- const keep={};for(const k of CFG_LOCAL)if(k in CFG)keep[k]=CFG[k];
+ const keep={};for(const k of [...CFG_LOCAL,...ACC_KEYS])if(k in CFG)keep[k]=CFG[k];for(const k of ACC_KEYS)delete o[k];
  CFG={...DEF,...o,...keep};store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));try{apply()}catch(e){}return true}
 /* Note folders (Settings → Storage, desktop app): outside folders whose Markdown files show up in Notes, editable and
    saved back to the same files. CFG.noteDirs = [{id, path, name}] (this device only). A file appears as
@@ -5760,7 +5768,7 @@ async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||clou
     const res=await cloudApi('GET','/obj/'+encodeURIComponent(id));if(!res.ok)continue;
     const d=await decText(await res.text()),i=d.indexOf('\n'),k=d.slice(0,i),t=d.slice(i+1),base=CS.base[k];
     // an open note or collection item keeps a copy of its file: pending edits go in first, and the copy is rebuilt after
-    if(isCfgV(k)){if(k===CFGV&&CFG.syncSettings!==false&&t!==base&&cfgApply(t))changed=true;CS.base[k]=t;CS.rev[id]=it.rev;CS.ids[id]=k;continue}// settings never become a file
+    if(isCfgV(k)){if(k===CFGV&&CFG.syncSettings!==false&&t!==base&&cfgApply(t))changed=true;if(k===KEYV&&t!==base&&keysApply(t))changed=true;CS.base[k]=t;CS.rev[id]=it.rev;CS.ids[id]=k;continue}// settings never become a file
     if(ND&&ND.k===k)flushNote();if(CD&&CD.k===k)colFlush();const mine=FS[k];
     if(mine===undefined){if(base===undefined){FS[k]=t;changed=true}}// a file deleted here stays deleted (the delete is pushed below)
     else{const out=merge3(base===undefined?'':base,mine,t);if(out!==mine){FS[k]=out;changed=true}}
@@ -5779,6 +5787,10 @@ async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||clou
   if(CFG.syncSettings!==false&&!cloudFull){const t=cfgJSON();if(t!==CS.base[CFGV]){const id=await cloudId(CFGV);
    const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),await encText(CFGV+'\n'+t),{'if-match':String(CS.rev[id]||0)});
    if(r.status===409)again=true;else if(r.status===413)cloudFull=true;else if(r.ok){CS.rev[id]=(await r.json()).rev;CS.base[CFGV]=t;CS.ids[id]=CFGV}}}
+  // connection keys (account-wide); an account that never had any doesn't upload an empty object
+  if(!cloudFull){const t=keysJSON();if(t!==(CS.base[KEYV]||'{}')){const id=await cloudId(KEYV);
+   const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),await encText(KEYV+'\n'+t),{'if-match':String(CS.rev[id]||0)});
+   if(r.status===409)again=true;else if(r.status===413)cloudFull=true;else if(r.ok){CS.rev[id]=(await r.json()).rev;CS.base[KEYV]=t;CS.ids[id]=KEYV}}}
   if(!cloudFull)for(const n of attRefs()){const id='a/'+n;if(CS.rev[id])continue;let u;try{u=await attRead(n)}catch(e){continue}if(!u)continue;if(!isEncB(u))u=await encBytes(u);
    const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),u,{'if-match':'0'});if(r.status===409){CS.rev[id]=(await r.json().catch(()=>({}))).rev||1;continue}if(r.status===413){cloudFull=true;break}if(r.ok)CS.rev[id]=(await r.json()).rev}
   try{CFG.cloud.me=await cloudJson('GET','/me')}catch(e){}
