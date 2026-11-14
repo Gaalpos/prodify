@@ -2950,3 +2950,8 @@ body.mpon #app:not(.nav-top) nav{padding-bottom:24px!important}
 .b.danger,.b.onbbig.danger{background:#c2453d;border-color:#c2453d;color:#fff}.b.danger:hover,.b.onbbig.danger:hover{background:#ad3a33}
 .onbstore{margin-top:18px}
 .g.gdanger{color:#d0574f;border-color:color-mix(in srgb,#d0574f 45%,var(--line))}.g.gdanger:hover{background:color-mix(in srgb,#d0574f 12%,transparent);color:#e0665e}
+/* sidebar right-click menu: Hidden sections folds into a dropdown */
+.ctx .ctxdrop{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;font-weight:700}
+.ctx .ctxdrop .sym{width:14px;height:14px;margin-left:auto;color:var(--mut)}
+.ctxcnt{font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--acs);color:var(--mut)}
+.ctxsub{max-height:200px;overflow-y:auto;margin:0 0 4px;padding-left:6px}
