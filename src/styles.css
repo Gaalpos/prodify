@@ -1980,7 +1980,7 @@ body.hbmoving,body.hbmoving *{user-select:none;cursor:grabbing!important}
 .mgrid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
 /* Mini player */
 .mplayer{position:fixed;z-index:60;bottom:12px;left:12px;width:300px;max-width:calc(100vw - 24px);display:flex;align-items:center;gap:10px;padding:8px;border-radius:14px;background:var(--sf);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.25);box-sizing:border-box}
-.mplayer.mpside{bottom:14px}
+.mplayer.mpside{bottom:14px;box-shadow:none;padding:5px 6px 5px 5px}
 .mpart{all:unset;cursor:pointer;width:42px;height:42px;border-radius:10px;overflow:hidden;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac)}.mpart img{width:100%;height:100%;object-fit:cover}.mpart .sym{width:20px;height:20px}
 .mptxt{all:unset;cursor:pointer;flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.mptxt b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mptxt span{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mpbtn{all:unset;cursor:pointer;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--ac);color:var(--onac)}.mpbtn .sym{width:16px;height:16px}
@@ -2917,18 +2917,20 @@ button.chip.tagc{padding:3px 18px 3px 11px}
 #app.nav-grid nav>.navl{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:10px;align-content:start}
 #app.nav-icons nav>.navl{align-items:center;gap:10px;width:100%}
 #app:not(.nav-top) nav>.navl>.navdonebar{grid-column:1/-1}
-#app:not(.nav-top) .navacct{display:flex;align-items:center;gap:4px;position:relative;flex:none;margin:10px -6px -14px;padding:8px 0 0;border-top:1px solid var(--line)}
+#app:not(.nav-top) .navacct{display:flex;align-items:center;gap:4px;position:relative;flex:none;margin:14px -4px -10px;padding:5px;border-radius:14px;background:var(--sf);border:1px solid var(--line)}
+body.mpon #app:not(.nav-top) .navacct{margin-top:calc(var(--mph,60px) + 24px)}
+body.mpon #app:not(.nav-top) nav{padding-bottom:24px!important}
 }
-.naccb{all:unset;box-sizing:border-box;cursor:pointer;flex:1;min-width:0;display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:10px;color:var(--ink);transition:background .15s}
+.naccb{all:unset;box-sizing:border-box;cursor:pointer;flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:4px 6px 4px 4px;border-radius:10px;color:var(--ink);transition:background .15s}
 .naccb:hover,.naccb.on{background:var(--acs)}
 .naccb:focus-visible,.naccset:focus-visible,.naccit:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 .naccb>.sym{width:13px;height:13px;flex:none;color:var(--mut);transition:transform .15s}
 .naccb.on>.sym{transform:rotate(180deg)}
-.naccav{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--uc,var(--ac));color:#fff;font-weight:700;font-size:13px;line-height:1}
+.naccav{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--uc,var(--ac));color:#fff;font-weight:700;font-size:13px;line-height:1}
 .naccav.sm{width:22px;height:22px;font-size:11px}
-.nacctx{min-width:0;display:flex;align-items:baseline;white-space:nowrap;overflow:hidden}
-.nacctx b{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis}
-.naccpl{flex:none;font-size:12px;color:var(--mut);margin-left:2px}
+.nacctx{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px;white-space:nowrap;overflow:hidden}
+.nacctx b{font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.naccpl{font-size:11px;color:var(--mut);overflow:hidden;text-overflow:ellipsis}
 .naccset{all:unset;box-sizing:border-box;cursor:pointer;flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;color:var(--mut);transition:background .15s,color .15s}
 .naccset:hover{background:var(--acs);color:var(--ink)}.naccset.on{color:var(--ink);background:var(--acs)}
 .naccset .sym{width:19px;height:19px}
@@ -2941,7 +2943,7 @@ button.chip.tagc{padding:3px 18px 3px 11px}
 .naccit .nacci+.sym{color:var(--ac)}
 /* narrow icon sidebar: avatar above the gear, the menu opens to the side */
 @media (min-width:761px){
-#app.nav-icons .navacct{flex-direction:column;margin:10px 0 -10px;width:100%}
+#app.nav-icons .navacct{flex-direction:column;margin:12px 0 -10px;width:auto;padding:5px}
 #app.nav-icons .naccb{flex:none;padding:6px}#app.nav-icons .nacctx,#app.nav-icons .naccb>.sym{display:none}
 #app.nav-icons .naccmenu{position:fixed;left:calc(var(--navw,84px) + 8px);right:auto;bottom:12px}
 }
