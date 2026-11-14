@@ -2989,3 +2989,10 @@ body.mpon #app:not(.nav-top) nav{padding-bottom:24px!important}
 .hchid button .hchico{width:24px;height:24px;font-size:18px}.hchid button .hchico .sym{width:20px;height:20px}
 .hchid button .hchadd .sym{width:15px;height:15px}
 .hchid>.hshowall{padding-left:16px}
+/* Customize Home: one compact toolbar. Columns and "Keep cards in the column" sit side by side in a single row. */
+.hcust{padding:10px 14px}
+.hcb{padding:5px 12px;font-size:13.5px}
+.hcfix{display:flex;flex-wrap:wrap;align-items:center;gap:6px 28px;margin:8px 0 0;padding-top:8px}
+.hcfix .swrow{padding:2px 0;gap:12px;justify-content:flex-start;flex:0 1 auto}
+.hcfix .seg button{padding-top:4px;padding-bottom:4px}
+.hclab{margin:8px 0 6px;padding-top:8px}
