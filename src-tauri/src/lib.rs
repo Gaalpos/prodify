@@ -1372,6 +1372,65 @@ async fn open_folder(app: AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Note folders (Settings → Storage → Note folders): outside folders whose Markdown files show up in Notes.
+/// Prodify only reads and writes .md files inside the folder the app names; it never creates the folder itself.
+fn ext_dir(dir: &str) -> Result<PathBuf, String> {
+    let d = PathBuf::from(dir.trim());
+    if !d.is_absolute() {
+        return Err("Please choose a full folder path.".into());
+    }
+    if !d.is_dir() {
+        return Err(format!("{} isn't there. Is the drive connected?", d.display()));
+    }
+    Ok(d)
+}
+
+/// Every .md file in a note folder, keyed by its path inside it ("/" separators). Hidden entries are skipped.
+#[tauri::command]
+async fn ext_load(dir: String) -> Result<BTreeMap<String, String>, String> {
+    let d = ext_dir(&dir)?;
+    let mut out = BTreeMap::new();
+    walk(&d, &d, &mut out)?;
+    Ok(out)
+}
+
+/// Writes and deletes .md files in a note folder (paths inside it only), then removes folders the deletions left
+/// empty, never the note folder itself.
+#[tauri::command]
+async fn ext_sync(dir: String, write: BTreeMap<String, String>, remove: Vec<String>) -> Result<(), String> {
+    let d = ext_dir(&dir)?;
+    for (k, v) in &write {
+        let path = file_path(&d, k)?;
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        write_atomic(&path, v.as_bytes())?;
+    }
+    for k in &remove {
+        let path = file_path(&d, k)?;
+        match fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("Could not delete {}: {e}", path.display())),
+        }
+        let mut up = path.parent();
+        while let Some(p) = up {
+            if p == d || fs::remove_dir(p).is_err() {
+                break;
+            }
+            up = p.parent();
+        }
+    }
+    Ok(())
+}
+
+/// Opens a note folder in the file manager.
+#[tauri::command]
+async fn ext_open(app: AppHandle, dir: String) -> Result<(), String> {
+    let d = ext_dir(&dir)?;
+    app.opener().open_path(d.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1406,6 +1465,9 @@ pub fn run() {
             pick_folder,
             set_data_dir,
             wipe_folder,
+            ext_load,
+            ext_sync,
+            ext_open,
             mirror_files,
             storage_switch,
             ra_api,

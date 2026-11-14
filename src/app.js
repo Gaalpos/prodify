@@ -77,6 +77,11 @@ if(ACCT){ACCREADY=false;BOOTRAW={...FS};FS={[ACCK]:FS[ACCK]};DISK={...FS}}
 const save=()=>{if(LOCKED||!ACCREADY)return;
  queue(async()=>{const plain={},gone=Object.keys(DISK).filter(k=>!(k in FS));for(const k in FS)if(FS[k]!==DISK[k]||NEEDW.has(k))plain[k]=FS[k];
   if(!gone.length&&!Object.keys(plain).length)return;
+  // notes from note folders go back to those folders, as they are (never encrypted)
+  if(TAURI){const xw={},xg=[];for(const k of Object.keys(plain))if(isExtK(k)){xw[k]=plain[k];delete plain[k];NEEDW.delete(k)}
+   for(let i=gone.length-1;i>=0;i--)if(isExtK(gone[i]))xg.push(...gone.splice(i,1));
+   if(xg.length||Object.keys(xw).length)await extWrite(xw,xg);
+   if(!gone.length&&!Object.keys(plain).length)return}
   // written under the name it's stored as; a file whose stored name changes (names hidden or shown) loses its old copy
   const write={},remove=gone.map(k=>DISKK[k]||k),dks={};
   for(const k in plain){const dk=await diskKey(k);dks[k]=dk;write[dk]=await encFile(k,plain[k]);if(DISKK[k]&&DISKK[k]!==dk)remove.push(DISKK[k])}
@@ -99,7 +104,7 @@ const saveCfg=()=>{store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));cfg
    that kind's settings back, and a change on one device reaches the others of its kind (the newest one wins). What
    only makes sense on this device stays out: the cloud session, lock, folders, running timers and sync times. */
 const CFGKIND=/Android|iPhone|iPad/i.test(navigator.userAgent)?'phone':'computer',CFGV='prodify:settings/'+CFGKIND;
-const CFG_LOCAL=['syncSettings','cloud','lock','bio','mirDir','mirWhat','lastBackup','focusRun','raLast','smLast','bdNotified','localAcct','folderName'];
+const CFG_LOCAL=['syncSettings','cloud','lock','bio','mirDir','mirWhat','lastBackup','focusRun','raLast','smLast','bdNotified','localAcct','folderName','noteDirs'];
 const isCfgV=k=>k.startsWith('prodify:settings/');
 const cfgJSON=()=>JSON.stringify(Object.fromEntries(Object.keys(CFG).sort().filter(k=>!CFG_LOCAL.includes(k)&&CFG[k]!==undefined).map(k=>[k,CFG[k]])));
 // A settings change waits a moment, then goes up with the next cloud round.
@@ -110,6 +115,28 @@ function cfgSoon(){if(CFG.syncSettings===false)return;clearTimeout(cfgTimer);cfg
 function cfgApply(t){let o;try{o=JSON.parse(t)}catch(e){return false}if(!o||typeof o!=='object')return false;
  const keep={};for(const k of CFG_LOCAL)if(k in CFG)keep[k]=CFG[k];
  CFG={...DEF,...o,...keep};store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));try{apply()}catch(e){}return true}
+/* Note folders (Settings → Storage, desktop app): outside folders whose Markdown files show up in Notes, editable and
+   saved back to the same files. CFG.noteDirs = [{id, path, name}] (this device only). A file appears as
+   notes/~<id>/<path inside the folder>; it's never encrypted, synced to Prodify Cloud or put in backups, and erasing
+   Prodify's data leaves it alone. Removing a folder only stops showing it. */
+const EXTP='notes/~',isExtK=k=>k.startsWith(EXTP);
+const extDirs=()=>TAURI?(CFG.noteDirs||[]).filter(d=>d&&d.id&&d.path):[];
+const extOf=k=>{const m=k.match(/^notes\/~([^/]+)\/(.+)$/),d=m&&extDirs().find(x=>x.id===m[1]);return d?{d,rel:m[2]}:null};
+let extErr={};
+// Every note folder's files as keys; a folder that can't be read keeps what was loaded from it before.
+async function extLoadAll(){const out={};for(const d of extDirs()){try{const f=await TAURI.invoke('ext_load',{dir:d.path});for(const r in f)out[EXTP+d.id+'/'+r]=f[r];delete extErr[d.id]}
+ catch(e){extErr[d.id]=String(e);for(const k in DISK)if(k.startsWith(EXTP+d.id+'/'))out[k]=DISK[k]}}return out}
+async function extWrite(xw,xg){const by={};
+ for(const k of Object.keys(xw)){const o=extOf(k);if(!o){DISK[k]=xw[k];continue}(by[o.d.id]||(by[o.d.id]={d:o.d,w:{},r:[],ks:[]})).w[o.rel]=xw[k];by[o.d.id].ks.push(k)}
+ for(const k of xg){const o=extOf(k);if(!o){delete DISK[k];delete RAW[k];continue}(by[o.d.id]||(by[o.d.id]={d:o.d,w:{},r:[],ks:[]})).r.push(o.rel);by[o.d.id].ks.push(k)}
+ for(const id in by){const g=by[id];await TAURI.invoke('ext_sync',{dir:g.d.path,write:g.w,remove:g.r});
+  for(const k of g.ks){if(k in xw){DISK[k]=xw[k];RAW[k]=xw[k]}else{delete DISK[k];delete RAW[k];delete DISKK[k]}}}}
+// Reads the note folders again and merges what changed outside Prodify (at start-up and with the folder check).
+async function extRefresh(){if(!extDirs().length&&!Object.keys(DISK).some(isExtK))return false;const ex=await extLoadAll();let ch=false;
+ for(const k of Object.keys(DISK))if(isExtK(k)&&!(k in ex)){if(FS[k]===DISK[k]||!extOf(k)){delete FS[k];ch=true}delete DISK[k];delete RAW[k]}
+ for(const k in ex){const d=ex[k],b=DISK[k];if(d===b)continue;const m=FS[k];if(m===undefined&&b!==undefined){DISK[k]=d;continue}
+  const out=m===undefined||m===b?d:merge3(b||'',m,d);if(FS[k]!==out){FS[k]=out;ch=true}DISK[k]=d;RAW[k]=d}
+ if(ch){if(ND&&isExtK(ND.k||''))ND=null;if(typeof rerenderKeep==='function'&&ACCREADY)rerenderKeep()}return ch}
 const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const ACC={teal:['#1f6f78','#d9ecee','#5cb8c2','#1f3a3f'],indigo:['#4a55b8','#e0e3f6','#9aa5f0','#2a2f55'],plum:['#8a4a8f','#efdff1','#d29bd6','#47294a'],forest:['#2f7a4a','#dcefe2','#7fcf9c','#1f3d2b'],amber:['#a35f12','#f6e8d2','#e6b05c','#47341a'],rose:['#b0405c','#f7dfe5','#ec8fa6','#4a2530']};
 const FONTS={serif:'Literata,Georgia,serif',sans:'Figtree,system-ui,sans-serif',mono:'ui-monospace,"DejaVu Sans Mono",Menlo,monospace',jetbrains:'"JetBrains Mono",ui-monospace,monospace'};
@@ -394,9 +421,9 @@ function stMasonry(){document.querySelectorAll(MSEL).forEach(g=>{masonry(g);if(m
 /* Erasing data empties every file but keeps the account (its file holds the password and key) and clears the name.
    Delete everything also signs out of Prodify Cloud first (so the cloud copy isn't touched), removes the account from
    this device, puts every setting back to its default and starts setup again. */
-function wipeData(){const acc=FS[ACCK];FS=acc?{[ACCK]:acc}:{};edN=edJ=curQ=null;ND=null;CD=null;colSel=null;try{localStorage.removeItem('daybook.v1')}catch(e){}CFG.name='';saveCfg();save()}
+function wipeData(){const acc=FS[ACCK];for(const k of Object.keys(DISK))if(isExtK(k)){delete DISK[k];delete RAW[k]}FS=acc?{[ACCK]:acc}:{};/* note folders' files stay where they are */edN=edJ=curQ=null;ND=null;CD=null;colSel=null;try{localStorage.removeItem('daybook.v1')}catch(e){}CFG.name='';saveCfg();save()}
 // Deletes this space's own notes, tasks and files (not the account file, templates or questions), asking twice first.
-async function ownWipe(){const ks=Object.keys(FS).filter(k=>k!==ACCK&&!k.startsWith('templates/')&&k!=='questions.md'),n=ks.length,where=TAURI?'device':'browser';
+async function ownWipe(){const ks=Object.keys(FS).filter(k=>k!==ACCK&&!isExtK(k)&&!k.startsWith('templates/')&&k!=='questions.md'),n=ks.length,where=TAURI?'device':'browser';
  if(!n)return true;
  if(!await askConfirm({title:'Delete what’s here?',text:`Your notes, journal, tasks and everything else on this ${where} are deleted, and it starts with what’s in your cloud account.`,ok:'Continue'}))return false;
  if(!await askConfirm({title:'Are you sure?',text:`${n} file${n===1?' is':'s are'} deleted from this ${where}. This can’t be undone.`,ok:'Delete them'}))return false;
@@ -1272,6 +1299,7 @@ const SETS=()=>[
  ['Collections fields','metadata properties platform downloaded store device netflix steam fields per type collections',colFieldSettings],
  ['Collections API keys','tmdb rawg movies games books series anime key connections catalog',colSettings],
  ['Commands','slash / shortcuts keywords words note task event project',cmdSettings],
+ ...(TAURI&&!/Android|iPhone|iPad/i.test(navigator.userAgent)?[['Note folders','note folders obsidian vault outside other folder markdown add folder notes path storage',()=>noteDirsBody(),'raw']]:[]),
  ['Where your data is kept','storage folder files location directory data save path disk vault app storage database markdown sqlite private inside',()=>(STORE_DB?'':storageBody())+storeModeBody(),'raw'],
  ['Default list for new tasks','home tasks card add task default list new tasks go to inbox',()=>secOn('tasks')&&userLists().length?`<div class="swrow"><span>Tasks card: new tasks go to</span>${htListSel('htdef',htDefList())}</div>`:'<p class="meta">Make a task list first.</p>','raw'],
  ['Clock style','clock style home time classic modern digital analog flip minimal words elegant outline stacked watch',()=>seg('clockStyle',CLOCKS,clockSt())],
@@ -1803,7 +1831,8 @@ function archiveNote(k){const base=k.replace(/^[^/]+\//,'').slice(0,-3),dir=isAr
 const isTplKey=k=>k.startsWith('templates/');
 const tplName=k=>k.slice(10,-3);
 // Notes without a first line show their creation time, like Obsidian's default note names ("2026-10-20 00.52").
-const noteTitle=k=>{if(isJE(k)&&FS[k]){const e=jeRead(k),h=(e.body.match(/^#\s+(.+)$/m)||[])[1];return h||`Journal · ${fmt(e.date)}${e.time?' '+e.time:''}`}const l=noteLines(k)[0];if(l)return l.replace(/^#+\s*/,'');const m=k.match(/(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})/);return m?`${m[1]} ${m[2]}.${m[3]}`:k.replace(/^[^/]+\//,'').slice(0,-3).replace(/ \d{4}-\d{2}-\d{2}( \d+)?$/,'')};
+const noteTitle=k=>{if(isExtK(k)){const l=FS[k]&&noteLines(k)[0];return l&&/^#\s/.test(l)?l.replace(/^#+\s*/,''):k.split('/').pop().slice(0,-3)}/* a note folder's file: its heading, else its file name */
+ if(isJE(k)&&FS[k]){const e=jeRead(k),h=(e.body.match(/^#\s+(.+)$/m)||[])[1];return h||`Journal · ${fmt(e.date)}${e.time?' '+e.time:''}`}const l=noteLines(k)[0];if(l)return l.replace(/^#+\s*/,'');const m=k.match(/(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})/);return m?`${m[1]} ${m[2]}.${m[3]}`:k.replace(/^[^/]+\//,'').slice(0,-3).replace(/ \d{4}-\d{2}-\d{2}( \d+)?$/,'')};
 // The created property, else a date in the file name.
 const noteDate=k=>{const c=FS[k]&&readNote(FS[k]).fm.created;if(/^\d{4}-\d{2}-\d{2}/.test(c||''))return String(c).slice(0,10);return (k.match(/(\d{4}-\d{2}-\d{2})/)||[])[1]||''};
 const byDate=ks=>ks.slice().sort((a,b)=>noteDate(b).localeCompare(noteDate(a))||alpha(noteTitle(a),noteTitle(b)));
@@ -1824,7 +1853,9 @@ const catFiles=sc=>sc==='journal'?keys('journal/'):keys('notes/');
 const catBase=(c,sc)=>{const f=String(c).toLowerCase();return catList(sc).find(b=>b.name.toLowerCase()===f)};
 const catIco=(c,sc)=>{const b=catBase(c,sc);return symbols()?sym(b&&b.sym||'folder'):esc(b&&b.emoji||'📁')};
 // All categories: the saved ones plus any used in notes, with the notes in each.
-const allCats=(sc='notes')=>{const ix=sc==='journal'?propIndexOf(keys('journal/'),'categories'):propIndex('categories');for(const b of catList(sc))if(!ix.has(b.name.toLowerCase()))ix.set(b.name.toLowerCase(),{name:b.name,keys:[]});return ix};
+const allCats=(sc='notes')=>{const ix=sc==='journal'?propIndexOf(keys('journal/'),'categories'):propIndex('categories');
+ if(sc==='notes')for(const d of extDirs()){const ks=keys(EXTP+d.id+'/');if(!ks.length)continue;const id=d.name.toLowerCase(),e=ix.get(id)||{name:d.name,keys:[]};e.keys=[...new Set([...e.keys,...ks])];ix.set(id,e)}/* each note folder is a category */
+for(const b of catList(sc))if(!ix.has(b.name.toLowerCase()))ix.set(b.name.toLowerCase(),{name:b.name,keys:[]});return ix};
 // Renames (to) or removes (to null) a category in every note and template.
 function catRewrite(from,to,sc='notes'){const f=from.toLowerCase();for(const k of sc==='journal'?keys('journal/'):[...keys('notes/'),...keys('templates/')]){const n=readNote(FS[k]),c=n.fm.categories;
  if(!Array.isArray(c)||!c.some(x=>x.toLowerCase()===f))continue;n.fm.categories=to?[...new Set(c.map(x=>x.toLowerCase()===f?to:x))]:c.filter(x=>x.toLowerCase()!==f);FS[k]=writeNote(n)}ND=null}
@@ -2061,7 +2092,7 @@ async function accLoad(raw){const plain={},bad=[],r2={};DISKK={};NHK=null;
 async function accUnlock(secret,rec){const k=await accKey(secret,rec);if(!k)return false;
  if(!ACCREADY){DKRAW=k;DK=await aesKey(k);await accLoad(BOOTRAW);accAfterLoad()}return true}
 // What startup does with the files, run again once they're decrypted.
-function accAfterLoad(){cloudSoon(1500);if(ACCT&&!ACCT.kid&&DKRAW)keyId().then(k=>{ACCT.kid=k;FS[ACCK]=accText(ACCT);save()});try{trashPurge()}catch(e){}try{if(CFG.prompts){const u=allQ().find(x=>!x.a.length);if(u)curQ=u.q}}catch(e){}if(NEEDW.size)save();setTimeout(()=>{try{bkAuto()}catch(e){}},2000)}
+function accAfterLoad(){cloudSoon(1500);extRefresh().catch(()=>{});if(ACCT&&!ACCT.kid&&DKRAW)keyId().then(k=>{ACCT.kid=k;FS[ACCK]=accText(ACCT);save()});try{trashPurge()}catch(e){}try{if(CFG.prompts){const u=allQ().find(x=>!x.a.length);if(u)curQ=u.q}}catch(e){}if(NEEDW.size)save();setTimeout(()=>{try{bkAuto()}catch(e){}},2000)}
 // Rewrites every attachment (and the automatic backups) in the form the account asks for: encrypted or plain.
 async function accConvertExtra(on){let n=0;
  const names=TAURI?await TAURI.invoke('list_attachments'):[...new Set(Object.values(FS).flatMap(t=>[...String(t).matchAll(/attachments\/([^)\s"'<>]+)/g)].map(m=>decodeURIComponent(m[1]))))];
@@ -2084,7 +2115,7 @@ function usersInit(){if(!USERS.length)USERS=[{id:'main',name:uBest(),dir:TAURI?B
 // A first user still called the placeholder "Me" takes the account's name as soon as there is one.
 function uAutoName(){const m=USERS.find(x=>x.main),b=uBest();if(m&&m.name==='Me'&&b!=='Me'){m.name=b;userSave()}}
 // Data of the user's own (anything beyond the templates and question list every new space starts with).
-const hasOwnData=()=>Object.keys(FS).some(k=>k!==ACCK&&!k.startsWith('templates/')&&k!=='questions.md');
+const hasOwnData=()=>Object.keys(FS).some(k=>k!==ACCK&&!isExtK(k)&&!k.startsWith('templates/')&&k!=='questions.md');
 // Adds a user with their own (empty) folder and returns their id, or '' with a toast when it can't.
 function userCreate(nm,dirPick){const dir=TAURI?(dirPick||userDefDir(nm)):'';usersInit();
  if(TAURI&&USERS.some(u=>u.dir===dir)){toast('That folder already belongs to a user');return ''}if(TAURI&&dir===BOOT.dir){toast('Pick a different folder');return ''}
@@ -2362,7 +2393,7 @@ let BKL=null,bkBusy=false;
 const bkIdx=()=>{try{return JSON.parse(localStorage.getItem('prodify.backups'+USUF)||'[]')}catch(e){return[]}};
 const BK={write:async(name,data)=>{if(TAURI)return TAURI.invoke('backup_write',{name,data});await IDB.put('backup:'+name,data);const l=[[name,data.length],...bkIdx().filter(x=>x[0]!==name)].sort((a,b)=>b[0].localeCompare(a[0]));l.slice(7).forEach(x=>IDB.put('backup:'+x[0],null));try{localStorage.setItem('prodify.backups'+USUF,JSON.stringify(l.slice(0,7)))}catch(e){}},
  list:async()=>TAURI?TAURI.invoke('backup_list'):bkIdx(),read:async name=>TAURI?TAURI.invoke('backup_read',{name}):IDB.get('backup:'+name)};
-async function backupNow(quiet){if(bkBusy||!ACCREADY)return;bkBusy=true;try{const n=new Date(),name=`${TD()}_${pad(n.getHours())}${pad(n.getMinutes())}${quiet==='pre'?'_before-restore':''}`;const js=JSON.stringify({prodifyBackup:1,at:stamp(n),files:FS});await BK.write(name,encOn()?await encText(js):js);CFG.lastBackup=TD();saveCfg();BKL=await BK.list();if(!quiet)toast('Backup saved')}catch(e){if(!quiet)toast('Backup failed: '+(e&&e.message||e))}bkBusy=false;if(view==='settings')render()}
+async function backupNow(quiet){if(bkBusy||!ACCREADY)return;bkBusy=true;try{const n=new Date(),name=`${TD()}_${pad(n.getHours())}${pad(n.getMinutes())}${quiet==='pre'?'_before-restore':''}`;const js=JSON.stringify({prodifyBackup:1,at:stamp(n),files:Object.fromEntries(Object.entries(FS).filter(([k])=>!isExtK(k)))});await BK.write(name,encOn()?await encText(js):js);CFG.lastBackup=TD();saveCfg();BKL=await BK.list();if(!quiet)toast('Backup saved')}catch(e){if(!quiet)toast('Backup failed: '+(e&&e.message||e))}bkBusy=false;if(view==='settings')render()}
 async function backupRestore(name){try{let raw=await BK.read(name);if(isEncT(raw))raw=await decText(raw);const o=JSON.parse(raw||'null');if(!o||!o.files)throw 0;await backupNow('pre');for(const k in FS)delete FS[k];Object.assign(FS,o.files);save();toast('Backup restored · your files before it were backed up too');ND=null;edN=null;render()}catch(e){toast('Could not restore that backup')}}
 const bkAuto=()=>{if(CFG.autoBackup!==false&&CFG.lastBackup!==TD()&&Object.keys(FS).length)backupNow(true)};
 const bkLabel=n=>{const m=String(n).match(/^(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})(_before-restore)?$/);return m?`${m[1]===TD()?'Today':m[1]===dAdd(TD(),-1)?'Yesterday':fmt(m[1])}, ${tf(m[2]+':'+m[3])}${m[4]?' · before a restore':''}`:n};
@@ -3556,7 +3587,7 @@ const mirKind=k=>{for(const[id,,t]of MIRC)if(t&&t(k))return id;return 'other'};
 let MIRM={},MIRA=new Set(),mirTimer=null,mirBusy=false,mirErr='',mirLast=0;
 function mirSoon(ms){if(!TAURI||!CFG.mirDir)return;clearTimeout(mirTimer);mirTimer=setTimeout(mirRun,ms==null?2000:ms)}
 async function mirRun(){if(!TAURI||!CFG.mirDir||LOCKED||!ACCREADY)return;if(mirBusy){mirSoon();return}mirBusy=true;const dir=CFG.mirDir;
- try{const write={},plain={};for(const k in FS)if(FS[k]!==MIRM[k]&&(k===ACCK||mirOn(mirKind(k)))){write[k]=encOn()&&k!==ACCK?await encText(FS[k]):FS[k];plain[k]=FS[k]}
+ try{const write={},plain={};for(const k in FS)if(FS[k]!==MIRM[k]&&!isExtK(k)&&(k===ACCK||mirOn(mirKind(k)))){write[k]=encOn()&&k!==ACCK?await encText(FS[k]):FS[k];plain[k]=FS[k]}
   const att=[];if(mirOn('att')){const rx=/attachments\/([^)\s"'<>]+)/g;for(const k in FS){let m;rx.lastIndex=0;while((m=rx.exec(FS[k])))if(!MIRA.has(m[1]))att.push(decodeURIComponent(m[1]))}}
   const names=[...new Set(att)];if(!Object.keys(write).length&&!names.length){mirBusy=false;return}
   await TAURI.invoke('mirror_files',{dir,write,attachments:names});if(CFG.mirDir!==dir)return;
@@ -3574,12 +3605,29 @@ ${CFG.mirDir?`<p class="path">${esc(CFG.mirDir)}</p>${mirErr?`<p class="meta mir
 let storeBusy=false;
 const storeModeBody=()=>!TAURI?'':`${L('Where your data is kept')}<div class="pseg storeseg" role="group" aria-label="Where your data is kept"><button class="${STORE_DB?'':'on'}" data-act="${STORE_DB?'storeMd':''}" aria-pressed="${!STORE_DB}" ${storeBusy?'disabled':''}>Markdown folder</button><button class="${STORE_DB?'on':''}" data-act="${STORE_DB?'':'storeDb'}" aria-pressed="${STORE_DB}" ${storeBusy?'disabled':''}>App storage</button></div>
 <p class="meta" style="margin:6px 0 0">${STORE_DB?'Your notes, journal, tasks, photos and backups are in a private database inside Prodify. Other apps can’t open them'+(encOn()?', and with encryption on even their names are hidden':'')+'. Switching back writes them out as Markdown files again.':'Your data is plain Markdown files that other apps (Obsidian, any editor, Syncthing) can open. App storage keeps everything in a private database inside Prodify instead'+(ACCT&&ACCT.enc?', with even file names encrypted':'')+'.'}</p>`;
-const storageSection=()=>`<section><h2>Storage</h2>${STORE_DB?'':storageBody()}${storeModeBody()}</section>`;
+const storageSection=()=>`<section><h2>Storage</h2>${STORE_DB?'':storageBody()}${storeModeBody()}${noteDirsBody()}</section>`;
+// Settings → Storage → Note folders (desktop app): add, open or remove outside folders of Markdown notes.
+const noteDirsBody=()=>{if(!(TAURI&&uDesk()))return '';const ds=extDirs();
+ return `<div class="ndsec">${L('Note folders')}<p class="meta" style="margin:0 0 8px">Show the Markdown notes from other folders (an Obsidian vault, a synced folder…) in Notes. You edit them in place, and each folder shows as a category. They aren’t synced to Prodify Cloud or put in backups.</p>
+${ds.length?`<div class="ndlist">${ds.map(d=>{const n=keys(EXTP+d.id+'/').length,er=extErr[d.id];return `<div class="ndrow"><span class="ndico">${sym('folder')}</span><div class="ndtx"><b data-notr>${esc(d.name)}</b><span class="ndpath" data-notr title="${esc(d.path)}">${esc(d.path)}</span><span class="meta${er?' mirerr':''}">${er?'Can’t be read right now. Is the drive connected?':n===1?'1 note':n+' notes'}</span></div><button class="g" data-act="noteDirOpen" data-v="${esc(d.id)}">Open</button><button class="x" data-act="noteDirDel" data-v="${esc(d.id)}">Remove</button></div>`}).join('')}</div>`:''}
+<div class="row" style="margin:8px 0 0"><button class="g" data-act="noteDirAdd">${sym('folder-plus')}Add folder…</button></div></div>`};
+async function noteDirAdd(){let p;try{p=await TAURI.invoke('pick_folder',{title:'Choose a folder of notes'})}catch(e){toast('Could not open the folder picker: '+e);return}if(!p)return;
+ const t=x=>String(x||'').replace(/[\\/]+$/,''),np=t(p),root=t(BOOT.dir),inside=(a,b)=>a===b||a.startsWith(b+'/')||a.startsWith(b+'\\');
+ if(inside(np,root)||inside(root,np)){toast('That’s Prodify’s own folder, or contains it. Pick another one.');return}
+ if(extDirs().some(d=>t(d.path)===np)){toast('That folder is already there');return}
+ const d={id:Math.random().toString(36).slice(2,8),path:np,name:ufParts(np)[1]||np};CFG.noteDirs=[...(CFG.noteDirs||[]),d];saveCfg();
+ try{await SQ;await extRefresh()}catch(e){}const n=keys(EXTP+d.id+'/').length;toast(`Added “${d.name}” · ${n===1?'1 note':n+' notes'}`);render()}
+async function noteDirDel(id){const d=extDirs().find(x=>x.id===id);if(!d)return;
+ if(!await askConfirm({title:`Stop showing “${d.name}”?`,text:'Its notes leave Prodify. The files stay in the folder, untouched.',ok:'Remove'}))return;
+ try{flushNote()}catch(e){}save();await SQ;const pre=EXTP+id+'/';
+ for(const k of Object.keys(FS))if(k.startsWith(pre))delete FS[k];for(const k of Object.keys(DISK))if(k.startsWith(pre)){delete DISK[k];delete RAW[k]}
+ if(edN&&edN.startsWith(pre)){edN=null;ND=null}if(nViewK&&nViewK.startsWith(pre))nViewK=null;delete extErr[id];
+ CFG.noteDirs=(CFG.noteDirs||[]).filter(x=>x.id!==id);saveCfg();render();toast(`“${d.name}” removed`)}
 async function storeSwitch(to,quiet){const db=to==='db',ok=quiet||await askConfirm(db?{title:'Keep your data inside Prodify?',text:'Everything in your folder is copied into a private database inside the app. Your folder is left as it is, as a copy, but Prodify stops using it. You can switch back at any time.',ok:'Move into the app'}
   :{title:'Go back to the Markdown folder?',text:`Your data is written out as Markdown files in ${BOOT.dir}. Files already there from before are moved into a hidden .prodify-old folder, not deleted.`,ok:'Write the files'});
  if(!ok)return;storeBusy=true;render();
  try{flushNote();save();await SQ;let files=null;
-  if(!db){files={};for(const k in FS)files[k]=encOn()&&k!==ACCK?await encText(FS[k]):FS[k]}
+  if(!db){files={};for(const k in FS)if(!isExtK(k))files[k]=encOn()&&k!==ACCK?await encText(FS[k]):FS[k]}
   const r=await TAURI.invoke('storage_switch',{mode:to,files});
   toast(db?`Moved ${r.files} file${r.files===1?'':'s'} into the app · restarting…`:`Wrote ${r.files} file${r.files===1?'':'s'} to the folder · restarting…`);
   try{sessionStorage.setItem('prodify.switched','1')}catch(e){}setTimeout(()=>location.reload(),900)}
@@ -4563,6 +4611,9 @@ if(a.startsWith('col:')){if(a==='col:open')hq='';colAct(a.slice(4),b);return}
 if(a==='dl'){dl(k.split('/').pop(),FS[k]);return}
 if(a==='exportAll'){dl('prodify-'+TD()+'.zip',zip(FS));return}
 if(a==='import'){$('imp').click();return}
+if(a==='noteDirAdd'){noteDirAdd();return}
+if(a==='noteDirDel'){noteDirDel(b.dataset.v);return}
+if(a==='noteDirOpen'){const d=extDirs().find(x=>x.id===b.dataset.v);if(d)TAURI.invoke('ext_open',{dir:d.path}).catch(e=>toast(String(e)));return}
 if(a==='dirPick'){TAURI.invoke('pick_folder').then(d=>{if(d){pendDir=d;render()}}).catch(e=>toast('Could not open the folder picker: '+e));return}
 if(a==='dirGo'){switchFolder(b.dataset.copy==='1');return}
 if(a==='dirCancel'){pendDir=null;render();return}
@@ -5587,7 +5638,7 @@ const SC_RX=/^(.*)\.sync-conflict-\d{8}-\d{6}-[A-Z0-9]{7}\.md$/;
 function syncApply(disk){let changed=false,merged=0;const open=ND&&ND.k,col=CD&&CD.k,before=open?FS[open]:null;
  if(open&&disk[open]!==DISK[open])flushNote();// my typing goes into FS first, so it takes part in the merge
  const colCh=!!col&&disk[col]!==DISK[col];if(colCh)colFlush();
- for(const k of new Set([...Object.keys(disk),...Object.keys(DISK)])){const d=disk[k],b=DISK[k];if(d===b)continue;
+ for(const k of new Set([...Object.keys(disk),...Object.keys(DISK)])){const d=disk[k],b=DISK[k];if(d===b||isExtK(k))continue;/* note folders: extRefresh */
   if(d===undefined){// removed on the other device: drop it here too, unless I changed it since
    if(FS[k]===b){delete FS[k];changed=true}delete DISK[k];continue}
   const m=FS[k];if(m===undefined&&b!==undefined){DISK[k]=d;continue}// I deleted it: my delete wins (save removes it)
@@ -5604,7 +5655,7 @@ function syncApply(disk){let changed=false,merged=0;const open=ND&&ND.k,col=CD&&
 let syncBusy=false;
 function syncPoll(){if(!TAURI||STORE_DB||LOCKED||PWLOCK||!ACCREADY||syncBusy||document.hidden||drg)return;syncBusy=true;
  // runs in the save queue, so it never reads the folder halfway through one of our own writes
- queue(async()=>{try{const b=await TAURI.invoke('load_all');if(syncApply(await rawToPlain(b.files||{}))){save();mirSoon();rerenderKeep()}}finally{syncBusy=false}},'changes from other devices')}
+ queue(async()=>{try{const b=await TAURI.invoke('load_all');if(syncApply(await rawToPlain(b.files||{}))){save();mirSoon();rerenderKeep()}if(await extRefresh())save()}finally{syncBusy=false}},'changes from other devices')}
 setInterval(syncPoll,3000);
 mirSoon(4000);// the first copy after opening writes everything oncewindow.addEventListener('focus',()=>setTimeout(syncPoll,0));
 
@@ -5710,7 +5761,7 @@ async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||clou
    since=r.seq;more=r.more;CFG.cloud.me=r.me}
   CFG.cloud.seq=since;
   // 2. push changed files, deletes and new attachments
-  for(const k of Object.keys(FS)){if(FS[k]===CS.base[k])continue;const id=await cloudId(k),body=k===ACCK?FS[k]:await encText(k+'\n'+FS[k]);
+  for(const k of Object.keys(FS)){if(FS[k]===CS.base[k]||isExtK(k))continue;const id=await cloudId(k),body=k===ACCK?FS[k]:await encText(k+'\n'+FS[k]);
    const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),body,{'if-match':String(CS.rev[id]||0)});
    if(r.status===409){again=true;continue}if(r.status===413){cloudFull=true;break}if(!r.ok)throw new Error('Upload failed ('+r.status+')');
    CS.rev[id]=(await r.json()).rev;CS.base[k]=FS[k];CS.ids[id]=k;cloudFull=false}
@@ -5741,6 +5792,7 @@ const mfaBlock=(m,dis)=>{const U=MFAUI;
   :U.step==='backup'?`<div class="accpanel"><p style="margin:0 0 6px">Backup codes: if you lose your phone, each one signs you in once. Keep them somewhere safe. They aren’t shown again.</p><div class="mfacodes" data-notr>${U.codes.map(c=>`<code>${esc(c)}</code>`).join('')}</div><div class="row"><button class="g" data-act="mfaCopy">Copy</button><button class="b" data-act="mfaDone">I’ve saved them</button></div></div>`
   :`<div class="accpanel"><p style="margin:0 0 6px">Type a code from your authenticator app, or a backup code, to turn it off.</p><input id="mfacode" inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="123456" aria-label="Code"><div class="row"><button class="b" data-act="mfaOff" ${dis}>Turn off</button><button class="g" data-act="mfaT">Cancel</button></div></div>`;
  return `<div class="swrow" style="margin-top:10px"><span>Two-step verification <span class="meta">${m.mfa?'On: signing in also asks for a code from your authenticator app.':'Signing in also asks for a code from an authenticator app on your phone.'}</span></span>${swBtn(!!m.mfa||(U&&U.step==='setup'),'data-act="mfaT" '+dis,'Two-step verification')}</div>${panel}`};
+if(ACCREADY&&!LOCKED)extRefresh().catch(()=>{});
 cloudSoon(2500);// first round shortly after opening (skipped while locked)
 
 /* ---------- RetroAchievements (Games collection) ----------

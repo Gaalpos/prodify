@@ -2955,3 +2955,12 @@ body.mpon #app:not(.nav-top) nav{padding-bottom:24px!important}
 .ctx .ctxdrop .sym{width:14px;height:14px;margin-left:auto;color:var(--mut)}
 .ctxcnt{font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--acs);color:var(--mut)}
 .ctxsub{max-height:200px;overflow-y:auto;margin:0 0 4px;padding-left:6px}
+/* Settings → Storage → Note folders */
+.ndsec{margin-top:18px}
+.ndlist{display:flex;flex-direction:column;gap:6px}
+.ndrow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--bg);border:1px solid var(--line)}
+.ndico{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--acs);color:var(--ac)}.ndico .sym{width:18px;height:18px}
+.ndtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.ndtx b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ndpath{font-family:ui-monospace,"DejaVu Sans Mono",monospace;font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ndrow .meta{font-size:12px}
