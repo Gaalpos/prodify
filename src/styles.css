@@ -2983,3 +2983,9 @@ body.mpon #app:not(.nav-top) nav{padding-bottom:24px!important}
 .rabar i{display:block;height:100%;border-radius:99px;background:#e0b23a}
 .raaw{color:#e0b23a;font-weight:700}
 .rbtn.spin .sym{animation:raspin 1s linear infinite}@keyframes raspin{to{transform:rotate(360deg)}}
+/* Hidden cards in Customize Home: bigger buttons, easier to hit */
+.hchid{gap:8px}
+.hchid>button{gap:8px;padding:9px 16px 9px 11px;font-size:14.5px}
+.hchid button .hchico{width:24px;height:24px;font-size:18px}.hchid button .hchico .sym{width:20px;height:20px}
+.hchid button .hchadd .sym{width:15px;height:15px}
+.hchid>.hshowall{padding-left:16px}
