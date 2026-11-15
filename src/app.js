@@ -5448,7 +5448,7 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
  if(c.dataset.ctx==='arch'){const was=isArch(k);archiveNote(k);closeCtx();save();render();toast(was?'Note unarchived':'Note archived');return}
  if(c.dataset.ctx==='del'){closeCtx();noteDel(k)}},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ctxK)closeCtx()});
-window.addEventListener('blur',closeCtx);window.addEventListener('resize',closeCtx);document.addEventListener('scroll',closeCtx,true);
+window.addEventListener('blur',closeCtx);window.addEventListener('resize',closeCtx);document.addEventListener('scroll',e=>{if(e.target&&e.target.closest&&e.target.closest('#ctx'))return;closeCtx()},true);// scrolling inside the menu (Hidden sections) keeps it open
 /* Adding to a list property: Enter or comma adds what was typed; Backspace in an empty box removes the last item. */
 function addChip(inp){const p=inp.dataset.npadd,n=draft();let vals=inp.value.split(',').map(x=>x.trim()).filter(Boolean);
  if(p==='categories')vals=vals.map(catName);if(p==='tags')vals=vals.map(x=>x.replace(/^#/,'').replace(/\s+/g,'-'));

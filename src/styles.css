@@ -2954,7 +2954,7 @@ body.mpon #app:not(.nav-top) nav{padding-bottom:24px!important}
 .ctx .ctxdrop{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;font-weight:700}
 .ctx .ctxdrop .sym{width:14px;height:14px;margin-left:auto;color:var(--mut)}
 .ctxcnt{font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--acs);color:var(--mut)}
-.ctxsub{max-height:200px;overflow-y:auto;margin:0 0 4px;padding-left:6px}
+.ctxsub{max-height:200px;overflow-y:auto;overscroll-behavior:contain;margin:0 0 4px;padding-left:6px}
 /* Settings → Storage → Note folders */
 .ndsec{margin-top:18px}
 .ndlist{display:flex;flex-direction:column;gap:6px}
