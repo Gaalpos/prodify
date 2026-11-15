@@ -4045,10 +4045,11 @@ function quotesPage(){const all=quotesRead().filter(x=>!colQQ||fold(x.q+' '+x.ti
 // Home: this year's collection goals as small progress lines under In progress.
 const colGoalMini=()=>{const y=colYear(),g=(CFG.colGoals||{})[y]||{},ids=Object.keys(g).filter(k=>g[k]>0);if(!ids.length)return '';const all=colKeys().map(colRead);
  return `<div class="hcgoals">${ids.map(k=>{const tp=ctype(k),n=colFinished(all,k,y).length;return `<div style="--gc:${tp.color}"><span class="meta"><span>${tp.label}</span> ${n}/${g[k]}</span><div class="bar"><i style="width:${Math.min(100,Math.round(n/g[k]*100))}%"></i></div></div>`}).join('')}</div>`};
-function colHome(){if(colQuotes)return quotesPage();const all=colKeys().map(colRead),q=colQ.trim();
+function colHome(){if(colQuotes)return quotesPage();if(colType==='ra'&&!raOn())colType='all';const all=colKeys().map(colRead),q=colQ.trim();
  let ls=all.filter(it=>(colType==='all'||it.type===colType)&&(!colStat||it.status===colStat)&&(!colFav||it.fav)&&(!q||wordsMatch([it.title,it.creator,it.year,it.platform,it.store,it.device,...it.genres].join(' '),q)));
  ls=ls.sort(colSortFn());
- const tiles=[['all','All','squares-four','🗂️','#7a8794',all.length],...ctypesOrdered().map(t=>[t.id,t.label,t.sym,t.emoji,t.color,all.filter(x=>x.type===t.id).length])];
+ const tiles=[['all','All','squares-four','🗂️','#7a8794',all.length],...ctypesOrdered().map(t=>[t.id,t.label,t.sym,t.emoji,t.color,all.filter(x=>x.type===t.id).length]),...(raOn()?[['ra','RetroAchievements','trophy','🏆','#e0b23a',all.filter(x=>x.raId).length]]:[])];
+ if(colType==='ra')return `<div class="lnav"><h1 style="margin:0">Collections</h1></div><div class="colhead">${tileBar('col:type',colType,tiles,'ctile')}</div>${raPage(all)}`;
  return `<div class="lnav"><h1 style="margin:0">Collections</h1><button class="circ" data-act="col:add" aria-label="Add to collections" title="Add" aria-pressed="${colAdd}">${lineIco('M12 5v14M5 12h14')}</button></div>
 <div class="colhead">${tileBar('col:type',colType,tiles,'ctile')}<div class="row cextra"><button class="g" data-act="col:statsT" aria-pressed="${colStatsOn}">${symbols()?sym('chart-bar'):'📊'}Goals &amp; stats</button><button class="g" data-act="col:quotesT">${symbols()?sym('quotes'):'❝'}Quotes${(n=>n?` <span class="meta">${n}</span>`:'')(quotesRead().length)}</button><button data-act="col:favf" class="g favf ${colFav?'on':''}" aria-pressed="${colFav}" title="Show only favorites">${heartIco(colFav)}Favorites${(n=>n?` <span class="favn">${n}</span>`:'')(all.filter(x=>x.fav&&(colType==='all'||x.type===colType)).length)}</button>${(raOn()||smOn())&&(colType==='all'||colType==='game')?`<button class="g" data-act="gamesSync" ${raBusy||smBusy?'disabled':''} title="Import your games and achievements from ${[raOn()&&'RetroAchievements',smOn()&&'Steam'].filter(Boolean).join(' and ')}">${uiIco('trophy','🏆')}${raBusy||smBusy?'Syncing…':'Sync games'}</button>`:''}</div></div>${colAdd?colAddPanel():''}${colStatsOn?colStatsPanel(all):colGoalsBar(all)}
 <div class="colbar colbar2"><div class="colctl colfilt">${(o=>`<div class="segsel"><span class="meta msl">Show</span><div class="moods seg">${o.map(([s,l])=>`<button data-act="col:stat" data-val="${s}" class="${colStat===s?'on':''}">${l}</button>`).join('')}</div>${segPick('Show',o,colStat)}</div>`)([['','All'],...CSTAT.map((s,i)=>[s,colType==='all'?CSTATL[i]:ctype(colType).st[i]])])}
@@ -4099,7 +4100,7 @@ function colAct(a,b){colFlush();const v=b.dataset.val;if(a==='back'||a==='open'|
  if(a==='multi'){colMulti=!colMulti;colPicks=new Set()}
  if(a==='tog'){const i=+b.dataset.i;colPicks.has(i)?colPicks.delete(i):colPicks.add(i)}
  if(a==='addsel'){colAddMany();return}
- if(a==='type'){colType=colType===v&&!colSel?'all':v;colSel=null;if(colType!=='all')colSType=colType}
+ if(a==='type'){colType=colType===v&&!colSel?'all':v;colSel=null;if(colType!=='all'&&colType!=='ra')colSType=colType}
  else if(a==='inprog'){view='collections';colSel=null;CD=null;colType='all';colStat='doing';colQ='';window.scrollTo(0,0)}
  else if(a==='add'){colAdd=!colAdd;colErr='';if(!colAdd){colRes=null;colSQ='';colMulti=false;colPicks=new Set();colTok++}if(colAdd&&colType!=='all')colSType=colType;setTimeout(()=>{const i=$('cols');if(i)i.focus()})}
  else if(a==='stype'){colSType=v;colRes=null;colPicks=new Set();colErr='';if(colSQ.trim()){colSearch();return}}
@@ -4840,7 +4841,10 @@ else if(a==='cloudDelGo'){const m=cloudMe(),pw=v('accpw0');if(m.pw&&!pw){toast('
 else if(a==='cloudOut'){askConfirm({title:'Sign out of Prodify Cloud?',text:'This device stops syncing. Your data stays here and in the cloud, and you can sign in again at any time.',ok:'Sign out'}).then(ok=>{if(!ok)return;cloudSignOut().then(()=>{toast('Signed out of Prodify Cloud');render()})});return}
 else if(a==='cloudJoin'){cloudBusy=true;render();cloudApi('GET','/obj/account').then(async r=>{if(!r.ok){toast('This cloud is empty. Create an account with encryption first, then sync.');return}const t=await r.text(),ac=accParse(t);cloudMismatch={text:t,name:ac&&ac.name};pendingFocus='#cloudpw'}).catch(e=>{cloudErr=e.message}).finally(()=>{cloudBusy=false;render()});return}
 else if(a==='cloudAdopt'){const pw=($('cloudpw')||{}).value||'';cloudBusy=true;render();cloudAdopt(pw).then(async ok=>{if(!ok){toast('Wrong password');return}if(!cloudMe().pw)try{await cloudSetPw(pw)}catch(e){}toast('This device now uses your cloud account · syncing…');setTimeout(()=>cloudSync(),50)}).finally(()=>{cloudBusy=false;render()});return}
-else if(a==='raSync'){raSync(false);render();return}
+else if(a==='raSync'){raSync(false).then(()=>{RAREC=null;if(view==='collections'&&colType==='ra')rerenderKeep()});render();return}
+else if(a==='raF'){raF=b.dataset.val}
+else if(a==='raSort'){raSortK=b.dataset.val}
+else if(a==='raGame'){const k=colKeys().find(x=>/\nra_id:/.test(FS[x])&&colRead(x).raId===b.dataset.val);if(k){view='collections';colSel=k;CD=null;window.scrollTo(0,0)}else return}
 else if(a==='updCheck'){updCheck(true);return}
 else if(a==='updGo'){updInstall();return}
 else if(a==='raConnect'){view='settings';SETG='connections';setQ='';window.scrollTo(0,0)}
@@ -5906,6 +5910,23 @@ async function raSync(quiet){if(!raOn()||raBusy)return;raBusy=true;if(!quiet)ren
   raMsg='';if(!quiet||added)toast(added||updated?`RetroAchievements · ${added} added, ${updated} updated`:'RetroAchievements · everything is up to date');return{added,updated}}
  catch(e){raMsg=String(e&&e.message||e);if(!quiet)toast('RetroAchievements: '+raMsg)}
  finally{raBusy=false;if(view==='collections'||view==='settings')rerenderKeep()}}
+/* Collections → RetroAchievements (shown when it's connected): your totals, the achievements you earned lately (fetched
+   when the page opens, kept for this session) and every game with achievements, filtered and sorted. */
+let raF='all',raSortK='played',RAREC=null;
+async function raLoadRecent(force){if(!raOn()||(RAREC&&!force))return;RAREC={busy:true};
+ try{const u=await raUser(),l=await raApi('API_GetUserRecentAchievements',{u,m:60*24*30});RAREC={l:Array.isArray(l)?l:[]}}catch(e){RAREC={err:String(e&&e.message||e)}}
+ if(view==='collections'&&colType==='ra')rerenderKeep()}
+function raPage(all){const gs=all.filter(x=>x.type==='game'&&x.raId);if(!RAREC)setTimeout(()=>raLoadRecent(),0);
+ const pc=x=>x.raTotal?x.raGot/x.raTotal:0,aw=r=>gs.filter(x=>r.test(x.raAward)),got=gs.reduce((a,x)=>a+x.raGot,0),hard=gs.reduce((a,x)=>a+x.raHard,0),tot=gs.reduce((a,x)=>a+x.raTotal,0);
+ const F={all:()=>true,progress:x=>x.raGot>0&&x.raGot<x.raTotal&&!/mastered|completed/.test(x.raAward),mastered:x=>/mastered|completed/.test(x.raAward),beaten:x=>/beaten/.test(x.raAward),notstarted:x=>!x.raGot};
+ const S={played:(a,b)=>(b.raPlayed||'').localeCompare(a.raPlayed||''),progress:(a,b)=>pc(b)-pc(a)||b.raGot-a.raGot,title:(a,b)=>alpha(a.title,b.title),achievements:(a,b)=>b.raGot-a.raGot};
+ const ls=gs.filter(F[raF]||F.all).sort(S[raSortK]||S.played),seg=(act,cur,o)=>`<div class="moods seg">${o.map(([v,l])=>`<button data-act="${act}" data-val="${v}" class="${cur===v?'on':''}" aria-pressed="${cur===v}">${l}</button>`).join('')}</div>`;
+ const recent=!RAREC||RAREC.busy?'<p class="meta">Loading your latest achievements…</p>':RAREC.err?`<p class="meta mirerr">${esc(RAREC.err)}</p>`:RAREC.l.length?`<div class="rarec">${RAREC.l.slice(0,12).map(a=>`<button class="rarecit" data-act="raGame" data-val="${esc(String(a.GameID))}" title="${esc(a.Description||'')}">${a.BadgeURL?`<img src="${esc(raImg(a.BadgeURL))}" alt="" loading="lazy">`:`<span class="rabadge">${uiIco('trophy','🏆')}</span>`}<span><b data-notr>${esc(a.Title||'')}</b><span class="meta" data-notr>${esc(a.GameTitle||'')}</span><span class="meta">${a.Points?`${a.Points} pts · `:''}${a.Date?fmt(String(a.Date).slice(0,10)):''}${+a.HardcoreMode?' · hardcore':''}</span></span></button>`).join('')}</div>`:'<p class="meta">No achievements in the last 30 days.</p>';
+ return `<section class="rapage"><div class="head" style="margin:0 0 10px;align-items:center"><h2 class="h2i" style="margin:0">${uiIco('trophy','🏆')}<span data-notr>${esc(CFG.raUser||'RetroAchievements')}</span></h2><span class="row" style="margin:0;gap:8px"><span class="meta">${CFG.raLast?'Synced '+nAgo(CFG.raLast).toLowerCase():''}</span><button class="g" data-act="raSync" ${raBusy?'disabled':''}>${raBusy?'Syncing…':'Sync now'}</button><button class="x" data-act="col:link" data-val="https://retroachievements.org/user/${esc(encodeURIComponent(CFG.raUser||''))}">Profile ${sym('arrow-square-out')}</button></span></div>
+<div class="rastats"><div><b>${got}</b><span class="meta">Achievements</span></div><div><b>${hard}</b><span class="meta">Hardcore</span></div><div><b>${gs.length}</b><span class="meta">Games</span></div><div><b>${aw(/mastered|completed/).length}</b><span class="meta">Mastered</span></div><div><b>${aw(/beaten/).length}</b><span class="meta">Beaten</span></div><div><b>${tot?Math.round(got/tot*100):0}%</b><span class="meta">Completion</span></div></div></section>
+<section><h2 style="margin:0 0 10px">Latest achievements</h2>${recent}</section>
+<section><div class="colbar" style="margin:0 0 10px">${seg('raF',raF,[['all','All'],['progress','In progress'],['beaten','Beaten'],['mastered','Mastered'],['notstarted','Not started']])}<span class="nsort segsel"><span class="meta">Sort</span>${seg('raSort',raSortK,[['played','Last played'],['progress','Progress'],['achievements','Achievements'],['title','Title']])}</span></div>
+${ls.length?`<div class="ralist rabig">${ls.map(x=>{const p=Math.round(pc(x)*100),al=raAwardLabel(x.raAward);return `<button class="rarow" data-act="col:open" data-k="${esc(x.k)}" data-colk="${esc(x.k)}"><span class="racov">${cimg(x)}</span><span class="ratx"><b data-notr>${esc(x.title)}</b><span class="meta" data-notr>${esc(x.creator||'')}</span><span class="rabar"><i style="width:${p}%"></i></span><span class="meta">${x.raGot} of ${x.raTotal} · ${p}%${x.raHard?` · ${x.raHard} hardcore`:''}${al?` · <span class="raaw">${al}</span>`:''}${x.raPlayed?` · ${fmt(x.raPlayed.slice(0,10))}`:''}</span></span></button>`}).join('')}</div>`:`<p class="empty">${gs.length?'No games match this filter.':'No games yet. Press Sync now to import them.'}</p>`}</section>`}
 // A game's achievements, fetched when its page opens (kept for this session).
 async function raLoadGame(id,force){if(!raOn()||(!force&&RAG[id]))return;RAG[id]={busy:true};if(force)render();
  try{const u=await raUser(),g=await raApi('API_GetGameInfoAndUserProgress',{u,g:id,a:1});RAG[id]={g}}catch(e){RAG[id]={err:String(e&&e.message||e)}}

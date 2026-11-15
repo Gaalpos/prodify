@@ -3005,3 +3005,14 @@ body.mpon #app:not(.nav-top) nav{padding-bottom:24px!important}
 .rarow{gap:12px;padding:7px 6px}
 .racov{width:76px;height:57px;border-radius:8px}.racov .sym{width:24px;height:24px}
 .ratx b{font-size:14px}
+/* Collections → RetroAchievements */
+.rapage .rastats{grid-template-columns:repeat(auto-fit,minmax(110px,1fr));margin:0}
+.rarec{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.rarecit{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:10px;align-items:center;padding:8px;border-radius:12px;border:1px solid var(--line);min-width:0}
+.rarecit:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.rarecit img{width:46px;height:46px;border-radius:8px;flex:none}
+.rarecit>span{display:flex;flex-direction:column;gap:1px;min-width:0}
+.rarecit b,.rarecit .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rarecit b{font-size:13px}.rarecit .meta{font-size:11px}
+.rabig{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:4px 14px}
+.rabig .racov{width:92px;height:69px}
+.rabadge{width:46px;height:46px;border-radius:8px;flex:none;display:grid;place-items:center;background:color-mix(in srgb,#e0b23a 16%,transparent);color:#e0b23a}.rabadge .sym{width:22px;height:22px}
