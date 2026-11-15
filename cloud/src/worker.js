@@ -249,7 +249,7 @@ async function signedIn(req, env) {
 // GET /changes?since=N: objects changed after seq N, oldest first (up to 1000 at a time).
 async function changes(url, env, user) {
   const since = Math.max(0, parseInt(url.searchParams.get('since') || '0', 10) || 0);
-  const { results } = await env.DB.prepare('SELECT id, rev, size, deleted, seq FROM objects WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT 1000')
+  const { results } = await env.DB.prepare('SELECT id, rev, size, deleted, seq, updated FROM objects WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT 1000')
     .bind(user.id, since).all();
   const seq = results.length ? results[results.length - 1].seq : Math.max(since, 0);
   return json({ items: results, seq, more: results.length === 1000, me: me(user) });

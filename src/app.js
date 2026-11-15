@@ -3953,7 +3953,10 @@ async function saveCover(url){if(TAURI)return TAURI.invoke('download_attachment'
  const res=await fetch(url);if(!res.ok)throw new Error(res.status);const blob=await prepImage(await res.blob()),name=attName();await saveAtt(name,blob);ATTURL[name]=URL.createObjectURL(blob);return name}
 // Items whose cover is still an online link (saved before, or when a download failed) get it downloaded, quietly, one by one.
 let coverJob=false;
-async function colOfflineCovers(){if(coverJob||LOCKED)return;coverJob=true;let n=0;
+// Automatic edits (offline covers, games imports) wait for the first Prodify Cloud round after opening, so a change
+// made on another device meanwhile (a delete, say) arrives first instead of being overwritten.
+let cloudFirst=false;const cloudWait=()=>cloudOn()&&!cloudFirst;
+async function colOfflineCovers(){if(cloudWait()){setTimeout(colOfflineCovers,3000);return}if(coverJob||LOCKED)return;coverJob=true;let n=0;
  for(const k of colKeys()){const it=colRead(k);if(!/^https:\/\//.test(it.cover))continue;try{it.cover=await saveCover(it.cover);if(FS[k]!==undefined){colPut(it);n++}}catch(e){}}
  coverJob=false;if(n){save();if(view==='collections'){CD=null;render()}toast(`Saved ${n} cover${n>1?'s':''} for offline use`)}}
 // Select several: in this mode a click on a result ticks it; "Add N" adds them all, one after another.
@@ -5809,6 +5812,12 @@ function cloudSoon(ms){if(!cloudOn())return;clearTimeout(cloudTimer);cloudTimer=
 // One round: pull, merge, push. Returns true when the data here changed.
 async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||cloudBusy||cloudMismatch)return false;cloudBusy=true;let changed=false,again=false,gotAtt=false;
  try{await csLoad();const was=JSON.stringify(Object.keys(FS).map(k=>[k,FS[k].length]));
+  /* Conflicts between devices: the newer change wins, deletes included. CS.mt holds when this device first saw each
+     change it hasn't uploaded yet (edits and deletes); the server says when each change it sends was made. */
+  const mt=CS.mt||(CS.mt={}),now=Date.now();
+  for(const k of Object.keys(FS))if(FS[k]!==CS.base[k]&&!isCfgV(k)&&!mt[k])mt[k]=now;
+  for(const k of Object.keys(CS.base))if(!(k in FS)&&!isCfgV(k)&&!mt[k])mt[k]=now;
+  const mineNewer=(k,it)=>(mt[k]||0)>(+it.updated||0);
   // 1. pull
   let since=CFG.cloud.seq||0,more=true;
   while(more){const r=await cloudJson('GET','/changes?since='+since);
@@ -5817,13 +5826,15 @@ async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||clou
      if(a&&a.kid&&ACCT.kid&&a.kid!==ACCT.kid){cloudMismatch={text:t,name:a.name};throw new Error('This cloud belongs to another Prodify account')}
      if(a&&t!==FS[ACCK]&&!it.deleted){FS[ACCK]=t;ACCT=a;changed=true}CS.base[ACCK]=t;CS.rev[id]=it.rev;continue}
     if(id.startsWith('a/')){if(!it.deleted){const u=new Uint8Array(await (await cloudApi('GET','/obj/'+encodeURIComponent(id))).arrayBuffer());await attWrite(id.slice(2),u);delete ATTURL[id.slice(2)];gotAtt=true}CS.rev[id]=it.rev;continue}
-    if(it.deleted){const k=CS.ids[id];if(k!==undefined){if(FS[k]===CS.base[k]){delete FS[k];changed=true}delete CS.base[k]}CS.rev[id]=it.rev;continue}
+    if(it.deleted){const k=CS.ids[id];if(k!==undefined){// deleted on another device: unless this one changed it later, it goes here too
+      if(k in FS&&(FS[k]===CS.base[k]||!mineNewer(k,it))){delete FS[k];delete mt[k];changed=true;if(ND&&ND.k===k)ND=null;if(edN===k)edN=null;if(CD&&CD.k===k)CD=null;if(colSel===k)colSel=null}
+      delete CS.base[k]}CS.rev[id]=it.rev;continue}
     const res=await cloudApi('GET','/obj/'+encodeURIComponent(id));if(!res.ok)continue;
     const d=await decText(await res.text()),i=d.indexOf('\n'),k=d.slice(0,i),t=d.slice(i+1),base=CS.base[k];
     // an open note or collection item keeps a copy of its file: pending edits go in first, and the copy is rebuilt after
     if(isCfgV(k)){if(k===CFGV&&CFG.syncSettings!==false&&t!==base&&cfgApply(t))changed=true;if(k===KEYV&&t!==base&&keysApply(t))changed=true;if(k===HOMEV){if(CFG.homeShared){if(t!==base&&homeApply(t))changed=true}else{CS.rev[id]=it.rev;CS.ids[id]=k;continue}}CS.base[k]=t;CS.rev[id]=it.rev;CS.ids[id]=k;continue}// settings never become a file
     if(ND&&ND.k===k)flushNote();if(CD&&CD.k===k)colFlush();const mine=FS[k];
-    if(mine===undefined){if(base===undefined){FS[k]=t;changed=true}}// a file deleted here stays deleted (the delete is pushed below)
+    if(mine===undefined){if(base===undefined||!mineNewer(k,it)){FS[k]=t;delete mt[k];changed=true}}// deleted here: stays deleted unless the other device changed it later
     else{const out=merge3(base===undefined?'':base,mine,t);if(out!==mine){FS[k]=out;changed=true}}
     if(FS[k]!==mine){if(ND&&ND.k===k)ND=null;if(CD&&CD.k===k)CD=null}
     CS.base[k]=t;CS.rev[id]=it.rev;CS.ids[id]=k}
@@ -5833,10 +5844,10 @@ async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||clou
   for(const k of Object.keys(FS)){if(FS[k]===CS.base[k]||isExtK(k))continue;const id=await cloudId(k),body=k===ACCK?FS[k]:await encText(k+'\n'+FS[k]);
    const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),body,{'if-match':String(CS.rev[id]||0)});
    if(r.status===409){again=true;continue}if(r.status===413){cloudFull=true;break}if(!r.ok)throw new Error('Upload failed ('+r.status+')');
-   CS.rev[id]=(await r.json()).rev;CS.base[k]=FS[k];CS.ids[id]=k;cloudFull=false}
+   CS.rev[id]=(await r.json()).rev;CS.base[k]=FS[k];CS.ids[id]=k;delete mt[k];cloudFull=false}
   for(const k of Object.keys(CS.base)){if(k in FS||isCfgV(k))continue;const id=await cloudId(k);
    const r=await cloudApi('DELETE','/obj/'+encodeURIComponent(id),undefined,{'if-match':String(CS.rev[id]||0)});
-   if(r.status===409){again=true;continue}if(r.ok){CS.rev[id]=(await r.json()).rev;delete CS.base[k]}}
+   if(r.status===409){again=true;continue}if(r.ok){CS.rev[id]=(await r.json()).rev;delete CS.base[k];delete mt[k]}}
   if(CFG.syncSettings!==false&&!cloudFull){const t=cfgJSON();if(t!==CS.base[CFGV]){const id=await cloudId(CFGV);
    const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),await encText(CFGV+'\n'+t),{'if-match':String(CS.rev[id]||0)});
    if(r.status===409)again=true;else if(r.status===413)cloudFull=true;else if(r.ok){CS.rev[id]=(await r.json()).rev;CS.base[CFGV]=t;CS.ids[id]=CFGV}}}
@@ -5855,7 +5866,7 @@ async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||clou
   else if(view==='settings'||gotAtt)rerenderKeep();
   if(again)cloudSoon(500);return changed}
  catch(e){cloudErr=String(e&&e.message||e);if(view==='settings')rerenderKeep();return false}
- finally{cloudBusy=false}}
+ finally{cloudBusy=false;cloudFirst=true}}
 setInterval(()=>cloudSync(),60000);window.addEventListener('focus',()=>cloudSoon(300));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloudSoon(300)});// phones: back to the app
 // Joining a cloud that belongs to another account: this device takes that account (its password unlocks it), and
@@ -5943,7 +5954,7 @@ const raSettings=()=>`<div class="rasettings consec"><h3 class="conh">RetroAchie
 <div class="row" style="margin:0"><button class="x" data-act="col:link" data-val="https://retroachievements.org/controlpanel.php" style="margin-left:-6px">Get your key (Settings → Keys) ${sym('arrow-square-out')}</button><button class="g" data-act="raTest" ${raOn()?'':'disabled'}>Test connection</button><button class="g" data-act="raSync" ${raOn()&&!raBusy?'':'disabled'}>${raBusy?'Syncing…':'Sync now'}</button></div>
 ${raMsg?`<p class="meta ${/^Connected/.test(raMsg)?'':'mirerr'}" style="margin:6px 0 0">${esc(raMsg)}</p>`:CFG.raLast?`<p class="meta" style="margin:6px 0 0">Last synced ${fmt(new Date(CFG.raLast).toISOString().slice(0,10))}</p>`:''}</div>`;
 // Opening Games syncs on its own at most every 30 minutes.
-const raAuto=()=>{if(raOn()&&!raBusy&&Date.now()-(CFG.raLast||0)>30*60000)raSync(true)};
+const raAuto=()=>{if(cloudWait()){setTimeout(raAuto,4000);return}if(raOn()&&!raBusy&&Date.now()-(CFG.raLast||0)>30*60000)raSync(true)};
 
 /* ---------- Steam (Games collection) ----------
    With a Steam profile and the person's own Steam Web API key (Settings → Notes, journal and more → Collections),
@@ -6014,7 +6025,7 @@ const smSettings=()=>`<div class="rasettings smsettings consec"><h3 class="conh"
 <p class="meta" style="margin:6px 0 0">In Steam, set Edit profile → Privacy settings → “Game details” to Public, or Steam won’t share your games.</p>
 ${smMsg?`<p class="meta ${/^Connected/.test(smMsg)&&!/private/.test(smMsg)?'':'mirerr'}" style="margin:6px 0 0">${esc(smMsg)}</p>`:CFG.smLast?`<p class="meta" style="margin:6px 0 0">Last synced ${fmt(new Date(CFG.smLast).toISOString().slice(0,10))}</p>`:''}</div>`;
 // Opening Games syncs each connected service on its own at most every 30 minutes.
-const gamesAuto=()=>{raAuto();if(smOn()&&TAURI&&!smBusy&&Date.now()-(CFG.smLast||0)>30*60000)smSync(true)};
+const gamesAuto=()=>{if(cloudWait()){setTimeout(gamesAuto,4000);return}raAuto();if(smOn()&&TAURI&&!smBusy&&Date.now()-(CFG.smLast||0)>30*60000)smSync(true)};
 
 // Settings → AI: one switch for every AI feature, then (when on) the journal questions and the API key.
 const aiSection=()=>`<section class="aisec"><h2>AI</h2>${swRow('Use AI','aiUse',aiOn())}<p class="meta" style="margin:6px 0 0">${aiOn()?'AI can suggest journal questions and help with your notes (summaries, tags, rewriting). It only runs when you set it up below, and only what it needs is sent to Anthropic.':'AI is off: nothing is sent to an AI service, new journal questions come from the built-in list, and the AI tools in Notes are hidden.'}</p>
