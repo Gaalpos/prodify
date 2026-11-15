@@ -1148,8 +1148,9 @@ async fn mirror_files(
 /// username and API key, which RetroAchievements needs on every call). Only the endpoints Prodify uses are allowed.
 #[tauri::command]
 async fn ra_api(endpoint: String, params: BTreeMap<String, String>) -> Result<String, String> {
-    const ALLOWED: [&str; 5] = [
+    const ALLOWED: [&str; 6] = [
         "API_GetUserProfile",
+        "API_GetUserRecentAchievements",
         "API_GetUserCompletionProgress",
         "API_GetUserRecentlyPlayedGames",
         "API_GetGameInfoAndUserProgress",
