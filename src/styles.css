@@ -3001,3 +3001,7 @@ body.mpon #app:not(.nav-top) nav{padding-bottom:24px!important}
 .updbox>span{flex:1 1 260px;min-width:0}
 .updbar{flex:1 1 100%;height:6px;border-radius:99px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden}
 .updbar i{display:block;height:100%;width:0;border-radius:99px;background:var(--ac);transition:width .2s}
+/* RetroAchievements card: bigger covers */
+.rarow{gap:12px;padding:7px 6px}
+.racov{width:76px;height:57px;border-radius:8px}.racov .sym{width:24px;height:24px}
+.ratx b{font-size:14px}
