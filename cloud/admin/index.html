@@ -122,6 +122,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;fl
         <div class="seg" id="aplan" role="group" aria-label="Plan"></div>
         <select id="asort" aria-label="Sort"><option value="new">Newest</option><option value="seen">Last active</option><option value="used">Most storage</option><option value="email">Email</option></select>
         <input type="search" id="aq" placeholder="Search emails and devices" aria-label="Search accounts">
+        <button class="btn" id="signups" type="button" title="Whether people can create new Prodify Cloud accounts"></button>
       </div>
       <p class="meta" style="margin:0 0 12px">Notes and files are encrypted on people's devices, so only these account details are visible here.</p>
       <div id="alist" aria-live="polite"></div>
@@ -135,7 +136,7 @@ const API = location.origin;
 const KEY = 'prodify.admin';
 const STATUS = [['open', 'Open'], ['planned', 'Planned'], ['done', 'Done'], ['hidden', 'Hidden']];
 const KINDS = [['all', 'All'], ['bug', 'Bugs'], ['idea', 'Ideas']];
-let secret = '', items = [], fk = 'all', fs = 'active', accts = [], plans = [], ap = 'all', tab = 'feedback';
+let secret = '', items = [], fk = 'all', fs = 'active', accts = [], plans = [], ap = 'all', tab = 'feedback', signups = true;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -154,7 +155,7 @@ async function api(method, body, path = '/admin/feedback') {
 async function load() {
   try {
     const [f, a] = await Promise.all([api('GET'), api('GET', null, '/admin/users')]);
-    items = f.items; accts = a.users; plans = a.plans; render(); renderAccounts();
+    items = f.items; accts = a.users; plans = a.plans; signups = a.signups !== false; render(); renderAccounts();
   } catch (e) { if (e.auth) return signOut(e.message); toast(e.message) }
 }
 function showTab(t) {
@@ -172,7 +173,9 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 function renderAccounts() {
   if (tab !== 'accounts') return;
   const week = Date.now() - 7 * 864e5;
-  $('sub').textContent = `${accts.length} Prodify Cloud account${accts.length === 1 ? '' : 's'}`;
+  $('sub').textContent = `${accts.length} Prodify Cloud account${accts.length === 1 ? '' : 's'}${signups ? '' : ' · new accounts closed'}`;
+  $('signups').textContent = signups ? 'New accounts: open' : 'New accounts: closed';
+  $('signups').classList.toggle('danger', !signups);
   $('astats').innerHTML = [['Accounts', accts.length], ['New this week', accts.filter((u) => u.created > week).length], ['Active this week', accts.filter((u) => u.lastSeen > week).length], ['Storage used', size(accts.reduce((a, u) => a + (u.used || 0), 0))]]
     .map(([l, n]) => `<div class="stat"><b>${n}</b><span class="meta">${l}</span></div>`).join('');
   const pc = (p) => accts.filter((u) => p === 'all' || u.plan === p).length;
@@ -187,7 +190,7 @@ function acct(u) {
   const badges = [`<span class="badge ${u.plan === 'free' ? '' : 'paid'}">${cap(u.plan)}</span>`,
     u.password ? '<span class="badge">Password</span>' : '<span class="badge">Email codes only</span>',
     u.twoStep ? '<span class="badge paid">Two-step on</span>' : '', u.themes ? '<span class="badge">Themes</span>' : '',
-    u.locked ? '<span class="badge warn">Locked: too many wrong passwords</span>' : ''].join(' ');
+    u.locked ? '<span class="badge warn">Locked: too many wrong passwords</span>' : '', u.blocked ? '<span class="badge warn">Blocked</span>' : ''].join(' ');
   const devs = u.devices.length ? `<ul class="devs">${u.devices.map((d) => `<li><b>${esc(d.device || 'Unknown device')}</b> · signed in ${when(d.created)} · active ${ago(d.lastUsed)}</li>`).join('')}</ul>` : '<p class="meta" style="margin:10px 0 0">Not signed in on any device.</p>';
   return `<article class="item acct" data-uid="${esc(u.id)}">
     <div class="top"><div class="t"><p class="email">${esc(u.email)}</p><div style="margin-top:6px">${badges}</div></div>
@@ -196,7 +199,7 @@ function acct(u) {
     <div class="facts"><span>Storage: <b>${size(u.used)} of ${size(u.quota)}</b></span><span>Files: <b>${u.files}</b></span><span>Created: <b>${when(u.created)}</b></span>${u.planUntil ? `<span>Paid until: <b>${when(u.planUntil)}</b></span>` : ''}</div>
     ${devs}
     <div class="acts"><span class="lbl">Plan</span>${plans.map((p) => `<button type="button" class="st ${u.plan === p ? 'on' : ''}" data-plan="${p}" aria-pressed="${u.plan === p}">${cap(p)}</button>`).join('')}
-      <span class="sp"></span><a class="btn" href="mailto:${esc(u.email)}" style="text-decoration:none">Email</a>${u.devices.length ? '<button type="button" class="btn danger" data-signout>Sign out everywhere</button>' : ''}</div>
+      <span class="sp"></span><a class="btn" href="mailto:${esc(u.email)}" style="text-decoration:none">Email</a>${u.devices.length ? '<button type="button" class="btn danger" data-signout>Sign out everywhere</button>' : ''}${u.blocked ? '<button type="button" class="btn" data-unblock>Unblock</button>' : '<button type="button" class="btn danger" data-block>Block</button>'}<button type="button" class="btn danger" data-del>Delete…</button></div>
   </article>`;
 }
 
@@ -246,6 +249,17 @@ document.addEventListener('click', async (e) => {
         t.disabled = true;
         await api('POST', { email: u.email, plan: t.dataset.plan }, '/admin/plan');
         toast(`${u.email} is now on ${cap(t.dataset.plan)}`); await load();
+      } else if ('block' in t.dataset || 'unblock' in t.dataset || 'del' in t.dataset) {
+        const action = 'del' in t.dataset ? 'delete' : 'block' in t.dataset ? 'block' : 'unblock';
+        const what = { delete: `Delete ${u.email}'s Prodify Cloud account and everything stored in it (${size(u.used)}, ${u.files} files)? This can't be undone.`, block: `Block ${u.email}? They're signed out everywhere and can't sign in or sync until you unblock them. Nothing is deleted.`, unblock: `Let ${u.email} sign in and sync again?` }[action];
+        if (!confirm(what)) return;
+        if (action === 'delete' && prompt(`Type the email to confirm deleting it:`) !== u.email) return toast('Not deleted: the email didn’t match');
+        const reason = action === 'unblock' ? '' : prompt('Reason (optional; it goes in the email):', '');
+        if (reason === null) return;
+        const notify = confirm(`Email ${u.email} about it?`);
+        t.disabled = true;
+        const r = await api('POST', { id: u.id, action, notify, reason }, '/admin/users');
+        toast(`${u.email} ${action === 'delete' ? 'deleted' : action === 'block' ? 'blocked' : 'unblocked'}${notify ? (r.mailed ? ' · email sent' : ' · the email couldn’t be sent') : ''}`); await load();
       } else if ('signout' in t.dataset) {
         if (!confirm(`Sign ${u.email} out on all ${u.devices.length} device${u.devices.length === 1 ? '' : 's'}? Their data stays; they sign in again to keep syncing.`)) return;
         t.disabled = true;
@@ -279,6 +293,11 @@ $('asort').addEventListener('change', renderAccounts);
 $('sort').addEventListener('change', render);
 $('reload').addEventListener('click', load);
 $('signout').addEventListener('click', () => signOut(''));
+$('signups').addEventListener('click', async () => {
+  if (!confirm(signups ? 'Close new accounts? People who already have one can still sign in; the app and website say new accounts are paused.' : 'Open new accounts again? Anyone can create a Prodify Cloud account.')) return;
+  try { const r = await api('POST', { signups: !signups }, '/admin/config'); signups = r.signups; renderAccounts(); toast(signups ? 'New accounts are open' : 'New accounts are closed') }
+  catch (err) { if (err.auth) return signOut(err.message); toast(err.message) }
+});
 
 function signOut(msg) { secret = ''; items = []; store.clear(); $('app').hidden = true; $('login').hidden = false; $('lerr').textContent = msg || ''; $('secret').value = ''; $('secret').focus() }
 $('login').addEventListener('submit', async (e) => {

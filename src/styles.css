@@ -3016,3 +3016,6 @@ body.mpon #app:not(.nav-top) nav{padding-bottom:24px!important}
 .rabig{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:4px 14px}
 .rabig .racov{width:92px;height:69px}
 .rabadge{width:46px;height:46px;border-radius:8px;flex:none;display:grid;place-items:center;background:color-mix(in srgb,#e0b23a 16%,transparent);color:#e0b23a}.rabadge .sym{width:22px;height:22px}
+/* Prodify Cloud: new accounts paused */
+.cloudclosed{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;padding:10px 12px;border-radius:10px;font-size:13.5px;line-height:1.45;background:color-mix(in srgb,#e0a63a 14%,transparent);border:1px solid color-mix(in srgb,#e0a63a 40%,var(--line))}
+.cloudclosed .sym{width:18px;height:18px;flex:none;margin-top:1px;color:#e0a63a}

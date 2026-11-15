@@ -7,6 +7,7 @@
    board (public.js). */
 
 import { publicRoute } from './public.js';
+import { getConfig, purgeUser, CLOSED, BLOCKED } from './admin.js';
 import { PLANS, billingMe, billingRoute } from './billing.js';
 
 const MB = 1024 * 1024, GB = 1024 * MB;
@@ -67,6 +68,7 @@ async function secondFactor(u, raw) {
 const setCols = (env, id, cols) => env.DB.prepare(`UPDATE users SET ${Object.keys(cols).map((k) => k + ' = ?').join(', ')} WHERE id = ?`).bind(...Object.values(cols), id).run();
 
 async function newSession(env, user, device) {
+  if ((await getConfig(env)).blocked[user.id]) return fail(403, BLOCKED, { blocked: true });
   const token = random(32), now = Date.now();
   await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, device, created, last_used) VALUES (?, ?, ?, ?, ?)')
     .bind(await sha(token), user.id, String(device || '').slice(0, 80), now, now).run();
@@ -102,6 +104,8 @@ async function authStart(req, env) {
   const { email: raw } = await req.json().catch(() => ({}));
   const email = String(raw || '').trim().toLowerCase();
   if (!EMAIL_RX.test(email) || email.length > 254) return fail(400, 'That email doesn’t look right');
+  // with new accounts paused, codes only go to people who already have one
+  if (!(await getConfig(env)).signups && !(await env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first())) return fail(403, CLOSED, { closed: true });
   const now = Date.now();
   const prev = await env.DB.prepare('SELECT created FROM codes WHERE email = ?').bind(email).first();
   if (prev && now - prev.created < CODE_GAP) return fail(429, 'Please wait a minute before asking for another code');
@@ -127,6 +131,7 @@ async function authVerify(req, env) {
   await env.DB.prepare('DELETE FROM codes WHERE email = ?').bind(email).run();
   let user = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
   if (!user) {
+    if (!(await getConfig(env)).signups) return fail(403, CLOSED, { closed: true });
     await env.DB.prepare('INSERT INTO users (id, email, created) VALUES (?, ?, ?)').bind(random(16), email, now).run();
     user = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
   }
@@ -189,25 +194,7 @@ async function deleteAccount(req, env, s) {
   if (u.pw_hash) {
     if (!(body.pw && (await pwHash(u.pw_salt, String(body.pw))) === u.pw_hash)) return fail(403, 'That password isn’t right');
   } else if (Date.now() - s.created > FRESH) return fail(403, 'Please sign in again, then delete the account');
-  for (let cursor; ; ) {
-    const page = await env.BLOBS.list({ prefix: `${u.id}/`, cursor, limit: 1000 });
-    const keys = page.objects.map((o) => o.key);
-    if (keys.length) await env.BLOBS.delete(keys);
-    if (!page.truncated) break;
-    cursor = page.cursor;
-  }
-  // The licenses table arrives with the billing migration (0004); until then there are no license records to remove,
-  // and naming a missing table would fail the whole batch after the files above are already gone.
-  const lic = await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'licenses'").first();
-  await env.DB.batch([
-    env.DB.prepare('DELETE FROM objects WHERE user_id = ?').bind(u.id),
-    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
-    env.DB.prepare('DELETE FROM tickets WHERE user_id = ?').bind(u.id),
-    env.DB.prepare('DELETE FROM codes WHERE email = ?').bind(u.email),
-    ...(lic ? [env.DB.prepare('DELETE FROM licenses WHERE email = ?').bind(u.email)] : []),
-    env.DB.prepare("UPDATE feedback SET email = '' WHERE email = ?").bind(u.email),
-    env.DB.prepare('DELETE FROM users WHERE id = ?').bind(u.id),
-  ]);
+  await purgeUser(env, u);
   return json({ ok: true });
 }
 
@@ -241,6 +228,7 @@ async function signedIn(req, env) {
   const h = await sha(m[1]);
   const row = await env.DB.prepare('SELECT u.*, s.created AS s_created FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?').bind(h).first();
   if (!row) return null;
+  if ((await getConfig(env)).blocked[row.id]) return null;
   await env.DB.prepare('UPDATE sessions SET last_used = ? WHERE token_hash = ?').bind(Date.now(), h).run();
   const { s_created, ...user } = row;
   return { user, tokenHash: h, created: s_created };
@@ -317,6 +305,8 @@ export default {
     const url = new URL(req.url), p = url.pathname;
     try {
       if (p === '/' && req.method === 'GET') return json({ service: 'Prodify Cloud', ok: true });
+      // GET /status: whether new accounts can be created (the app and website show a note while they can't)
+      if (p === '/status' && req.method === 'GET') return json({ signups: (await getConfig(env)).signups });
       const pub = await publicRoute(req, env, ctx, url, { json, fail, sha, CORS });
       if (pub) return pub;
       if (p === '/auth/start' && req.method === 'POST') return await authStart(req, env);

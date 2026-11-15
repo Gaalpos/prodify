@@ -3,6 +3,7 @@
    "releases/<version>/<file name>" (scripts/release.mjs uploads them). Feedback lives in D1 (migrations/0003). */
 
 import { PLANS } from './billing.js';
+import { getConfig, setConfig, purgeUser, sendMail } from './admin.js';
 
 const KINDS = ['bug', 'idea'], STATUS = ['open', 'planned', 'done', 'hidden'];
 const PLATFORMS = { linux: /_amd64\.deb$/, windows: /_x64-setup\.exe$/, android: /_arm64\.apk$/ };
@@ -152,15 +153,45 @@ async function admin(req, env, { json, fail }) {
 // GET /admin/users: every Prodify Cloud account with its plan, storage, signed-in devices and last activity, for the
 // admin page. Only facts about the account: no password hashes or authenticator secrets (just whether they're set),
 // and nobody's notes, which are encrypted anyway. POST /admin/users {id, action: 'signout'} signs an account out on
-// every device. Plans are changed with POST /admin/plan (worker.js).
+// every device; {id, action: 'block' | 'unblock' | 'delete', notify, reason} blocks an account (signed out, can't sign in
+// or sync), lets it back in, or deletes it with everything stored in it; with notify, the person gets an email.
+// POST /admin/config {signups} opens or closes new accounts. Plans are changed with POST /admin/plan (worker.js).
+const mailText = {
+  delete: (u, r) => `Hi,\n\nYour Prodify Cloud account (${u.email}) has been deleted, together with everything stored in it.${r ? `\n\nReason: ${r}` : ''}\n\nThe notes on your devices aren't touched: Prodify keeps them there as a local account.\n\nIf you think this is a mistake, reply to this email.\n\nProdify`,
+  block: (u, r) => `Hi,\n\nYour Prodify Cloud account (${u.email}) has been blocked: it can't sign in or sync for now.${r ? `\n\nReason: ${r}` : ''}\n\nThe notes on your devices aren't touched.\n\nIf you think this is a mistake, reply to this email.\n\nProdify`,
+  unblock: (u) => `Hi,\n\nYour Prodify Cloud account (${u.email}) can sign in and sync again.\n\nProdify`,
+};
+const mailSubject = { delete: 'Your Prodify Cloud account was deleted', block: 'Your Prodify Cloud account is blocked', unblock: 'Your Prodify Cloud account is back' };
+async function adminConfig(req, env, { json, fail }) {
+  if (!env.ADMIN_SECRET || req.headers.get('x-admin-secret') !== env.ADMIN_SECRET) return fail(403, 'Forbidden');
+  const cfg = await getConfig(env);
+  if (req.method === 'POST') {
+    const { signups } = await req.json().catch(() => ({}));
+    if (typeof signups !== 'boolean') return fail(400, 'signups must be true or false');
+    await setConfig(env, { ...cfg, signups });
+  }
+  return json({ signups: (await getConfig(env)).signups });
+}
 async function adminUsers(req, env, { json, fail }) {
   if (!env.ADMIN_SECRET || req.headers.get('x-admin-secret') !== env.ADMIN_SECRET) return fail(403, 'Forbidden');
   if (req.method === 'POST') {
-    const { id, action } = await req.json().catch(() => ({}));
+    const { id, action, notify, reason } = await req.json().catch(() => ({}));
+    if (['block', 'unblock', 'delete'].includes(action)) {
+      const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(String(id || '')).first();
+      if (!u) return fail(404, 'No such account');
+      const cfg = await getConfig(env), blocked = { ...cfg.blocked }, why = String(reason || '').trim().slice(0, 500);
+      if (action === 'delete') { await purgeUser(env, u); delete blocked[u.id] }
+      else if (action === 'block') { blocked[u.id] = { email: u.email, at: Date.now(), reason: why }; await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id).run() }
+      else delete blocked[u.id];
+      await setConfig(env, { ...cfg, blocked });
+      const mailed = notify ? await sendMail(env, u.email, mailSubject[action], mailText[action](u, why)).catch(() => false) : false;
+      return json({ ok: true, mailed });
+    }
     if (action !== 'signout') return fail(400, 'Unknown action');
     const r = await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(String(id || '')).run();
     return json({ ok: true, devices: r.meta.changes });
   }
+  const cfg = await getConfig(env);
   const [{ results: users }, { results: sessions }, { results: files }] = await env.DB.batch([
     env.DB.prepare('SELECT * FROM users ORDER BY created DESC LIMIT 1000'),
     env.DB.prepare('SELECT user_id, device, created, last_used FROM sessions ORDER BY last_used DESC'),
@@ -175,10 +206,11 @@ async function adminUsers(req, env, { json, fail }) {
         id: u.id, email: u.email, plan, used: u.used, quota: PLANS[u.plan] || PLANS.free, created: u.created,
         lastSeen: d.length ? d[0].lastUsed : 0, devices: d, files: nfiles[u.id] || 0,
         password: !!u.pw_hash, twoStep: !!u.totp, locked: (u.lock_until || 0) > Date.now(),
-        planUntil: u.plan_until || 0, themes: !!u.themes,
+        planUntil: u.plan_until || 0, themes: !!u.themes, blocked: !!cfg.blocked[u.id],
       };
     }),
     plans: Object.keys(PLANS).filter((k) => k !== 'basic'),
+    signups: cfg.signups,
   });
 }
 
@@ -197,5 +229,6 @@ export async function publicRoute(req, env, ctx, url, h) {
   if (v && m === 'POST') return vote(req, env, +v[1], h);
   if (p === '/admin/feedback' && (m === 'GET' || m === 'POST')) return admin(req, env, h);
   if (p === '/admin/users' && (m === 'GET' || m === 'POST')) return adminUsers(req, env, h);
+  if (p === '/admin/config' && (m === 'GET' || m === 'POST')) return adminConfig(req, env, h);
   return null;
 }
