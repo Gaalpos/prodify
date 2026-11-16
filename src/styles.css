@@ -3063,3 +3063,8 @@ body.mpon #app:not(.nav-top) nav{padding-bottom:24px!important}
 .wkin{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--ac)}.wkin .sym{width:13px;height:13px}
 span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .wkauto{margin:0 0 8px;padding:4px 0}
+/* Wikipedia: reading lists as one segmented control, like the other filters */
+.wkseg{margin:0 0 10px;flex-wrap:wrap;width:fit-content;max-width:100%}
+.wkseg button{display:inline-flex;align-items:center;gap:6px}
+.wkseg .sym{width:15px;height:15px}
+.wksn{font-size:.82em;opacity:.6;font-weight:600}
