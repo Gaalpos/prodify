@@ -517,7 +517,10 @@ async function addPhotos(files){let n=0;for(const f of files){if(!f.type.startsW
 let LB=null;
 function lbShow(){let o=$('lbox');if(!LB){if(o)o.remove();return}
  if(!o){o=document.createElement('div');o.id='lbox';o.className='lbox';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label','Photo');document.body.appendChild(o)}
- const n=LB.set.length;o.innerHTML=`<img data-att="${esc(LB.set[LB.i])}" alt="Photo ${LB.i+1} of ${n}">${n>1?`<span class="lbn">${LB.i+1} / ${n}</span><button class="circ lbp" data-lb="-1" aria-label="Previous photo">‹</button><button class="circ lbx" data-lb="1" aria-label="Next photo">›</button>`:''}<button class="circ lbc" data-lb="close" aria-label="Close">×</button>`;
+ // a set can hold attachments or online pictures (Wikipedia's, asked for at a larger size, the original if that fails)
+ const n=LB.set.length,cur=LB.set[LB.i],web=/^https:\/\//.test(cur),big=web?cur.replace(/\/(\d{2,4})px-([^/?]+)(\?|$)/,(m,w,f,q)=>+w<1280?`/1280px-${f}${q}`:m).replace(/^https:\/\/upload\.wikimedia\.org\/(.*\/thumb\/)/,'https://thumb.wikimedia.org/$1'):'';
+ o.innerHTML=`${web?`<img src="${esc(big)}" alt="Picture ${LB.i+1} of ${n}">`:`<img data-att="${esc(cur)}" alt="Photo ${LB.i+1} of ${n}">`}${n>1?`<span class="lbn">${LB.i+1} / ${n}</span><button class="circ lbp" data-lb="-1" aria-label="Previous photo">‹</button><button class="circ lbx" data-lb="1" aria-label="Next photo">›</button>`:''}<button class="circ lbc" data-lb="close" aria-label="Close">×</button>`;
+ if(web){const im=o.querySelector('img');im.addEventListener('error',()=>{if(im.getAttribute('src')!==cur)im.src=cur},{once:true})}
  hydrateImgs();o.querySelector('.lbc').focus()}
 const lbMove=d=>{if(!LB)return;LB.i=(LB.i+d+LB.set.length)%LB.set.length;lbShow()};
 document.addEventListener('click',e=>{const o=$('lbox');if(!o||!o.contains(e.target))return;e.stopPropagation();const b=e.target.closest('[data-lb]');
@@ -571,6 +574,7 @@ function md(src){src=src.replace(/^---\n[\s\S]*?\n---\n?/,'');let h='',lt='',m,i
    const cells=r=>r.trim().slice(1,-1).split(/(?<!\\)\|/).map(c=>il(c.trim().replace(/\\\|/g,'|')));const head=cells(rows[0]),body=rows.slice(2).map(cells);
    tbls.push(`<div class="mdtable"><table><thead><tr>${head.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${body.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);ls.push(`\u0002T${tbls.length-1}\u0002`)}else ls.push(ls0[i])}
  src=ls.join('\n');
+ const webImgs=[...src.matchAll(/^!\[[^\]]*\]\((https:\/\/[^)\s]+)\)\s*$/gm)].map(x=>x[1]),webSet=esc(webImgs.join('|'));
  const cl=()=>{if(lt){h+=`</${lt}>`;lt=''}},fl=()=>{if(imgs.length){h+=mosaic(imgs);imgs=[]}},open=t=>{if(lt!==t){cl();h+=`<${t}>`;lt=t}};
  for(const l of src.split('\n')){
   if(code!==null){if(/^```/.test(l)){h+=`<pre class="mdcode"><code>${esc(code.join('\n'))}</code></pre>`;code=null}else code.push(l);continue}
@@ -578,7 +582,7 @@ function md(src){src=src.replace(/^---\n[\s\S]*?\n---\n?/,'');let h='',lt='',m,i
   if(m=l.match(IMGRE)){cl();imgs.push(m[1]);continue}
   if(!l.trim()&&imgs.length)continue;fl();
   if(m=l.match(/^\u0002T(\d+)\u0002$/)){cl();h+=tbls[+m[1]];continue}
-  if(m=l.match(/^!\[([^\]]*)\]\((https:\/\/[^)\s]+)\)\s*$/)){cl();h+=`<figure class="mdfig"><img src="${esc(m[2])}" alt="${esc(m[1])}" loading="lazy">${m[1]?`<figcaption>${il(m[1])}</figcaption>`:''}</figure>`;continue}
+  if(m=l.match(/^!\[([^\]]*)\]\((https:\/\/[^)\s]+)\)\s*$/)){cl();h+=`<figure class="mdfig"><button class="mdfigb" data-act="lightbox" data-att="${esc(m[2])}" data-set="${webSet}" aria-label="View bigger"><img src="${esc(m[2])}" alt="${esc(m[1])}" loading="lazy"></button>${m[1]?`<figcaption>${il(m[1])}</figcaption>`:''}</figure>`;continue}
   if(m=l.match(LOCRE)){cl();h+=`<p class="jloc">${sym('map-pin')}<span>${il(m[1])}</span></p>`}
   else if(m=l.match(/^(#{1,6}) (.*)/)){cl();const n=Math.min(m[1].length,3)+2;h+=`<h${n}>${il(m[2])}</h${n}>`}
   else if(/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l)){cl();h+='<hr>'}

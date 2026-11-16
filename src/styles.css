@@ -3047,3 +3047,4 @@ body.mpon #app:not(.nav-top) nav{padding-bottom:24px!important}
 .wkreader{max-width:860px}.wkread{font-size:15.5px;line-height:1.65}
 .rbtn.on{color:var(--ac)}
 .wkcard{cursor:pointer;transition:border-color .15s,background .15s}.wkcard:hover{border-color:color-mix(in srgb,var(--ink) 22%,var(--line));background:color-mix(in srgb,var(--ink) 3%,var(--sf))}
+.mdfigb{all:unset;cursor:zoom-in;display:block}.mdfigb img{max-width:100%;border-radius:10px;display:block;transition:opacity .15s}.mdfigb:hover img{opacity:.9}
