@@ -1176,6 +1176,49 @@ async fn ra_api(endpoint: String, params: BTreeMap<String, String>) -> Result<St
     .map_err(|e| e.to_string())?
 }
 
+/// Wikipedia (Storage → Wikipedia): the person's reading lists and watchlist through the Action API, article
+/// summaries, and the OAuth 2.0 token exchange. Only Wikipedia sites and these three paths are allowed; `token` is the
+/// person's access token (sent as a Bearer header, never stored here). `form` is sent as the query for GET and as the
+/// body for POST. Error answers come back as their JSON body so the app can show Wikipedia's message.
+#[tauri::command]
+async fn wiki_call(url: String, method: String, form: BTreeMap<String, String>, token: Option<String>) -> Result<String, String> {
+    let rest = url.strip_prefix("https://").ok_or("Only https is allowed")?;
+    let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    let host_ok = (host.ends_with(".wikipedia.org") || host == "meta.wikimedia.org")
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+    let path_ok = path == "/w/api.php" || path == "/w/rest.php/oauth2/access_token" || path.starts_with("/api/rest_v1/page/summary/");
+    if !host_ok || !path_ok {
+        return Err(format!("Refusing to call {url:?}"));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let ua = "Prodify (https://prodify.gaalpos.dev)";
+        let pairs: Vec<(&str, &str)> = form.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        let mut req = if method == "POST" { ureq::post(&url) } else { ureq::get(&url) };
+        req = req.timeout(std::time::Duration::from_secs(30)).set("User-Agent", ua).set("Api-User-Agent", ua);
+        if let Some(t) = token.as_deref().filter(|t| !t.is_empty()) {
+            req = req.set("Authorization", &format!("Bearer {t}"));
+        }
+        let res = if method == "POST" {
+            req.send_form(&pairs)
+        } else {
+            for (k, v) in &pairs {
+                req = req.query(k, v);
+            }
+            req.call()
+        };
+        match res {
+            Ok(r) => r.into_string().map_err(|e| e.to_string()),
+            Err(ureq::Error::Status(code, r)) => {
+                let body = r.into_string().unwrap_or_default();
+                if body.trim_start().starts_with('{') { Ok(body) } else { Err(format!("Wikipedia answered {code}")) }
+            }
+            Err(e) => Err(e.to_string()),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Calls the Steam Web API for the Games collection, with the person's own Steam Web API key (Settings → Collections).
 /// Only the methods Prodify uses are allowed. Steam answers some problems (a private profile, a game without
 /// achievements) with an error status and a JSON body; that body is handed back so the app can say what's wrong.
@@ -1537,6 +1580,7 @@ pub fn run() {
             set_data_dir,
             wipe_folder,
             update_check,
+            wiki_call,
             update_install,
             ext_load,
             ext_sync,

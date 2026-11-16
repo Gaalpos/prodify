@@ -109,7 +109,7 @@ const isCfgV=k=>k.startsWith('prodify:');
 /* Connection keys and accounts (AI, RetroAchievements, Steam, TMDB, RAWG) belong to the account, not to a kind of
    device: one more encrypted cloud object, prodify:keys, shared by every device signed in, so they're never pasted
    in again after signing in. Taken whole: the newest one wins, and a key removed on one device goes everywhere. */
-const ACC_KEYS=['aiKey','aiModel','raUser','raKey','raUlid','smKey','smId64','tmdbKey','rawgKey'],KEYV='prodify:keys';
+const ACC_KEYS=['aiKey','aiModel','raUser','raKey','raUlid','smKey','smId64','tmdbKey','rawgKey','wikiToken','wikiRefresh','wikiExp','wikiHost'],KEYV='prodify:keys';
 const keysJSON=()=>JSON.stringify(Object.fromEntries(ACC_KEYS.filter(k=>CFG[k]!==undefined&&CFG[k]!=='').map(k=>[k,CFG[k]])));
 function keysApply(t){let o;try{o=JSON.parse(t)}catch(e){return false}if(!o||typeof o!=='object')return false;let ch=false;
  for(const k of ACC_KEYS){const v=o[k];if(v===undefined||v===''){if(CFG[k]!==undefined&&CFG[k]!==''){delete CFG[k];ch=true}}else if(JSON.stringify(CFG[k])!==JSON.stringify(v)){CFG[k]=v;ch=true}}
@@ -3050,7 +3050,89 @@ ${l.length?stItems(l):empty(stQ||stFavF?'No PDFs match.':'Add PDFs to keep docum
  return `<p class="sub">${TAURI?`Everything is stored as Markdown files in <code>${esc(BOOT.dir||'~/Prodify')}</code>. You can open, edit or back up that folder with other tools. Changes made outside Prodify, for example by Syncthing or Dropbox on another device, show up within a few seconds. If both devices changed the same file, the changes are merged.`:'Everything is stored as Markdown files in this browser. Export a zip to keep a copy on your computer, for example in a ~/Prodify folder.'} Importing replaces files with the same name, except tasks.md and events.md, which are merged.</p>
 <section><div class="row" style="margin:0">${TAURI?'<button class="b" data-act="openDir">Open folder</button>':''}<button class="${TAURI?'g':'b'}" data-act="exportAll">Export all as .zip</button><button class="g" data-act="import">Import .md files</button></div></section>
 <section><h2>${ks.length} file${ks.length===1?'':'s'}</h2>${ks.map(k=>`<div class="item"><div class="t"><b>${esc(k)}</b><span class="meta">${(FS[k].length/1024).toFixed(1)} KB</span></div><button class="x" data-act="dl" data-k="${esc(k)}">Download</button></div>`).join('')||'<p class="empty">No files yet. They appear as you write.</p>'}</section>`}
-V.files=()=>`<h1>Storage</h1><div class="sttabs">${tileBar('stTab',stTab,[['all','All','squares-four','🗃️','#9a7fd0',stRead('links').length+stRead('images').length+stRead('pdfs').length],['links','Links','link','🔗','#4a8fd9',stRead('links').length],['images','Images','image','🖼️','#c9629b',stRead('images').length],['pdfs','PDFs','file-pdf','📄','#d4605a',stRead('pdfs').length],['files','Files','folder-open','🗂️','#7a8794',Object.keys(FS).length]])}</div>${stView()}`;
+/* ---------- Wikipedia (Storage → Wikipedia) ----------
+   Your Wikipedia account's reading lists (Saved and any others) and watchlist, in the app. Signing in uses Wikipedia's
+   OAuth 2.0 with PKCE (WIKI_CLIENT_ID, once Wikimedia approves Prodify's app registration): the browser opens
+   Wikipedia, Prodify Cloud's /oauth/wikipedia page receives the answer and the app picks it up. Until then (or for
+   just your own account) a personal access token from an owner-only registration works the same way. The token is a
+   connection key (CFG.wikiToken), synced like the others. Calls go through the app's Rust side (wiki_call), so the web
+   app shows a note instead. Reading lists are cross-wiki: each entry has its own project (https://xx.wikipedia.org). */
+const WIKI_CLIENT_ID='';
+const wikiHost=()=>/^[a-z-]+\.wikipedia\.org$/.test(CFG.wikiHost||'')?CFG.wikiHost:(CFG.lang==='es'?'es.wikipedia.org':'en.wikipedia.org');
+const wikiOn=()=>!!CFG.wikiToken;
+function wkApp(){return !!TAURI}// the app (not the web app): calls go through its Rust side
+let WP={lists:null,ent:{},sum:{},user:'',busy:false,err:'',list:null,wl:null,signing:false,q:'',adding:false};
+const wkRR=()=>{if(view==='files'&&stTab==='wiki')rerenderKeep()};
+async function wikiRaw(url,method,form,token){const t=await TAURI.invoke('wiki_call',{url,method,form:Object.fromEntries(Object.entries(form||{}).map(([k,v])=>[k,String(v)])),token:token||null});try{return JSON.parse(t)}catch(e){throw new Error('Wikipedia sent something unexpected')}}
+// Signed in with Wikipedia: the access token is renewed with the refresh token a minute before it runs out.
+async function wikiFresh(){if(!WIKI_CLIENT_ID||!CFG.wikiRefresh||!CFG.wikiExp||Date.now()<CFG.wikiExp-60e3)return;
+ const t=await wikiRaw(`https://${wikiHost()}/w/rest.php/oauth2/access_token`,'POST',{grant_type:'refresh_token',refresh_token:CFG.wikiRefresh,client_id:WIKI_CLIENT_ID});if(t.access_token)wikiSetTok(t)}
+function wikiSetTok(t){CFG.wikiToken=t.access_token;if(t.refresh_token)CFG.wikiRefresh=t.refresh_token;if(t.expires_in)CFG.wikiExp=Date.now()+t.expires_in*1000;else delete CFG.wikiExp;saveCfg()}
+async function wapi(params,post){if(!wkApp())throw new Error('Wikipedia works in the desktop and phone apps.');await wikiFresh();
+ const j=await wikiRaw(`https://${wikiHost()}/w/api.php`,post?'POST':'GET',{format:'json',formatversion:'2',...params},CFG.wikiToken);
+ if(j&&j.error){const c=String(j.error.code||'');throw new Error(/mwoauth|invalid.?token|notloggedin|badaccess|readinglists-db-error-not-set-up/.test(c)&&c!=='readinglists-db-error-not-set-up'?'Wikipedia didn’t accept your sign-in. Connect again.':j.error.info||c)}
+ return j}
+const wkCsrf=async()=>(await wapi({action:'query',meta:'tokens',type:'csrf'})).query.tokens.csrftoken;
+async function wikiLists(){let out=[],cont={},n=0;do{const r=await wapi({action:'query',meta:'readinglists',rllimit:12,...cont});out.push(...((r.query||{}).readinglists||[]));cont=r.continue||null}while(cont&&++n<20);return out}
+async function wikiEntries(id){let out=[],cont={},n=0;do{const r=await wapi({action:'query',list:'readinglistentries',rlelists:id,rlelimit:100,rlesort:'updated',rledir:'descending',...cont});out.push(...((r.query||{}).readinglistentries||[]));cont=r.continue||null}while(cont&&++n<10);WP.ent[id]=out;wikiSummaries(out.slice(0,80))}
+async function wikiLoad(){if(!wikiOn()||WP.busy||!wkApp())return;WP.busy=true;WP.err='';wkRR();
+ try{const u=await wapi({action:'query',meta:'userinfo'}),ui=(u.query||{}).userinfo||{};if(ui.anon||!ui.name)throw new Error('Wikipedia didn’t accept your sign-in. Connect again.');WP.user=ui.name;
+  let ls=[];try{ls=await wikiLists()}catch(e){if(!/not.?set.?up|setup/i.test(String(e.message)))throw e}
+  if(!ls.length){await wapi({action:'readinglists',command:'setup',token:await wkCsrf()},1);ls=await wikiLists()}// first time: Wikipedia makes the default list
+  WP.lists=ls;if(WP.list!=='watch'&&!ls.some(l=>l.id===WP.list))WP.list=(ls.find(l=>l.default)||ls[0]||{}).id||null;
+  if(WP.list==='watch')await wikiWatch();else if(WP.list!=null)await wikiEntries(WP.list)}
+ catch(e){WP.err=String(e&&e.message||e)}finally{WP.busy=false;wkRR()}}
+async function wikiWatch(){const r=await wapi({action:'query',list:'watchlist',wlprop:'title|timestamp|user|comment|sizes',wllimit:50,wltype:'edit|new'});WP.wl=(r.query||{}).watchlist||[]}
+// Article summaries (picture, short description, first lines), a few at a time, kept for this session.
+let wkSumQ=[],wkSumRun=0;
+function wikiSummaries(es){for(const e of es){const k=e.project+'|'+e.title;if(!(k in WP.sum)){WP.sum[k]=null;wkSumQ.push(e)}}while(wkSumRun<4&&wkSumQ.length)wkSumOne()}
+async function wkSumOne(){const e=wkSumQ.shift();if(!e)return;wkSumRun++;
+ try{const j=await wikiRaw(`${e.project}/api/rest_v1/page/summary/${encodeURIComponent(e.title.replace(/ /g,'_'))}`,'GET',{});WP.sum[e.project+'|'+e.title]={desc:j.description||'',ext:j.extract||'',img:(j.thumbnail||{}).source||'',url:((j.content_urls||{}).desktop||{}).page||''}}
+ catch(err){WP.sum[e.project+'|'+e.title]={desc:'',ext:'',img:'',url:''}}
+ finally{wkSumRun--;if(wkSumQ.length)wkSumOne();else wkRR()}}
+const wkUrl=e=>`${e.project}/wiki/${encodeURIComponent(e.title.replace(/ /g,'_'))}`;
+const wkLang=p=>(String(p).match(/^https:\/\/([a-z-]+)\.wikipedia\.org/)||[])[1]||'';
+// "Dog", "es:Perro" or a link to an article → {project, title}
+function wkParse(s){s=String(s||'').trim();if(!s)return null;if(/^https?:\/\//i.test(s))try{const u=new URL(s);const m=u.pathname.match(/^\/wiki\/(.+)$/);if(/\.wikipedia\.org$/.test(u.hostname)&&m)return{project:'https://'+u.hostname.replace('.m.','.'),title:decodeURIComponent(m[1]).replace(/_/g,' ')};return null}catch(e){}
+ const m=s.match(/^([a-z-]{2,12}):(.+)$/);return m?{project:`https://${m[1]}.wikipedia.org`,title:m[2].trim()}:{project:`https://${wikiHost()}`,title:s}}
+async function wikiSignIn(){if(!WIKI_CLIENT_ID||!wkApp())return;const b64u=a=>btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+ const verifier=b64u(crypto.getRandomValues(new Uint8Array(48))),ch=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))),state=b64u(crypto.getRandomValues(new Uint8Array(24))),cb=CLOUD_DEFAULT+'/oauth/wikipedia';
+ openLink(`https://${wikiHost()}/w/rest.php/oauth2/authorize?`+new URLSearchParams({response_type:'code',client_id:WIKI_CLIENT_ID,redirect_uri:cb,code_challenge:ch,code_challenge_method:'S256',state}));
+ WP.signing=true;WP.err='';wkRR();
+ try{for(let i=0;i<150&&WP.signing;i++){await new Promise(r=>setTimeout(r,2000));const r=await fetch(`${CLOUD_DEFAULT}/oauth/wikipedia/poll?state=${state}`);if(r.status!==200)continue;const d=await r.json();
+   if(d.error||!d.code){WP.err='Wikipedia didn’t give access.';break}
+   const t=await wikiRaw(`https://${wikiHost()}/w/rest.php/oauth2/access_token`,'POST',{grant_type:'authorization_code',code:d.code,client_id:WIKI_CLIENT_ID,redirect_uri:cb,code_verifier:verifier});
+   if(!t.access_token){WP.err=t.error_description||t.message||'Signing in didn’t work.';break}wikiSetTok(t);WP.lists=null;toast('Signed in to Wikipedia');break}}
+ catch(e){WP.err=String(e&&e.message||e)}finally{WP.signing=false;wkRR();if(wikiOn())wikiLoad()}}
+function wikiOut(){['wikiToken','wikiRefresh','wikiExp'].forEach(k=>delete CFG[k]);saveCfg();WP={...WP,lists:null,ent:{},user:'',wl:null,err:'',list:null};render();toast('Disconnected from Wikipedia')}
+function wikiView(){
+ if(!wkApp())return `<section><p class="empty">Your Wikipedia reading lists and watchlist show here in the desktop and phone apps.</p></section>`;
+ if(!wikiOn())return `<section class="wkcon"><h2 class="h2i" style="margin:0 0 6px">${uiIco('book-open','📖')}Wikipedia</h2><p class="meta" style="margin:0 0 12px">See the articles you save on Wikipedia (Saved and your other reading lists) and your watchlist, save new ones, and send any of them to Read later.</p>
+${WIKI_CLIENT_ID?`<div class="row" style="margin:0 0 14px"><button class="b" data-act="wkSignIn" ${WP.signing?'disabled':''}>${WP.signing?'Waiting for Wikipedia…':'Sign in with Wikipedia'}</button>${WP.signing?'<button class="g" data-act="wkCancel">Cancel</button>':''}</div>`:''}
+<details class="wktok" ${WIKI_CLIENT_ID?'':'open'}><summary>${WIKI_CLIENT_ID?'Or use a personal access token':'Connect with a personal access token'}</summary>
+<ol class="wksteps"><li>Open <button class="x" data-act="olink" data-v="https://meta.wikimedia.org/wiki/Special:OAuthConsumerRegistration/propose/oauth2">Wikimedia’s app registration</button> (signed in to your Wikipedia account).</li><li>Name it “Prodify”, tick <b>This consumer is for use only by …</b>, and under grants tick <b>Basic rights</b>, <b>View your watchlist</b> and the reading lists grant if there’s one.</li><li>Submit, then copy the <b>Access token</b> it shows you and paste it here.</li></ol>
+<div class="row" style="margin:8px 0 0"><input id="wktok" type="password" placeholder="Access token" autocomplete="off" aria-label="Wikipedia access token" style="flex:1 1 260px"><button class="b" data-act="wkToken">Connect</button></div></details>
+${WP.err?`<p class="meta mirerr">${esc(WP.err)}</p>`:''}</section>`;
+ if(WP.lists===null&&!WP.busy&&!WP.err)setTimeout(wikiLoad,0);
+ const ls=WP.lists||[],cur=WP.list,lname=l=>l.default?'Saved':l.name,q=fold(WP.q.trim());
+ const chips=`<div class="wkchips">${ls.map(l=>`<button class="chip ${cur===l.id?'on':''}" data-act="wkList" data-val="${l.id}">${esc(lname(l))}${WP.ent[l.id]?` <span class="meta">${WP.ent[l.id].length}</span>`:''}</button>`).join('')}<button class="chip ${cur==='watch'?'on':''}" data-act="wkList" data-val="watch">${uiIco('eye','👁')} Watchlist</button></div>`;
+ let body;
+ if(cur==='watch'){const wl=(WP.wl||[]).filter(x=>!q||fold(x.title+' '+(x.comment||'')+' '+x.user).includes(q));
+  body=WP.wl===null?'<p class="meta">Loading…</p>':wl.length?`<div class="wkwl">${wl.map(x=>{const d=(x.newlen||0)-(x.oldlen||0);return `<button class="wkwlrow" data-act="wkOpen" data-val="${esc(`https://${wikiHost()}/wiki/${encodeURIComponent(x.title.replace(/ /g,'_'))}`)}"><span class="wkwlt"><b data-notr>${esc(x.title)}</b><span class="meta" data-notr>${esc(x.user||'')}${x.comment?' · '+esc(x.comment.slice(0,120)):''}</span></span><span class="wkwlm"><span class="${d>0?'wkplus':d<0?'wkminus':'meta'}">${d>0?'+':''}${d}</span><span class="meta">${nAgo(Date.parse(x.timestamp))}</span></span></button>`}).join('')}</div>`:`<p class="empty">${q?'Nothing matches.':'No recent changes to the pages you watch on '+esc(wikiHost())+'.'}</p>`}
+ else{const es=(WP.ent[cur]||[]).filter(e=>{if(!q)return true;const s=WP.sum[e.project+'|'+e.title]||{};return fold(e.title+' '+(s.desc||'')).includes(q)});
+  body=!WP.ent[cur]?'<p class="meta">Loading…</p>':es.length?`<div class="wkgrid">${es.map(e=>{const s=WP.sum[e.project+'|'+e.title]||{},lg=wkLang(e.project);return `<article class="wkcard"><button class="wkimg" data-act="wkOpen" data-val="${esc(s.url||wkUrl(e))}" aria-label="Open ${esc(e.title)}">${s.img?`<img src="${esc(s.img)}" alt="" loading="lazy">`:uiIco('article','📄')}</button><div class="wktx"><button class="wkt" data-act="wkOpen" data-val="${esc(s.url||wkUrl(e))}"><b data-notr>${esc(e.title)}</b></button>${s.desc?`<span class="meta wkdesc" data-notr>${esc(s.desc)}</span>`:''}${s.ext?`<p class="wkext" data-notr>${esc(s.ext)}</p>`:''}<div class="wkacts"><span class="meta">${lg&&lg!==wikiHost().split('.')[0]?`<span class="wklang">${esc(lg)}</span> · `:''}${e.created?fmt(String(e.created).slice(0,10)):''}</span><span class="sp"></span><button class="cx rbtn" data-act="wkLater" data-val="${esc(e.project+'|'+e.title)}" title="Read later" aria-label="Read later">${uiIco('bookmark-simple','🔖')}</button><button class="cx rbtn" data-act="wkDel" data-val="${e.id}" title="Remove from this list" aria-label="Remove from this list">${lineIco('M6 6l12 12M18 6L6 18')}</button></div></div></article>`}).join('')}</div>`:`<p class="empty">${q?'Nothing matches.':'This list is empty. Save an article above, or with Save on Wikipedia.'}</p>`}
+ return `<section class="wkhead"><div class="head" style="margin:0 0 10px;align-items:center"><h2 class="h2i" style="margin:0">${uiIco('book-open','📖')}<span data-notr>${esc(WP.user||'Wikipedia')}</span> <span class="meta" style="font-weight:400" data-notr>· ${esc(wikiHost())}</span></h2><span class="row" style="margin:0;gap:6px"><button class="g" data-act="wkRefresh" ${WP.busy?'disabled':''}>${WP.busy?'Loading…':'Refresh'}</button><button class="x" data-act="wkOut">Disconnect</button></span></div>
+${chips}${cur!=='watch'?`<div class="row wkadd"><input id="wkadd" placeholder="Save an article: a title, es:Título or a Wikipedia link" aria-label="Save an article to this list"><button class="g" data-act="wkAdd" ${WP.adding?'disabled':''}>${WP.adding?'Saving…':'Save'}</button></div>`:''}
+<span class="sbox secsearch" style="margin-top:8px"><input id="wkq" value="${esc(WP.q)}" placeholder="Filter" aria-label="Filter"></span>${WP.err?`<p class="meta mirerr">${esc(WP.err)}</p>`:''}</section><section>${body}</section>`}
+async function wkAddDo(){const i=$('wkadd'),p=wkParse(i&&i.value);if(!p||WP.list==null||WP.list==='watch')return;WP.adding=true;wkRR();
+ try{await wapi({action:'readinglists',command:'createentry',list:WP.list,project:p.project,title:p.title,token:await wkCsrf()},1);toast(`Saved “${p.title}”`);await wikiEntries(WP.list)}
+ catch(e){toast(String(e&&e.message||e))}finally{WP.adding=false;wkRR();const n=$('wkadd');if(n)n.value=''}}
+async function wkDelDo(id){try{await wapi({action:'readinglists',command:'deleteentry',entry:id,token:await wkCsrf()},1);WP.ent[WP.list]=(WP.ent[WP.list]||[]).filter(e=>e.id!==+id);toast('Removed from the list');wkRR()}catch(e){toast(String(e&&e.message||e))}}
+function wkLaterDo(key){const [project,...t]=key.split('|'),title=t.join('|'),s=WP.sum[key]||{},url=s.url||wkUrl({project,title});const l=stRead('links');const x=l.find(y=>y.url===url);
+ if(x){x.later=true}else l.unshift({d:TD(),title,url,desc:(s.desc||s.ext||'').slice(0,240),tags:[],later:true});stWrite('links',l);save();toast(`“${title}” is in Read later`)}
+document.addEventListener('input',e=>{if(e.target.id==='wkq'){WP.q=e.target.value;const p=e.target.selectionStart;render();const i=$('wkq');if(i){i.focus();i.setSelectionRange(p,p)}}});
+document.addEventListener('keydown',e=>{if(e.target.id==='wkadd'&&e.key==='Enter'){e.preventDefault();wkAddDo()}if(e.target.id==='wktok'&&e.key==='Enter'){e.preventDefault();const b=document.querySelector('[data-act="wkToken"]');if(b)b.click()}});
+V.files=()=>`<h1>Storage</h1><div class="sttabs">${tileBar('stTab',stTab,[['all','All','squares-four','🗃️','#9a7fd0',stRead('links').length+stRead('images').length+stRead('pdfs').length],['links','Links','link','🔗','#4a8fd9',stRead('links').length],['images','Images','image','🖼️','#c9629b',stRead('images').length],['pdfs','PDFs','file-pdf','📄','#d4605a',stRead('pdfs').length],['files','Files','folder-open','🗂️','#7a8794',Object.keys(FS).length],['wiki','Wikipedia','book-open','📖','#8a8f98',WP.lists&&WP.list!=null&&WP.ent[WP.list]?WP.ent[WP.list].length:'']])}</div>${stTab==='wiki'?wikiView():stView()}`;
 // PDF previews load their file after each render (an asset or blob URL), like photos.
 function hydratePdf(){document.querySelectorAll('iframe[data-att]:not([src])').forEach(f=>attURL(f.dataset.att).then(u=>{if(u)f.src=u}).catch(()=>{}))}
 document.addEventListener('input',e=>{if(e.target.id==='ipq'){ipQ=e.target.value;const p=e.target.selectionStart;render();const i=$('ipq');if(i){i.focus();i.setSelectionRange(p,p)}}});
@@ -4719,6 +4801,16 @@ else if(a==='saveQ'){const t=v(b.dataset.t);if(!t)return;addEntry(TD(),k,t);ansQ
 else if(a==='jtab')jtab=b.dataset.val;
 else if(a==='jer')jer=+b.dataset.val;
 else if(a==='stTab'){stTab=b.dataset.val;stQ='';stPrev=null;stRen=null}
+else if(a==='wkSignIn'){wikiSignIn();return}
+else if(a==='wkCancel'){WP.signing=false}
+else if(a==='wkToken'){const t=(($('wktok')||{}).value||'').trim();if(!t){toast('Paste the access token first');return}CFG.wikiToken=t;delete CFG.wikiRefresh;delete CFG.wikiExp;saveCfg();WP.lists=null;WP.err='';render();return}
+else if(a==='wkOut'){wikiOut();return}
+else if(a==='wkRefresh'){WP.ent={};WP.wl=null;wikiLoad();return}
+else if(a==='wkList'){const v=b.dataset.val;WP.list=v==='watch'?'watch':+v;WP.q='';render();(async()=>{try{if(WP.list==='watch')await wikiWatch();else await wikiEntries(WP.list)}catch(e){WP.err=String(e&&e.message||e)}wkRR()})();return}
+else if(a==='wkOpen'){openLink(b.dataset.val);return}
+else if(a==='wkAdd'){wkAddDo();return}
+else if(a==='wkDel'){wkDelDo(b.dataset.val);return}
+else if(a==='wkLater'){wkLaterDo(b.dataset.val);return}
 else if(a==='stFavF'){stFavF=!stFavF}
 else if(a==='rlDone'){const l=stRead('links'),x=l.find(y=>y.url===b.dataset.val);if(x){x.later=false;stWrite('links',l);toast('Marked as read')}}
 else if(a==='stFolderSet'){const v2=b.dataset.val;stFolder=v2===''?null:v2}

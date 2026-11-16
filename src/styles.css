@@ -3019,3 +3019,24 @@ body.mpon #app:not(.nav-top) nav{padding-bottom:24px!important}
 /* Prodify Cloud: new accounts paused */
 .cloudclosed{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;padding:10px 12px;border-radius:10px;font-size:13.5px;line-height:1.45;background:color-mix(in srgb,#e0a63a 14%,transparent);border:1px solid color-mix(in srgb,#e0a63a 40%,var(--line))}
 .cloudclosed .sym{width:18px;height:18px;flex:none;margin-top:1px;color:#e0a63a}
+/* Storage → Wikipedia */
+.wkcon{max-width:720px}
+.wktok summary{cursor:pointer;font-weight:700;margin:0 0 6px}
+.wksteps{margin:6px 0 0;padding-left:20px;line-height:1.6;font-size:14px}.wksteps .x{padding:0;font:inherit;text-decoration:underline}
+.wkchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.wkchips .chip{cursor:pointer;display:inline-flex;align-items:center;gap:5px}.wkchips .chip.on{background:var(--acs);border-color:var(--ac);color:var(--ink)}.wkchips .sym{width:14px;height:14px}
+.wkadd{margin:0;gap:8px}.wkadd input{flex:1 1 260px}
+.wkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.wkcard{display:flex;gap:12px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--sf);min-width:0}
+.wkimg{all:unset;cursor:pointer;flex:none;width:84px;height:84px;border-radius:10px;overflow:hidden;display:grid;place-items:center;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--mut)}
+.wkimg img{width:100%;height:100%;object-fit:cover}.wkimg .sym{width:26px;height:26px}
+.wktx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.wkt{all:unset;cursor:pointer}.wkt b{font-size:15px}.wkt:hover b{text-decoration:underline}
+.wkdesc{font-size:12px}
+.wkext{margin:2px 0 0;font-size:12.5px;color:var(--mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.wkacts{display:flex;align-items:center;gap:4px;margin-top:auto;padding-top:4px}.wkacts .sp{flex:1}.wkacts .meta{font-size:11.5px}
+.wklang{text-transform:uppercase;font-weight:700}
+.wkwl{display:flex;flex-direction:column;gap:2px}
+.wkwlrow{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:12px;align-items:center;padding:8px 10px;border-radius:10px}.wkwlrow:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.wkwlt{flex:1;min-width:0;display:flex;flex-direction:column}.wkwlt .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+.wkwlm{flex:none;display:flex;flex-direction:column;align-items:flex-end;font-size:12px}
+.wkplus{color:#3f9a5c;font-weight:700}.wkminus{color:#d0574f;font-weight:700}

@@ -67,6 +67,30 @@ async function update(env, url, path, CORS) {
   });
 }
 
+/* Sign in with Wikipedia (Storage → Wikipedia in the app). Wikipedia sends the browser back to
+   GET /oauth/wikipedia?code=…&state=…; the code is kept for a few minutes under its state (in R2) and the app, which
+   started the sign-in and polls GET /oauth/wikipedia/poll?state=…, takes it once. The code alone is useless: the app
+   alone holds the PKCE verifier that exchanges it for a token. */
+const STATE_RX = /^[A-Za-z0-9_-]{16,80}$/;
+const page = (title, text) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · Prodify</title><style>body{font:16px/1.5 system-ui,sans-serif;background:#16181d;color:#e8e8ea;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;box-sizing:border-box}main{max-width:420px;text-align:center}h1{font-size:22px;margin:0 0 8px}p{color:#a9acb4;margin:0}</style></head><body><main><h1>${title}</h1><p>${text}</p></main></body></html>`;
+async function wikiOauth(env, url, path, CORS) {
+  const state = url.searchParams.get('state') || '';
+  if (!STATE_RX.test(state)) return new Response('Bad request', { status: 400, headers: CORS });
+  const key = `oauth/wikipedia/${state}.json`;
+  if (path === 'poll') {
+    const o = await env.BLOBS.get(key);
+    if (!o) return new Response(null, { status: 204, headers: CORS });
+    const d = JSON.parse(await o.text());
+    await env.BLOBS.delete(key);
+    if (Date.now() - d.at > 10 * 60 * 1000) return new Response(null, { status: 204, headers: CORS });
+    return new Response(JSON.stringify(d), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...CORS } });
+  }
+  const code = url.searchParams.get('code') || '', error = url.searchParams.get('error') || '';
+  await env.BLOBS.put(key, JSON.stringify({ code: code.slice(0, 2000), error: error.slice(0, 200), at: Date.now() }));
+  const ok = !!code && !error;
+  return new Response(page(ok ? 'You’re signed in' : 'Not signed in', ok ? 'Go back to Prodify: your Wikipedia lists appear in Storage → Wikipedia. You can close this tab.' : 'Wikipedia didn’t give access. Go back to Prodify to try again.'), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
 async function notify(env, item) {
   if (!env.FEEDBACK_TO || !env.RESEND_API_KEY) return;
   const lines = [item.body, '', `Platform: ${item.platform || '-'}`, `Version: ${item.version || '-'}`, `Section: ${item.section || '-'}`, `Reply to: ${item.email || '(no email given)'}`, '', `#${item.id} · change its status with: npm run feedback -- ${item.id} planned|done|hidden`];
@@ -223,6 +247,7 @@ export async function publicRoute(req, env, ctx, url, h) {
   }
   if (p.startsWith('/download/') && (m === 'GET' || m === 'HEAD')) return download(env, p.slice(10), m, h.CORS);
   if (p.startsWith('/update/') && m === 'GET') return update(env, url, p.slice(8), h.CORS);
+  if ((p === '/oauth/wikipedia' || p === '/oauth/wikipedia/poll') && m === 'GET') return wikiOauth(env, url, p.endsWith('/poll') ? 'poll' : '', h.CORS);
   if (p === '/feedback' && m === 'GET') return list(url, env, h);
   if (p === '/feedback' && m === 'POST') return submit(req, env, { ...h, ctx });
   const v = p.match(/^\/feedback\/(\d{1,9})\/vote$/);
