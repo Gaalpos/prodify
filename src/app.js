@@ -565,12 +565,20 @@ const il=s=>{const codes=[],wls=[];s=esc(s).replace(/`([^`]+)`/g,(_,c)=>{codes.p
   .replace(/~~(.+?)~~/g,'<s>$1</s>').replace(/&lt;mark style=&quot;background: ?(#[0-9a-fA-F]{6,8});?&quot;&gt;(.+?)&lt;\/mark&gt;/g,'<mark style="background:$1">$2</mark>').replace(/==(.+?)==/g,'<mark>$1</mark>');
  return s.replace(/\u0000(\d+)\u0000/g,(_,i)=>`<code>${codes[+i]}</code>`).replace(/\u0001(\d+)\u0001/g,(_,i)=>wls[+i])};
 function md(src){src=src.replace(/^---\n[\s\S]*?\n---\n?/,'');let h='',lt='',m,imgs=[],code=null;
+ // tables (| a | b | over a | --- | line) are drawn first and stand in as one line each
+ const tbls=[],ls0=src.split('\n'),ls=[];
+ for(let i=0;i<ls0.length;i++){if(/^\s*\|.*\|\s*$/.test(ls0[i])&&/^\s*\|?\s*:?-{3,}/.test(ls0[i+1]||'')){const rows=[];while(i<ls0.length&&/^\s*\|.*\|\s*$/.test(ls0[i]))rows.push(ls0[i++]);i--;
+   const cells=r=>r.trim().slice(1,-1).split(/(?<!\\)\|/).map(c=>il(c.trim().replace(/\\\|/g,'|')));const head=cells(rows[0]),body=rows.slice(2).map(cells);
+   tbls.push(`<div class="mdtable"><table><thead><tr>${head.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${body.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);ls.push(`\u0002T${tbls.length-1}\u0002`)}else ls.push(ls0[i])}
+ src=ls.join('\n');
  const cl=()=>{if(lt){h+=`</${lt}>`;lt=''}},fl=()=>{if(imgs.length){h+=mosaic(imgs);imgs=[]}},open=t=>{if(lt!==t){cl();h+=`<${t}>`;lt=t}};
  for(const l of src.split('\n')){
   if(code!==null){if(/^```/.test(l)){h+=`<pre class="mdcode"><code>${esc(code.join('\n'))}</code></pre>`;code=null}else code.push(l);continue}
   if(/^```/.test(l)){fl();cl();code=[];continue}
   if(m=l.match(IMGRE)){cl();imgs.push(m[1]);continue}
   if(!l.trim()&&imgs.length)continue;fl();
+  if(m=l.match(/^\u0002T(\d+)\u0002$/)){cl();h+=tbls[+m[1]];continue}
+  if(m=l.match(/^!\[([^\]]*)\]\((https:\/\/[^)\s]+)\)\s*$/)){cl();h+=`<figure class="mdfig"><img src="${esc(m[2])}" alt="${esc(m[1])}" loading="lazy">${m[1]?`<figcaption>${il(m[1])}</figcaption>`:''}</figure>`;continue}
   if(m=l.match(LOCRE)){cl();h+=`<p class="jloc">${sym('map-pin')}<span>${il(m[1])}</span></p>`}
   else if(m=l.match(/^(#{1,6}) (.*)/)){cl();const n=Math.min(m[1].length,3)+2;h+=`<h${n}>${il(m[2])}</h${n}>`}
   else if(/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l)){cl();h+='<hr>'}
@@ -2568,7 +2576,9 @@ const noteChips=k=>{const f=readNote(FS[k]).fm,c=f.categories||[],t=f.tags||[];i
 const focusNew=()=>{const el=$(CFG.newNoteFocus==='body'?'nb':'ntitle');if(!el)return;el.focus();const n=el.value.length;try{el.setSelectionRange(n,n)}catch(e){}};
 const sortBar=()=>`<div class="nsort"><span class="meta">Sort</span>${seg('notesSort',[['date','Date created'],['alpha','A–Z']],CFG.notesSort)}</div>`;
 const wlPlain=t=>String(t).replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g,(_,a,b)=>b||a);
-const nItem=k=>{const l=noteLines(k).map(wlPlain),d=noteDate(k);return `<button class="nli ${edN===k?'on':''}" data-act="editN" data-k="${esc(k)}" data-note="${esc(k)}"><b>${esc(wlPlain(noteTitle(k)))}</b><span class="meta">${d?fmt(d):esc(k.replace(/^[^/]+\//,'').slice(0,-3))}${l.length>1?' · '+esc(l.slice(1).join(' ').slice(0,80)):''}</span></button>`};
+// Note previews: Markdown links, pictures and marks as plain text
+const mdPlain=t=>wlPlain(t).replace(/!\[[^\]]*\]\([^)]*\)/g,'').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/[*_`>#~]+/g,'').replace(/\s+/g,' ').trim();
+const nItem=k=>{const l=noteLines(k).map(wlPlain),d=noteDate(k);return `<button class="nli ${edN===k?'on':''}" data-act="editN" data-k="${esc(k)}" data-note="${esc(k)}"><b>${esc(wlPlain(noteTitle(k)))}</b><span class="meta">${d?fmt(d):esc(k.replace(/^[^/]+\//,'').slice(0,-3))}${l.length>1?' · '+esc(mdPlain(l.slice(1).join(' ')).slice(0,80)):''}</span></button>`};
 const arch=()=>nmode==='archive';
 const notePanel=ks=>{const p=ks.filter(isPinned),o=ks.filter(k=>!isPinned(k)),lab=t=>`<p class="meta nlab">${t}</p>`;
  return `<div class="npanel${!edN&&!nNew?' noed':''}"><aside class="nlist"><span class="sbox secsearch"><input id="q" placeholder="Search notes" value="${esc(q)}">${q?`<button class="sclr" data-act="sclr" data-for="q" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span>${arch()?'':'<button class="g" data-act="newN">+ New note</button>'}${sortBar()}
@@ -2581,10 +2591,10 @@ const catLast=ks=>ks.map(noteDate).filter(Boolean).sort().pop()||'';
 const catCover=(name,n,big)=>`<span class="ccov catcov ${big?'big':''}" style="--cc:${vivid(catColor(name))}"><span class="catcovi">${catIco(name)}</span>${n?`<span class="cbadge">${n}</span>`:''}</span>`;
 const catCard=c=>{const l=catLast(c.keys);return `<button class="ccard catcard" data-act="openCat" data-v="${esc(c.name)}" data-cat="${esc(c.name)}">${catCover(c.name,c.keys.length)}<b data-notr>${esc(c.name)}</b><span class="meta">${c.keys.length} note${c.keys.length===1?'':'s'}${l?' · '+fmt(l,{month:'short',day:'numeric'}):''}</span></button>`};
 // A note as a small page: its title and first lines on a paper-like cover, the date under it.
-const noteCard=k=>{const l=noteLines(k).map(wlPlain),d=noteDate(k),pv=l.slice(1).join(' ').replace(/[#*_>`~\[\]]/g,'').trim().slice(0,220);
+const noteCard=k=>{const l=noteLines(k).map(wlPlain),d=noteDate(k),pv=mdPlain(l.slice(1).join(' ')).slice(0,220);
  return `<button class="ccard ncv" data-act="openNote" data-k="${esc(k)}" data-note="${esc(k)}"><span class="ncvp">${isPinned(k)?`<span class="cnpin">${sym('push-pin')}</span>`:''}<b>${esc(noteTitle(k))}</b><span>${esc(pv)}</span></span><span class="meta">${isJE(k)?'Journal · ':''}${d?fmt(d):''}</span></button>`};
 // Each note is a grouped row: title (with a pin when pinned), a line of its text, the date and a chevron.
-const cnRow=k=>{const l=noteLines(k).map(wlPlain),d=noteDate(k),pv=l.slice(1).join(' ').replace(/[#*_>`~\[\]]/g,'').trim().slice(0,140);
+const cnRow=k=>{const l=noteLines(k).map(wlPlain),d=noteDate(k),pv=mdPlain(l.slice(1).join(' ')).slice(0,140);
  return `<button class="lrow cnrow" data-act="openNote" data-k="${esc(k)}" data-note="${esc(k)}"><span class="cnt"><b>${isPinned(k)?`<span class="cnpin" title="Pinned">${sym('push-pin')}</span>`:''}${esc(noteTitle(k))}</b>${pv?`<span class="meta">${esc(pv)}</span>`:''}</span>${isJE(k)?'<span class="cntag">Journal</span>':''}<span class="meta cnd">${d?fmt(d):''}</span><span class="lrch" aria-hidden="true">›</span></button>`};
 const catView=()=>{const ix=allCats();
  if(selCat){const e=ix.get(selCat.toLowerCase()),ks=e?e.keys.slice().sort((a,b)=>alpha(noteTitle(a),noteTitle(b))):[];
@@ -3061,7 +3071,7 @@ const WIKI_CLIENT_ID='';
 const wikiHost=()=>/^[a-z-]+\.wikipedia\.org$/.test(CFG.wikiHost||'')?CFG.wikiHost:(CFG.lang==='es'?'es.wikipedia.org':'en.wikipedia.org');
 const wikiOn=()=>!!CFG.wikiToken;
 function wkApp(){return !!TAURI}// the app (not the web app): calls go through its Rust side
-let WP={lists:null,ent:{},sum:{},user:'',busy:false,err:'',list:null,wl:null,signing:false,q:'',adding:false};
+let WP={lists:null,ent:{},sum:{},user:'',busy:false,err:'',list:null,wl:null,signing:false,q:'',adding:false,read:null,savingK:'',bulk:null};
 const wkRR=()=>{if(view==='files'&&stTab==='wiki')rerenderKeep()};
 async function wikiRaw(url,method,form,token){const t=await TAURI.invoke('wiki_call',{url,method,form:Object.fromEntries(Object.entries(form||{}).map(([k,v])=>[k,String(v)])),token:token||null});try{return JSON.parse(t)}catch(e){throw new Error('Wikipedia sent something unexpected')}}
 // Signed in with Wikipedia: the access token is renewed with the refresh token a minute before it runs out.
@@ -3114,16 +3124,67 @@ ${WIKI_CLIENT_ID?`<div class="row" style="margin:0 0 14px"><button class="b" dat
 <div class="row" style="margin:8px 0 0"><input id="wktok" type="password" placeholder="Access token" autocomplete="off" aria-label="Wikipedia access token" style="flex:1 1 260px"><button class="b" data-act="wkToken">Connect</button></div></details>
 ${WP.err?`<p class="meta mirerr">${esc(WP.err)}</p>`:''}</section>`;
  if(WP.lists===null&&!WP.busy&&!WP.err)setTimeout(wikiLoad,0);
+ if(WP.read)return wikiReader();
+ const notes=wikiNoteMap();
  const ls=WP.lists||[],cur=WP.list,lname=l=>l.default?'Saved':l.name,q=fold(WP.q.trim());
  const chips=`<div class="wkchips">${ls.map(l=>`<button class="chip ${cur===l.id?'on':''}" data-act="wkList" data-val="${l.id}">${esc(lname(l))}${WP.ent[l.id]?` <span class="meta">${WP.ent[l.id].length}</span>`:''}</button>`).join('')}<button class="chip ${cur==='watch'?'on':''}" data-act="wkList" data-val="watch">${uiIco('eye','👁')} Watchlist</button></div>`;
  let body;
  if(cur==='watch'){const wl=(WP.wl||[]).filter(x=>!q||fold(x.title+' '+(x.comment||'')+' '+x.user).includes(q));
   body=WP.wl===null?'<p class="meta">Loading…</p>':wl.length?`<div class="wkwl">${wl.map(x=>{const d=(x.newlen||0)-(x.oldlen||0);return `<button class="wkwlrow" data-act="wkOpen" data-val="${esc(`https://${wikiHost()}/wiki/${encodeURIComponent(x.title.replace(/ /g,'_'))}`)}"><span class="wkwlt"><b data-notr>${esc(x.title)}</b><span class="meta" data-notr>${esc(x.user||'')}${x.comment?' · '+esc(x.comment.slice(0,120)):''}</span></span><span class="wkwlm"><span class="${d>0?'wkplus':d<0?'wkminus':'meta'}">${d>0?'+':''}${d}</span><span class="meta">${nAgo(Date.parse(x.timestamp))}</span></span></button>`}).join('')}</div>`:`<p class="empty">${q?'Nothing matches.':'No recent changes to the pages you watch on '+esc(wikiHost())+'.'}</p>`}
  else{const es=(WP.ent[cur]||[]).filter(e=>{if(!q)return true;const s=WP.sum[e.project+'|'+e.title]||{};return fold(e.title+' '+(s.desc||'')).includes(q)});
-  body=!WP.ent[cur]?'<p class="meta">Loading…</p>':es.length?`<div class="wkgrid">${es.map(e=>{const s=WP.sum[e.project+'|'+e.title]||{},lg=wkLang(e.project);return `<article class="wkcard"><button class="wkimg" data-act="wkOpen" data-val="${esc(s.url||wkUrl(e))}" aria-label="Open ${esc(e.title)}">${s.img?`<img src="${esc(s.img)}" alt="" loading="lazy">`:uiIco('article','📄')}</button><div class="wktx"><button class="wkt" data-act="wkOpen" data-val="${esc(s.url||wkUrl(e))}"><b data-notr>${esc(e.title)}</b></button>${s.desc?`<span class="meta wkdesc" data-notr>${esc(s.desc)}</span>`:''}${s.ext?`<p class="wkext" data-notr>${esc(s.ext)}</p>`:''}<div class="wkacts"><span class="meta">${lg&&lg!==wikiHost().split('.')[0]?`<span class="wklang">${esc(lg)}</span> · `:''}${e.created?fmt(String(e.created).slice(0,10)):''}</span><span class="sp"></span><button class="cx rbtn" data-act="wkLater" data-val="${esc(e.project+'|'+e.title)}" title="Read later" aria-label="Read later">${uiIco('bookmark-simple','🔖')}</button><button class="cx rbtn" data-act="wkDel" data-val="${e.id}" title="Remove from this list" aria-label="Remove from this list">${lineIco('M6 6l12 12M18 6L6 18')}</button></div></div></article>`}).join('')}</div>`:`<p class="empty">${q?'Nothing matches.':'This list is empty. Save an article above, or with Save on Wikipedia.'}</p>`}
+  body=!WP.ent[cur]?'<p class="meta">Loading…</p>':es.length?`<div class="wkgrid">${es.map(e=>{const s=WP.sum[e.project+'|'+e.title]||{},lg=wkLang(e.project);return `<article class="wkcard"><button class="wkimg" data-act="wkRead" data-val="${esc(e.project+'|'+e.title)}" aria-label="Read ${esc(e.title)}">${s.img?`<img src="${esc(s.img)}" alt="" loading="lazy">`:uiIco('article','📄')}</button><div class="wktx"><button class="wkt" data-act="wkRead" data-val="${esc(e.project+'|'+e.title)}"><b data-notr>${esc(e.title)}</b></button>${s.desc?`<span class="meta wkdesc" data-notr>${esc(s.desc)}</span>`:''}${s.ext?`<p class="wkext" data-notr>${esc(s.ext)}</p>`:''}<div class="wkacts"><span class="meta">${lg&&lg!==wikiHost().split('.')[0]?`<span class="wklang">${esc(lg)}</span> · `:''}${e.created?fmt(String(e.created).slice(0,10)):''}</span><span class="sp"></span>${notes[wkUrl(e)]?`<button class="cx rbtn on" data-act="wkNote" data-val="${esc(notes[wkUrl(e)])}" title="Saved in Notes: open it" aria-label="Open the note">${uiIco('note','📝')}</button>`:`<button class="cx rbtn" data-act="wkSaveC" data-val="${esc(e.project+'|'+e.title)}" title="Save as note" aria-label="Save as note" ${WP.savingK===e.project+'|'+e.title?'disabled':''}>${uiIco('download-simple','⬇')}</button>`}<button class="cx rbtn" data-act="wkLater" data-val="${esc(e.project+'|'+e.title)}" title="Read later" aria-label="Read later">${uiIco('bookmark-simple','🔖')}</button><button class="cx rbtn" data-act="wkDel" data-val="${e.id}" title="Remove from this list" aria-label="Remove from this list">${lineIco('M6 6l12 12M18 6L6 18')}</button></div></div></article>`}).join('')}</div>`:`<p class="empty">${q?'Nothing matches.':'This list is empty. Save an article above, or with Save on Wikipedia.'}</p>`}
  return `<section class="wkhead"><div class="head" style="margin:0 0 10px;align-items:center"><h2 class="h2i" style="margin:0">${uiIco('book-open','📖')}<span data-notr>${esc(WP.user||'Wikipedia')}</span> <span class="meta" style="font-weight:400" data-notr>· ${esc(wikiHost())}</span></h2><span class="row" style="margin:0;gap:6px"><button class="g" data-act="wkRefresh" ${WP.busy?'disabled':''}>${WP.busy?'Loading…':'Refresh'}</button><button class="x" data-act="wkOut">Disconnect</button></span></div>
-${chips}${cur!=='watch'?`<div class="row wkadd"><input id="wkadd" placeholder="Save an article: a title, es:Título or a Wikipedia link" aria-label="Save an article to this list"><button class="g" data-act="wkAdd" ${WP.adding?'disabled':''}>${WP.adding?'Saving…':'Save'}</button></div>`:''}
+${chips}${cur!=='watch'&&(WP.ent[cur]||[]).length?`<div class="row" style="margin:0 0 8px"><button class="g" data-act="wkSaveAll" ${WP.bulk?'disabled':''}>${WP.bulk?`Saving ${WP.bulk.n} of ${WP.bulk.t}…`:'Save all as notes'}</button>${WP.bulk?'<button class="x" data-act="wkStopAll">Stop</button>':''}</div>`:''}${cur!=='watch'?`<div class="row wkadd"><input id="wkadd" placeholder="Save an article: a title, es:Título or a Wikipedia link" aria-label="Save an article to this list"><button class="g" data-act="wkAdd" ${WP.adding?'disabled':''}>${WP.adding?'Saving…':'Save'}</button></div>`:''}
 <span class="sbox secsearch" style="margin-top:8px"><input id="wkq" value="${esc(WP.q)}" placeholder="Filter" aria-label="Filter"></span>${WP.err?`<p class="meta mirerr">${esc(WP.err)}</p>`:''}</section><section>${body}</section>`}
+/* Saving and reading articles. An article (Wikipedia's HTML) becomes Markdown: text, headings, lists, tables, quotes,
+   pictures (online) and links, without references, edit links, navigation boxes, infoboxes or the reference sections.
+   Saved, it's a note in Notes (category Wikipedia, "source:" its address, the main picture kept in attachments, a
+   CC BY-SA attribution line, and a "My notes" section that updating keeps). The reader shows the saved note when
+   there is one, so it reads offline; otherwise the article as fetched. */
+const WK_DROP_SEC=/^(references|notes|citations|footnotes|sources|bibliography|external links|further reading|referencias|notas|bibliografía|enlaces externos|fuentes|lecturas adicionales|citas|notas y referencias)$/i;
+function wikiMd(html,project){const b=new DOMParser().parseFromString(html,'text/html').body;
+ b.querySelectorAll('style,link,script,meta,sup.mw-ref,sup.reference,.mw-ref,.mw-editsection,.navbox,.navbox-styles,.metadata,.noprint,.mw-empty-elt,.infobox,.sidebar,.ambox,.hatnote,.reflist,.mw-references-wrap,ol.references,.shortdescription,.authority-control,.portalbox,.mbox-small').forEach(x=>x.remove());
+ b.querySelectorAll('section').forEach(sec=>{const h=sec.querySelector(':scope>h2,:scope>h3,:scope>div>h2');if(h&&WK_DROP_SEC.test(h.textContent.trim()))sec.remove()});
+ const abs=h=>!h?'':h.startsWith('./')?`${project}/wiki/${h.slice(2)}`:h.startsWith('//')?'https:'+h:/^https?:/.test(h)?h:h.startsWith('/wiki/')?project+h:'';
+ const inl=n=>{let o='';for(const c of n.childNodes){if(c.nodeType===3){o+=c.nodeValue.replace(/\s+/g,' ');continue}if(c.nodeType!==1)continue;const t=c.tagName;
+   if(c.classList.contains('mwe-math-element')){const a=c.querySelector('img[alt]');o+=a?'`'+a.getAttribute('alt').trim()+'`':'';continue}
+   if(t==='A'){const x=inl(c).trim(),u=abs(c.getAttribute('href'));o+=u&&x?`[${x.replace(/[[\]]/g,'')}](${u.replace(/\(/g,'%28').replace(/\)/g,'%29').replace(/ /g,'_')})`:x}
+   else if(t==='B'||t==='STRONG'){const x=inl(c).trim();o+=x?`**${x}**`:''}
+   else if(t==='I'||t==='EM'){const x=inl(c).trim();o+=x?`*${x}*`:''}
+   else if(t==='BR')o+=' ';else if(t==='CODE')o+='`'+c.textContent+'`';else if(t==='IMG'||t==='STYLE')continue;else o+=inl(c)}return o};
+ const out=[],flat=s=>s.replace(/\s+/g,' ').trim(),para=s=>{s=flat(s);if(s)out.push(s,'')};
+ const img=f=>{const im=f.querySelector('img');if(!im)return;let src=im.getAttribute('src')||'';if(src.startsWith('//'))src='https:'+src;if(!/^https:\/\//.test(src))return;const cap=f.querySelector('figcaption');out.push(`![${cap?flat(cap.textContent).replace(/[[\]]/g,''):''}](${src})`,'')};
+ const list=(l,d)=>{let i=1;for(const li of l.children){if(li.tagName!=='LI')continue;const sub=[...li.children].filter(x=>x.tagName==='UL'||x.tagName==='OL');sub.forEach(x=>x.remove());const tx=flat(inl(li));if(tx)out.push('  '.repeat(d)+(l.tagName==='OL'?`${i++}. `:'- ')+tx);sub.forEach(x=>list(x,d+1))}if(!d)out.push('')};
+ const table=tb=>{if(tb.querySelector('table'))return blocks(tb);const rows=[...tb.querySelectorAll('tr')].map(tr=>[...tr.children].filter(c=>c.tagName==='TH'||c.tagName==='TD').map(c=>flat(inl(c)).replace(/\|/g,'\\|'))).filter(r=>r.length);const w=Math.max(0,...rows.map(r=>r.length));if(!w)return;
+  rows.forEach(r=>{while(r.length<w)r.push('')});const cap=tb.querySelector('caption');if(cap)para('**'+flat(inl(cap))+'**');out.push('| '+rows[0].join(' | ')+' |','|'+' --- |'.repeat(w),...rows.slice(1).map(r=>'| '+r.join(' | ')+' |'),'')};
+ const blocks=n=>{for(const c of [...n.children]){const t=c.tagName,ty=c.getAttribute('typeof')||'';
+   if(/^H[2-6]$/.test(t)){const x=flat(inl(c));if(x)out.push('#'.repeat(+t[1])+' '+x,'')}
+   else if(t==='P')para(inl(c));else if(t==='UL'||t==='OL')list(c,0);else if(t==='TABLE')table(c);
+   else if(t==='FIGURE'||/mw:File/.test(ty))img(c);
+   else if(t==='BLOCKQUOTE'){const x=flat(inl(c));if(x)out.push('> '+x,'')}
+   else if(t==='DL'){for(const d of c.children){const x=flat(inl(d));if(x)out.push(d.tagName==='DT'?`**${x}**`:x)}out.push('')}
+   else if(t==='PRE')out.push('```',c.textContent.replace(/\n+$/,''),'```','');
+   else if(t==='SECTION'||t==='DIV'||t==='HEADER'||t==='MAIN'||t==='ARTICLE')blocks(c);else para(inl(c))}};
+ blocks(b);return out.join('\n').replace(/\n{3,}/g,'\n\n').trim()}
+async function wikiHtml(e){return TAURI.invoke('wiki_call',{url:`${e.project}/api/rest_v1/page/html/${encodeURIComponent(e.title.replace(/ /g,'_'))}`,method:'GET',form:{},token:null})}
+// Notes saved from Wikipedia, by article address
+function wikiNoteMap(){const m={};for(const k of keys('notes/')){const x=(FS[k]||'').match(/^source: (https:\/\/[a-z-]+\.wikipedia\.org\/wiki\/\S+)\s*$/m);if(x)m[x[1]]=k}return m}
+async function wikiSaveNote(e){const url=wkUrl(e),old=wikiNoteMap()[url],key=e.project+'|'+e.title,s=WP.sum[key]||{},text=wikiMd(await wikiHtml(e),e.project);
+ const on=old?readNote(FS[old]):null,mine=on?(on.body.split(/\n## My notes\n/)[1]??'\n'):'\n';
+ let pic=on&&(on.body.match(/^!\[\]\(\.\.\/attachments\/[^)\s]+\)$/m)||[])[0]||'';
+ if(!pic&&s.img)try{const n=await saveCover(s.img);if(n)pic=`![](../attachments/${n})`}catch(err){}
+ const body=`# ${e.title}\n\n${pic?pic+'\n\n':''}${s.desc?`*${s.desc}*\n\n`:''}${text}\n\n---\n\nFrom [Wikipedia](${url}) · CC BY-SA 4.0 · saved ${TD()}\n\n## My notes\n${mine}`;
+ const k=old||noteKeyFor('notes/',e.title,TD());FS[k]=writeNote({fm:on?{...on.fm,saved:TD()}:{created:TD(),categories:['Wikipedia'],source:url,wiki:wkLang(e.project),saved:TD()},body});save();return k}
+async function wikiSaveDo(e,quiet){if(!e)return;WP.savingK=e.project+'|'+e.title;wkRR();try{const had=!!wikiNoteMap()[wkUrl(e)],k=await wikiSaveNote(e);if(!quiet)toast(had?`Updated “${e.title}”`:`Saved “${e.title}” in Notes`);return k}catch(err){toast('Couldn’t save it: '+(err&&err.message||err))}finally{WP.savingK='';wkRR()}}
+async function wikiSaveAll(){const es=WP.ent[WP.list]||[],map=wikiNoteMap(),todo=es.filter(e=>!map[wkUrl(e)]);if(!todo.length){toast('Every article in this list is already a note');return}
+ WP.bulk={n:0,t:todo.length};wkRR();for(const e of todo){if(!WP.bulk)break;await wikiSaveDo(e,true);WP.bulk.n++;wkRR()}const n=WP.bulk?WP.bulk.n:0;WP.bulk=null;wkRR();toast(`Saved ${n} article${n===1?'':'s'} in Notes`)}
+// The reader: the saved note when there is one (works offline), otherwise the article fetched now.
+async function wikiRead(e){WP.read={e,text:null,err:''};wkRR();window.scrollTo(0,0);const k=wikiNoteMap()[wkUrl(e)];
+ if(k){WP.read.text=readNote(FS[k]).body;WP.read.k=k;wkRR();return}
+ try{const s=WP.sum[e.project+'|'+e.title]||{};WP.read.text=`# ${e.title}\n\n${s.desc?`*${s.desc}*\n\n`:''}`+wikiMd(await wikiHtml(e),e.project)}catch(err){WP.read.err=String(err&&err.message||err)}wkRR()}
+function wikiReader(){const R=WP.read,e=R.e,url=wkUrl(e),k=wikiNoteMap()[url],busy=WP.savingK===e.project+'|'+e.title;
+ return `<section class="wkreader"><div class="head" style="margin:0 0 6px;align-items:center"><button class="g" data-act="wkBack">${lineIco('M15 18l-6-6 6-6')}Back</button><span class="row" style="margin:0;gap:6px">${k?`<button class="g" data-act="wkNote" data-val="${esc(k)}">Open in Notes</button><button class="g" data-act="wkSaveR" ${busy?'disabled':''}>${busy?'Updating…':'Update'}</button>`:`<button class="b" data-act="wkSaveR" ${busy?'disabled':''}>${busy?'Saving…':'Save as note'}</button>`}<button class="x" data-act="wkOpen" data-val="${esc(url)}">Wikipedia ${sym('arrow-square-out')}</button></span></div>
+${k?`<p class="meta" style="margin:0 0 8px">${uiIco('check','✓')} Saved in Notes: you’re reading your copy, which works offline.</p>`:''}${R.err?`<p class="meta mirerr">${esc(R.err)}</p>`:R.text===null?'<p class="meta">Loading the article…</p>':`<div class="md mdview wkread">${md(R.text)}</div>`}</section>`}
 async function wkAddDo(){const i=$('wkadd'),p=wkParse(i&&i.value);if(!p||WP.list==null||WP.list==='watch')return;WP.adding=true;wkRR();
  try{await wapi({action:'readinglists',command:'createentry',list:WP.list,project:p.project,title:p.title,token:await wkCsrf()},1);toast(`Saved “${p.title}”`);await wikiEntries(WP.list)}
  catch(e){toast(String(e&&e.message||e))}finally{WP.adding=false;wkRR();const n=$('wkadd');if(n)n.value=''}}
@@ -3653,7 +3714,7 @@ function weekCard(x,d){const ws=weekStart(d),t=TD(),e=esc(x.id),st=hStats(x),ws2
 ${hYear.has(x.id)?hHeat(x):''}<div class="row" style="margin:6px 0 0"><button class="x" data-act="hYearT" data-k="${e}" aria-pressed="${hYear.has(x.id)}">${hYear.has(x.id)?'Hide year':'Year'}</button><button class="x" data-act="editH" data-k="${e}">Edit</button><button class="x" data-act="delH" data-k="${e}">${armed==='habit:'+x.id?'Click again to delete':'Delete'}</button></div></section>`}
 /* ---------- calendar day: everything created on or relevant to a date ---------- */
 const sub=t=>`<p class="meta" style="margin:18px 0 4px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:12px">${t}</p>`;
-const noteLines=k=>stripFM(FS[k]).split('\n').filter(l=>l.trim());
+const noteLines=k=>stripFM(FS[k]).split('\n').filter(l=>l.trim()&&!/^!\[[^\]]*\]\([^)]*\)\s*$/.test(l));// picture lines aren't titles or previews
 const habitItem=(x,d)=>{const v=x.log[d],wk=x.period==='weekly',wv=wk?weekVal(x,weekStart(d)):0,r=wk?(weekOk(x,weekStart(d))?true:x.cmp==='atleast'?null:false):hOk(x,d),e=esc(x.id);
   const ctl=wk&&x.kind==='yesno'?`<button class="hcheck ${v==='yes'?'on':''}" data-act="hChk" data-k="${e}" data-d="${d}" aria-pressed="${v==='yes'}"><i>✓</i>${v==='yes'?'Done':'Mark as done'}${d===TD()?' today':''}</button>`
    :x.kind==='yesno'
@@ -4811,6 +4872,12 @@ else if(a==='wkOpen'){openLink(b.dataset.val);return}
 else if(a==='wkAdd'){wkAddDo();return}
 else if(a==='wkDel'){wkDelDo(b.dataset.val);return}
 else if(a==='wkLater'){wkLaterDo(b.dataset.val);return}
+else if(a==='wkRead'||a==='wkSaveC'){const [p,...t]=b.dataset.val.split('|'),e=(WP.ent[WP.list]||[]).find(x=>x.project===p&&x.title===t.join('|'))||{project:p,title:t.join('|')};if(a==='wkRead')wikiRead(e);else wikiSaveDo(e);return}
+else if(a==='wkSaveR'){const e=WP.read&&WP.read.e;wikiSaveDo(e).then(k=>{if(k&&WP.read&&WP.read.e===e){WP.read.text=readNote(FS[k]).body;WP.read.k=k;wkRR()}});return}
+else if(a==='wkBack'){WP.read=null}
+else if(a==='wkNote'){const k=b.dataset.val;if(FS[k]){WP.read=null;view='notes';nmode='notes';edN=k;ND=null;nViewK=k;nView=true;window.scrollTo(0,0)}}
+else if(a==='wkSaveAll'){wikiSaveAll();return}
+else if(a==='wkStopAll'){WP.bulk=null;return}
 else if(a==='stFavF'){stFavF=!stFavF}
 else if(a==='rlDone'){const l=stRead('links'),x=l.find(y=>y.url===b.dataset.val);if(x){x.later=false;stWrite('links',l);toast('Marked as read')}}
 else if(a==='stFolderSet'){const v2=b.dataset.val;stFolder=v2===''?null:v2}

@@ -1177,7 +1177,7 @@ async fn ra_api(endpoint: String, params: BTreeMap<String, String>) -> Result<St
 }
 
 /// Wikipedia (Storage → Wikipedia): the person's reading lists and watchlist through the Action API, article
-/// summaries, and the OAuth 2.0 token exchange. Only Wikipedia sites and these three paths are allowed; `token` is the
+/// summaries and full articles (HTML, to save as notes), and the OAuth 2.0 token exchange. Only Wikipedia sites and these three paths are allowed; `token` is the
 /// person's access token (sent as a Bearer header, never stored here). `form` is sent as the query for GET and as the
 /// body for POST. Error answers come back as their JSON body so the app can show Wikipedia's message.
 #[tauri::command]
@@ -1186,7 +1186,10 @@ async fn wiki_call(url: String, method: String, form: BTreeMap<String, String>, 
     let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
     let host_ok = (host.ends_with(".wikipedia.org") || host == "meta.wikimedia.org")
         && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
-    let path_ok = path == "/w/api.php" || path == "/w/rest.php/oauth2/access_token" || path.starts_with("/api/rest_v1/page/summary/");
+    let path_ok = path == "/w/api.php"
+        || path == "/w/rest.php/oauth2/access_token"
+        || path.starts_with("/api/rest_v1/page/summary/")
+        || path.starts_with("/api/rest_v1/page/html/");
     if !host_ok || !path_ok {
         return Err(format!("Refusing to call {url:?}"));
     }
