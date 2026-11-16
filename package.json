@@ -1,7 +1,7 @@
 {
   "name": "prodify",
   "private": true,
-  "version": "1.21.7",
+  "version": "1.22.0",
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev"
