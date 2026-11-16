@@ -1189,7 +1189,8 @@ async fn wiki_call(url: String, method: String, form: BTreeMap<String, String>, 
     let path_ok = path == "/w/api.php"
         || path == "/w/rest.php/oauth2/access_token"
         || path.starts_with("/api/rest_v1/page/summary/")
-        || path.starts_with("/api/rest_v1/page/html/");
+        || path.starts_with("/api/rest_v1/page/html/")
+        || path.starts_with("/api/rest_v1/feed/featured/");
     if !host_ok || !path_ok {
         return Err(format!("Refusing to call {url:?}"));
     }

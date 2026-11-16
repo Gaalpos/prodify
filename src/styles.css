@@ -3048,3 +3048,12 @@ body.mpon #app:not(.nav-top) nav{padding-bottom:24px!important}
 .rbtn.on{color:var(--ac)}
 .wkcard{cursor:pointer;transition:border-color .15s,background .15s}.wkcard:hover{border-color:color-mix(in srgb,var(--ink) 22%,var(--line));background:color-mix(in srgb,var(--ink) 3%,var(--sf))}
 .mdfigb{all:unset;cursor:zoom-in;display:block}.mdfigb img{max-width:100%;border-radius:10px;display:block;transition:opacity .15s}.mdfigb:hover img{opacity:.9}
+/* Home → Wikipedia to read */
+.wkhome{display:flex;flex-direction:column;gap:2px}
+.wkhrow{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:12px;align-items:center;padding:7px 6px;border-radius:10px}
+.wkhrow:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.wkhimg{flex:none;width:58px;height:58px;border-radius:9px;overflow:hidden;display:grid;place-items:center;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--mut)}
+.wkhimg img{width:100%;height:100%;object-fit:cover}.wkhimg .sym{width:22px;height:22px}
+.wkhtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.wkhtx b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wkhtx .meta{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wkhk{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}.wkhk.tfa{color:#e0a63a}.wkhk.saved{color:var(--ac)}
