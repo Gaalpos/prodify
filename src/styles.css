@@ -3069,3 +3069,4 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .wkseg .sym{width:15px;height:15px}
 .wksn{font-size:.82em;opacity:.6;font-weight:600}
 .wkmore{display:flex;justify-content:center;margin-top:14px}.wkmore .g{display:inline-flex;align-items:center;gap:6px}.wkmore .sym{width:15px;height:15px}
+.hspc{flex:none;pointer-events:none}

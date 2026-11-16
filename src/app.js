@@ -988,8 +988,9 @@ const hcSec=id=>id.startsWith('cc:')?'collections':id.startsWith('tc:')?'tasks':
 // the board starts from the Columns colors until one is changed there.
 const hcKey=()=>boardMode()?'boardColors':'homeColors',hcMap=()=>(boardMode()&&CFG.boardColors?CFG.boardColors:CFG.homeColors)||{};
 const hcOwn=id=>hcMap()[id]||'',hcColor=id=>hcOwn(id)||secColor(hcSec(id));
-const homeCtx=()=>{const id=ctxK.slice(3),own=hcOwn(id),col=hcColor(id);
- return `<p class="ctxlab">Card color</p><div class="ctxsw">${LCOLORS.map(c=>`<button class="lsw ${own===c?'on':''}" data-ctx="hccol" data-v="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${own===c}"></button>`).join('')}${swCustom(own&&!LCOLORS.includes(own)?own:'',`data-homecolor="${esc(id)}"`,'lsw')}</div>${own?'<button role="menuitem" data-ctx="hcreset">Default color</button>':''}<hr class="ctxhr">${id==='tasks'&&userLists().length?`<p class="ctxlab">New tasks go to</p>${[{id:'',name:'No list'},...userLists()].map(l=>`<button role="menuitemradio" aria-checked="${htDefList()===l.id}" data-ctx="hctl" data-v="${esc(l.id)}"><span class="ctxchk">${htDefList()===l.id?'✓':''}</span><span data-notr>${esc(l.name)}</span></button>`).join('')}<hr class="ctxhr">`:''}${id==='weather'?`<p class="ctxlab">Clock style</p>${CLOCKS.map(([v,l])=>`<button role="menuitemradio" aria-checked="${clockSt()===v}" data-ctx="hcclk" data-v="${v}"><span class="ctxchk">${clockSt()===v?'✓':''}</span>${l}</button>`).join('')}<hr class="ctxhr">`:''}${id==='weather'?`<button role="menuitemcheckbox" class="ctxtog" aria-checked="${CFG.wxShow!==false}" data-ctx="hcwx"><span>Show weather</span><span class="sw ${CFG.wxShow!==false?'on':''}" aria-hidden="true"><i></i></span></button><hr class="ctxhr">`:''}<button role="menuitem" class="danger" data-ctx="hchide">Hide this card</button>`};
+const homeCtx=()=>{const id=ctxK.slice(3),own=hcOwn(id),col=hcColor(id),spn=Math.max(1,+((CFG.homeSpan||{})[id])||1);
+ const widthH=!boardMode()&&HOMEN>1?`<p class="ctxlab">Width</p>${Array.from({length:HOMEN},(_,i)=>i+1).map(v=>`<button role="menuitemradio" aria-checked="${Math.min(spn,HOMEN)===v}" data-ctx="hcspan" data-v="${v}"><span class="ctxchk">${Math.min(spn,HOMEN)===v?'✓':''}</span>${v===1?'1 column':v===HOMEN?'Full width':v+' columns'}</button>`).join('')}<hr class="ctxhr">`:'';
+ return `${widthH}<p class="ctxlab">Card color</p><div class="ctxsw">${LCOLORS.map(c=>`<button class="lsw ${own===c?'on':''}" data-ctx="hccol" data-v="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${own===c}"></button>`).join('')}${swCustom(own&&!LCOLORS.includes(own)?own:'',`data-homecolor="${esc(id)}"`,'lsw')}</div>${own?'<button role="menuitem" data-ctx="hcreset">Default color</button>':''}<hr class="ctxhr">${id==='tasks'&&userLists().length?`<p class="ctxlab">New tasks go to</p>${[{id:'',name:'No list'},...userLists()].map(l=>`<button role="menuitemradio" aria-checked="${htDefList()===l.id}" data-ctx="hctl" data-v="${esc(l.id)}"><span class="ctxchk">${htDefList()===l.id?'✓':''}</span><span data-notr>${esc(l.name)}</span></button>`).join('')}<hr class="ctxhr">`:''}${id==='weather'?`<p class="ctxlab">Clock style</p>${CLOCKS.map(([v,l])=>`<button role="menuitemradio" aria-checked="${clockSt()===v}" data-ctx="hcclk" data-v="${v}"><span class="ctxchk">${clockSt()===v?'✓':''}</span>${l}</button>`).join('')}<hr class="ctxhr">`:''}${id==='weather'?`<button role="menuitemcheckbox" class="ctxtog" aria-checked="${CFG.wxShow!==false}" data-ctx="hcwx"><span>Show weather</span><span class="sw ${CFG.wxShow!==false?'on':''}" aria-hidden="true"><i></i></span></button><hr class="ctxhr">`:''}<button role="menuitem" class="danger" data-ctx="hchide">Hide this card</button>`};
 // A Home card's opening tag: its color (--cc) and classes added to whatever style/class it already has.
 const hcAttrs=(a,id)=>{const c=hcColor(id),cl=[homeEdit?'dragcard':'',hcOwn(id)?'hcolored':''].filter(Boolean).join(' ');
  a=/style="/.test(a)?a.replace('style="',`style="--cc:${c};`):a+` style="--cc:${c}"`;if(cl)a=/class="/.test(a)?a.replace('class="',`class="${cl} `):a+` class="${cl}"`;return a};
@@ -1255,19 +1256,37 @@ function redraw(){const ids=['jt','jloc','qa0','tt','nb'],vs=ids.map(i=>$(i)&&$(
 // narrow windows get fewer so a column never gets thinner than about 260px.
 // Home columns: 2, 3 or 4, or Auto (the default): 4 when Home is at least 1750 px wide (a full-screen 2K monitor), else 3.
 const homeColsCfg=()=>[2,3,4].includes(+CFG.homeCols)?+CFG.homeCols:'auto';
-function layoutHome(want){const g=document.querySelector&&document.querySelector('.hgrid');if(!g||!g.children.length)return;if(want==='auto')want=g.clientWidth>=1750?4:3;
+/* Card widths (CFG.homeSpan[id], 1–4 columns; Home only): a wide card takes the run of columns where it sits highest,
+   and the columns it covers get a spacer of its height, so the cards around it never overlap. Card heights change
+   (pictures load, lists grow), so with wide cards the layout is redone when one does. */
+let HOMEN=3,homeRO=null,homeRT=null;
+function layoutHome(want){const g=document.querySelector&&document.querySelector('.hgrid');if(!g||!g.children.length)return;g.dataset.want=want;if(want==='auto')want=g.clientWidth>=1750?4:3;
  // columns: always the chosen number, however few cards there are (a single card keeps its column's width);
  // fewer only when they don't fit (one full-width column below 700px)
- const cards=[...g.children].filter(c=>!c.hidden),fit=g.clientWidth<700?1:Math.max(1,Math.min(want||3,Math.floor((g.clientWidth+16)/276))),n=fit,cw=(g.clientWidth-16*(n-1))/n;
- cards.forEach(c=>{c.style.flex='none';c.style.width=cw+'px'});
+ [...g.querySelectorAll('.hspc')].forEach(x=>x.remove());
+ // a relayout (already in columns) keeps the cards' first order
+ const cards=(g.querySelector(':scope>.hcol')&&g._order?g._order.filter(c=>g.contains(c)):[...g.children].filter(c=>!c.classList.contains('hcol'))).filter(c=>!c.hidden),fit=g.clientWidth<700?1:Math.max(1,Math.min(want||3,Math.floor((g.clientWidth+16)/276))),n=fit,cw=(g.clientWidth-16*(n-1))/n;
+ g._order=cards;if(view==='today'&&g.closest('#main'))HOMEN=n;
+ const spanOf=c=>view==='today'&&!boardMode()?Math.max(1,Math.min(n,+((CFG.homeSpan||{})[c.dataset.id])||1)):1,sp=cards.map(spanOf),wide=sp.some(x=>x>1);
+ cards.forEach((c,i)=>{c.style.flex='none';c.style.width=(cw*sp[i]+16*(sp[i]-1))+'px'});
  const hts=cards.map(c=>c.offsetHeight),cols=Array.from({length:n},()=>{const el=document.createElement('div');el.className='hcol';return{el,h:0}});
  // Keep cards in their column (CFG.homeFixed): each card goes to the column it was dropped in (CFG.homeColOf, clamped to
  // the column count); cards without one take the shortest column once and keep it.
  const fixed=CFG.homeFixed&&n>1&&view==='today'&&!boardMode();let fx=false;const map=CFG.homeColOf||{};
- cards.forEach((c,i)=>{const id=c.dataset.id;let col;if(fixed){let ci=map[id];if(!(ci>=0)){ci=cols.indexOf(cols.reduce((a,b)=>b.h<a.h?b:a));map[id]=ci;fx=true}col=cols[Math.min(n-1,ci)]}else col=i<n?cols[i]:cols.reduce((a,b)=>b.h<a.h?b:a);
-  c.style.flex='';c.style.width='';col.el.className='hcol';col.el.appendChild(c);col.h+=hts[i]+16});
+ const pad=(col,top)=>{const d=top-col.h;if(d>0){const x=document.createElement('div');x.className='hspc';x.style.marginBottom=(d-16)+'px';col.el.appendChild(x);col.h=top}};
+ cards.forEach((c,i)=>{const id=c.dataset.id,s=sp[i];let j;
+  if(s>1){if(fixed&&map[id]>=0)j=Math.min(n-s,map[id]);else{let best=Infinity;for(let k=0;k+s<=n;k++){const m=Math.max(...cols.slice(k,k+s).map(x=>x.h));if(m<best){best=m;j=k}}}
+   const top=Math.max(...cols.slice(j,j+s).map(x=>x.h));for(let k=j;k<j+s;k++)pad(cols[k],top);
+   c.style.flex='none';c.style.position='relative';c.style.zIndex='1';cols[j].el.appendChild(c);cols[j].h+=hts[i]+16;
+   for(let k=j+1;k<j+s;k++){const x=document.createElement('div');x.className='hspc';x.style.height=hts[i]+'px';cols[k].el.appendChild(x);cols[k].h+=hts[i]+16}
+   if(fixed&&!(map[id]>=0)){map[id]=j;fx=true}return}
+  let col;if(fixed){let ci=map[id];if(!(ci>=0)){ci=cols.indexOf(cols.reduce((a,b)=>b.h<a.h?b:a));map[id]=ci;fx=true}col=cols[Math.min(n-1,ci)]}else col=i<n&&!wide?cols[i]:cols.reduce((a,b)=>b.h<a.h?b:a);
+  c.style.flex='';c.style.width='';c.style.position='';c.style.zIndex='';col.el.className='hcol';col.el.appendChild(c);col.h+=hts[i]+16});
  g.classList.toggle('hfixed',!!fixed);if(fx){CFG.homeColOf=map;saveCfg()}
- g.append(...cols.map(c=>c.el))}
+ [...g.querySelectorAll(':scope>.hcol')].forEach(x=>x.remove());
+ g.append(...cols.map(c=>c.el));
+ // with wide cards, a card changing height redoes the layout (a moment later, once)
+ if(homeRO)homeRO.disconnect();if(wide&&window.ResizeObserver){const seen=new Map(cards.map((c,i)=>[c,hts[i]]));homeRO=new ResizeObserver(es=>{if(es.some(e=>seen.has(e.target)&&Math.abs(e.target.offsetHeight-seen.get(e.target))>2)){clearTimeout(homeRT);homeRT=setTimeout(()=>{const gg=document.querySelector('.hgrid');if(gg&&!document.body.classList.contains('dragging'))layoutHome(gg.dataset.want==='auto'?'auto':+gg.dataset.want||3)},120)}});cards.forEach(c=>homeRO.observe(c))}}
 const ncKey=()=>ncols()+'|'+Math.floor((availW()+16)/276)+'|'+(availW()>=700)+'|'+(availW()>=1750);
 let lastNC=ncKey();
 if(window.addEventListener)window.addEventListener('resize',()=>{const n=ncKey();if(n!==lastNC){lastNC=n;if(view==='notes'||view==='today'||view==='health')redraw()}});
@@ -1676,7 +1695,7 @@ function hbFirst(){const B=HB(),g=document.querySelector('.hgrid'),W=Math.max(90
 /* Home pages, like virtual desktops: Columns and Board each have their own list of pages (CFG.homePages[view] =
    {cur, list:[{name, s}]}). The page on screen keeps using the usual settings (homeOrder, homeOff, homeBoard…);
    switching pages saves those into the page being left (s) and loads the other page's. */
-const HPK={columns:['homeOrder','homeColOf','homeOff','homeColors'],board:['homeBoard','boardOff','boardColors','hbZoom']};
+const HPK={columns:['homeOrder','homeColOf','homeOff','homeColors','homeSpan'],board:['homeBoard','boardOff','boardColors','hbZoom']};
 const hpView=()=>boardMode()?'board':'columns',hpGet=(v=hpView())=>{const P=(CFG.homePages||{})[v];return P&&P.list&&P.list.length?P:{cur:0,list:[{name:CFG.lang==='es'?'Inicio':'Home'}]}};
 const hpPut=(v,P)=>{CFG.homePages={...(CFG.homePages||{}),[v]:P}};
 const hpSnap=v=>{const o={};HPK[v].forEach(k=>{if(CFG[k]!==undefined)o[k]=JSON.parse(JSON.stringify(CFG[k]))});if(v==='board'&&!Array.isArray(o.boardOff))o.boardOff=[...(CFG.homeOff||[])];return o};
@@ -5635,6 +5654,7 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
   render();return}
  if(k&&k.startsWith('bi:')){hbCtxAct(k.slice(3),c.dataset.ctx,c.dataset.v);return}
  if(k&&k.startsWith('hc:')){const id=k.slice(3),a=c.dataset.ctx;closeCtx();const o={...hcMap()};
+  if(a==='hcspan'){const v=+c.dataset.v,m={...(CFG.homeSpan||{})};if(v>1)m[id]=v;else delete m[id];CFG.homeSpan=m;saveCfg();render();return}
   if(a==='hccol')o[id]=c.dataset.v;else if(a==='hcreset')delete o[id];
   else if(a==='hchide'){const hk=homeOffKey();CFG[hk]=[...new Set([...homeOff(),id])];saveCfg();render();toast(boardMode()?'Card hidden on the board. Bring it back from Customize Home':'Card hidden. Bring it back from Customize Home');return}
   else if(a==='hcedit'){homeEdit=true;render();return}
