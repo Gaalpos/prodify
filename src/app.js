@@ -1366,6 +1366,7 @@ const SETS=()=>[
  ['AI question topics','journal questions topic focus friends family partner work money health emotions values growth',topicPick],
  ['Open Prodify on','start startup page home',()=>seg('start',visTabs().filter(t=>t[0]!=='settings').map(t=>[t[0],t[1]]),CFG.start)],
  ['Notes layout','cards panel list notes',()=>seg('notesView',[['cards','Cards'],['panel','Panel']],CFG.notesView)],
+ ['Note side in Panel','notes editor hide hidden show always open panel side',()=>seg('nEdShow',[['always','Always shown'],['open','Only when a note is open']],CFG.nEdShow==='open'?'open':'always')],
  ['Notes sort','order alphabetical date notes',()=>seg('notesSort',[['date','Date created'],['alpha','Alphabetical']],CFG.notesSort)],
  ['Open notes in','view edit mode read notes default',()=>seg('noteOpen',[['edit','Edit mode'],['view','View mode']],CFG.noteOpen||'view')],
  ['Show journal entries in Notes','journal entries notes list mix combine',()=>tog('jInNotes',CFG.jInNotes!==false)],
@@ -2611,10 +2612,20 @@ const wlPlain=t=>String(t).replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g,(_,a,
 const mdPlain=t=>wlPlain(t).replace(/!\[[^\]]*\]\([^)]*\)/g,'').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/[*_`>#~]+/g,'').replace(/\s+/g,' ').trim();
 const nItem=k=>{const l=noteLines(k).map(wlPlain),d=noteDate(k);return `<button class="nli ${edN===k?'on':''}" data-act="editN" data-k="${esc(k)}" data-note="${esc(k)}"><b>${esc(wlPlain(noteTitle(k)))}</b><span class="meta">${d?fmt(d):esc(k.replace(/^[^/]+\//,'').slice(0,-3))}${l.length>1?' · '+esc(mdPlain(l.slice(1).join(' ')).slice(0,80)):''}</span></button>`};
 const arch=()=>nmode==='archive';
+/* Notes panel: the list's width (CFG.nListW, dragged on the line between list and note) and whether the note side
+   shows before a note is open (CFG.nEdShow: 'always', or 'open' for only once one is). */
+const nListW=()=>Math.max(200,Math.min(700,+CFG.nListW||300));
+let nDrag=null;
+document.addEventListener('pointerdown',e=>{if(!e.target.classList||!e.target.classList.contains('ngrip')||e.button!==0)return;e.preventDefault();const p=e.target.closest('.npanel');nDrag={p,left:p.getBoundingClientRect().left};p.classList.add('nsizing');e.target.setPointerCapture(e.pointerId)});
+document.addEventListener('pointermove',e=>{if(!nDrag)return;const z=cz(),w=Math.max(200,Math.min(700,Math.min(nDrag.p.clientWidth-340,(e.clientX-nDrag.left)/z)));nDrag.p.style.setProperty('--nlw',Math.round(w)+'px');nDrag.w=Math.round(w)});
+document.addEventListener('pointerup',()=>{if(!nDrag)return;nDrag.p.classList.remove('nsizing');if(nDrag.w){CFG.nListW=nDrag.w;saveCfg()}nDrag=null});
+document.addEventListener('dblclick',e=>{if(!e.target.classList||!e.target.classList.contains('ngrip'))return;delete CFG.nListW;saveCfg();render()});
+document.addEventListener('keydown',e=>{if(!e.target.classList||!e.target.classList.contains('ngrip')||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;e.preventDefault();CFG.nListW=Math.max(200,Math.min(700,nListW()+(e.key==='ArrowLeft'?-20:20)));saveCfg();rerenderKeep()});
 const notePanel=ks=>{const p=ks.filter(isPinned),o=ks.filter(k=>!isPinned(k)),lab=t=>`<p class="meta nlab">${t}</p>`;
- return `<div class="npanel${!edN&&!nNew?' noed':''}"><aside class="nlist"><span class="sbox secsearch"><input id="q" placeholder="Search notes" value="${esc(q)}">${q?`<button class="sclr" data-act="sclr" data-for="q" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span>${arch()?'':'<button class="g" data-act="newN">+ New note</button>'}${sortBar()}
+ const edHid=CFG.nEdShow==='open'&&!edN&&!nNew;
+ return `<div class="npanel${!edN&&!nNew?' noed':''}${edHid?' noedw':''}" style="--nlw:${nListW()}px"><aside class="nlist"><span class="sbox secsearch"><input id="q" placeholder="Search notes" value="${esc(q)}">${q?`<button class="sclr" data-act="sclr" data-for="q" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span>${arch()?'':'<button class="g" data-act="newN">+ New note</button>'}${sortBar()}
 ${p.length?lab('Pinned')+p.map(nItem).join('')+(o.length?lab('Notes'):''):''}${o.map(nItem).join('')}${ks.length?'':`<p class="empty" style="padding:8px">${q||tagF?'No notes match.':'No notes yet.'}</p>`}</aside>
-<div class="nedit">${arch()&&!edN?'<section><p class="empty">Select an archived note to read or edit it. Right-click it to unarchive or delete it.</p></section>':noteEditor()}</div></div>`};
+${edHid?'':'<div class="ngrip" role="separator" aria-orientation="vertical" aria-label="Resize the notes list" title="Drag to resize · double-click to reset" tabindex="0"></div>'}<div class="nedit">${arch()&&!edN?'<section><p class="empty">Select an archived note to read or edit it. Right-click it to unarchive or delete it.</p></section>':noteEditor()}</div></div>`};
 // A category's page lists every note in it, like an Obsidian category note.
 // Category covers: a colored cover with the category's icon, like the covers in Collections.
 const catColor=n=>{let h=0;for(const ch of String(n).toLowerCase())h=(h*31+ch.charCodeAt(0))>>>0;return LCOLORS[h%LCOLORS.length]};
@@ -2654,7 +2665,7 @@ ${ts.map(k=>`<div class="item"><div class="t"><b>${esc(tplName(k))}</b><span cla
 <div class="row"><input id="tplNew" placeholder="New template name"><button class="b" data-act="tplAdd">Create template</button>${ts.length?'':'<button class="g" data-act="tplStarter">Add starter template</button>'}</div></section>
 ${edN&&isTplKey(edN)?noteEditor():''}`};
 V.notes=()=>{if(edN&&!FS[edN])edN=null;if(CFG.defaultTpl&&!FS[CFG.defaultTpl])CFG.defaultTpl='';
- const head=`<div class="lnav"><h1 style="margin:0">Notes</h1><button class="g dailybtn" data-act="dailyGo" data-d="${TD()}">${symbols()?sym('calendar-check'):'📅'}Today’s note</button></div>${notesBar()}`;
+ const head=`<div class="lnav"><h1 style="margin:0">Notes</h1><span class="row" style="margin:0;gap:8px"><div class="moods seg nlayseg" role="group" aria-label="Notes layout">${[['panel','List','M4 6h16M4 12h16M4 18h16'],['cards','Cards','M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z']].map(([v,l,ic])=>`<button class="${(CFG.notesView==='panel')===(v==='panel')?'on':''}" aria-pressed="${(CFG.notesView==='panel')===(v==='panel')}" data-act="set" data-s="notesView" data-val="${v}" title="${v==='panel'?'Your notes in a list, the open one beside it':'Every note as a card'}">${lineIco(ic)}${l}</button>`).join('')}</div><button class="g dailybtn" data-act="dailyGo" data-d="${TD()}">${symbols()?sym('calendar-check'):'📅'}Today’s note</button></span></div>${notesBar()}`;
  if(nmode==='trash')return head+trashView('notes');if(nmode==='categories')return head+catView();if(nmode==='tags')return head+tagView();if(nmode==='templates')return head+tplView();
  const tl=tagF&&tagF.toLowerCase(),ks=sortNotes([...keys(arch()?'archive/':'notes/'),...(!arch()&&CFG.jInNotes!==false&&secOn('journal')?entKeys():[])].filter(k=>FS[k].toLowerCase().includes(q.toLowerCase())&&(!tl||(readNote(FS[k]).fm.tags||[]).some(t=>t.toLowerCase()===tl))));
  const tf=tagF?`<div class="row" style="margin:-4px 0 14px"><span class="meta">Showing notes tagged</span><span class="chip tagc">${esc(tagF)}<button class="cx" data-act="tagClear" aria-label="Show all notes">×</button></span></div>`:'';
@@ -4024,7 +4035,8 @@ ${secOn('today')?L('Home views')+seg('homeViews',[['both','Columns and Board'],[
 ${secOn('health')?L('Health overview columns'):''}${secOn('health')?seg('healthCols',[[2,'2'],[3,'3'],[4,'4']],+CFG.healthCols||2):''}<p class="meta" style="margin:6px 0 0">Narrow windows show fewer columns so cards don’t get squeezed.</p></section>
 <section><h2>Calendar and time</h2>${L('Week starts on')}${seg('week',[[1,'Monday'],[0,'Sunday'],[6,'Saturday']],CFG.week)}
 </section>
-<section ${secOn('notes')?'':'hidden'}><h2>Notes</h2>${L('Layout')}${seg('notesView',[['cards','Cards'],['panel','Panel']],CFG.notesView)}<p class="meta" style="margin:6px 0 0">Panel lists your notes in a column and opens the selected one beside it.</p>
+<section ${secOn('notes')?'':'hidden'}><h2>Notes</h2>${L('Layout')}${seg('notesView',[['cards','Cards'],['panel','Panel']],CFG.notesView)}<p class="meta" style="margin:6px 0 0">Panel lists your notes in a column and opens the selected one beside it; drag the line between them to make the list wider or narrower.</p>
+${CFG.notesView==='panel'?L('Note side in Panel')+seg('nEdShow',[['always','Always shown'],['open','Only when a note is open']],CFG.nEdShow==='open'?'open':'always')+'<p class="meta" style="margin:6px 0 0">“Only when a note is open” gives the list the whole width until you open or start a note.</p>':''}
 ${L('Sort by')}${seg('notesSort',[['date','Date created'],['alpha','Alphabetical']],CFG.notesSort)}
 ${L('Open notes in')}${seg('noteOpen',[['edit','Edit mode'],['view','View mode']],CFG.noteOpen||'view')}<p class="meta" style="margin:6px 0 0">New notes always open in Edit mode. Press Ctrl+E to switch.</p>
 ${secOn('journal')?swRow('Show journal entries in Notes','jInNotes',CFG.jInNotes!==false)+'<p class="meta" style="margin:6px 0 0">Journal entries are listed with your notes and open in the same editor.</p>':''}

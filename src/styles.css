@@ -88,7 +88,7 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 
 .ncard:hover{border-color:var(--ac)}
 .ncard .md{max-height:260px;overflow:hidden;cursor:pointer}
-.ncard .md.open{max-height:none}
+.ncard .md.open{max-height:70vh;overflow-y:auto}
 .ncard .md.clip{-webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent);mask-image:linear-gradient(#000 calc(100% - 36px),transparent)}
 .ncard .md h3{font-size:18px}
 .lab{display:flex;gap:8px;align-items:center;flex:1;min-width:180px}
@@ -157,7 +157,7 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 .pgrid>button:focus-visible{outline:2px solid var(--ac)}
 .sympick .pgrid{gap:8px}
 
-.npanel{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:16px;align-items:start}
+.npanel{display:grid;grid-template-columns:var(--nlw,300px) minmax(0,1fr);gap:16px;align-items:start;position:relative}
 .nlist{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow-y:auto;background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:2px}
 .nlist>input{margin-bottom:6px}.nlist>button.g{margin-bottom:6px}
 .nlab{margin:10px 6px 2px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
@@ -3081,3 +3081,12 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .shinvs{margin:0 0 14px}.shinvs .shrow{gap:8px}
 .shtag{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--mut);vertical-align:middle;margin-left:6px}.shtag .sym{width:16px;height:16px}
 .lrsh{display:inline-flex;vertical-align:middle;margin-left:6px;color:var(--mut)}.lrsh .sym{width:14px;height:14px}
+
+/* Notes panel: the line between the list and the note resizes the list; the note side can wait for a note */
+.ngrip{position:absolute;top:0;bottom:0;left:calc(var(--nlw,300px) + 3px);width:10px;cursor:col-resize;z-index:2;touch-action:none}
+.ngrip::before{content:'';position:absolute;left:3px;top:12px;bottom:12px;width:4px;border-radius:99px;background:transparent;transition:background .15s}
+.ngrip:hover::before,.ngrip:focus-visible::before,.nsizing .ngrip::before{background:var(--line)}
+.nsizing{user-select:none;cursor:col-resize}
+.npanel.noedw{grid-template-columns:minmax(0,1fr)}.npanel.noedw>.nedit{display:none}
+@media (max-width:760px){.ngrip{display:none}}
+.nlayseg button{display:inline-flex;align-items:center;gap:6px}.nlayseg .sym{width:15px;height:15px}
