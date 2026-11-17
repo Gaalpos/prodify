@@ -3238,6 +3238,97 @@ function wikiReader(){const R=WP.read,e=R.e,url=wkUrl(e),k=wikiNoteMap()[url],bu
  const listBtn=!wikiOn()||!tgt?'':had?`<span class="meta wkin">${uiIco('check','✓')} In ${esc(tname)}</span>`:`<button class="g wkaddb" data-act="wkAddR" data-val="${esc(e.project+'|'+e.title)}" ${WP.adding?'disabled':''}>${lineIco('M12 5v14M5 12h14')}${esc(tname)}</button>`;
  return `<section class="wkreader"><div class="head" style="margin:0 0 6px;align-items:center;justify-content:flex-end"><span class="row" style="margin:0;gap:6px;align-items:center">${listBtn}${k?`<button class="g" data-act="wkNote" data-val="${esc(k)}">Open in Notes</button><button class="g" data-act="wkSaveR" ${busy?'disabled':''}>${busy?'Updating…':'Update'}</button>`:`<button class="b" data-act="wkSaveR" ${busy?'disabled':''}>${busy?'Saving…':'Save as note'}</button>`}<button class="x" data-act="wkOpen" data-val="${esc(url)}">Wikipedia ${sym('arrow-square-out')}</button></span></div>
 ${k?`<p class="meta" style="margin:0 0 8px">${uiIco('check','✓')} Saved in Notes: you’re reading your copy, which works offline.</p>`:''}${R.err?`<p class="meta mirerr">${esc(R.err)}</p>`:R.text===null?'<p class="meta">Loading the article…</p>':`<div class="md mdview wkread">${md(R.text)}</div>`}</section>`}
+/* ---------- Free books (Storage → Books) ----------
+   Public-domain books to find, read and keep. Two free sources, searched together: Standard Ebooks (carefully
+   edited editions with covers) and Project Gutenberg's books as kept by the Internet Archive (many more, plain
+   text). Both answer browsers directly, so the web app reads them too. "Keep offline" saves the book as a Markdown
+   file in books/ (front matter: title, author, source, cover in attachments), so it reads without internet; the
+   search box filters those first, and Enter searches online. Where you stopped reading is remembered per book. */
+const BK_SE='https://standardebooks.org',BK_IA='https://archive.org';
+let FB={q:'',sq:'',sres:null,sbusy:false,serr:'',read:null,saving:''};
+const bkRR=()=>{if(view==='files'&&stTab==='books')rerenderKeep()};
+const bkKey=b=>b.src+'|'+b.id;
+// "Austen, Jane, 1775-1817" → "Jane Austen"
+const bkWho=a=>{a=String(Array.isArray(a)?a.find(x=>!/\[/.test(x))||a[0]||'':a||'').replace(/\s*\[[^\]]*\]\s*/g,' ').trim().replace(/,?\s*\d{3,4}\??-\d{0,4}\??\.?$/,'').replace(/\s*\([^)]*\)\s*/g,' ').trim();const m=a.match(/^([^,]+),\s*([^,]+)$/);return m?`${m[2]} ${m[1]}`:a};
+async function bkFindSE(q){const r=await fetch(`${BK_SE}/ebooks?query=${encodeURIComponent(q)}&per-page=24`);if(!r.ok)throw new Error(`Standard Ebooks answered ${r.status}`);
+ const d=new DOMParser().parseFromString(await r.text(),'text/html');
+ return [...d.querySelectorAll('li[typeof="schema:Book"]')].map(li=>{const id=li.getAttribute('about')||'',im=li.querySelector('img');
+  return {src:'se',id,title:(li.querySelector('[property="schema:name"]')||{}).textContent?.trim()||'',author:[...li.querySelectorAll('.author [property="schema:name"]')].map(x=>x.textContent.trim()).join(', '),cover:im?BK_SE+im.getAttribute('src'):'',url:BK_SE+id}}).filter(b=>b.id&&b.title)}
+async function bkFindIA(q){const ws=q.replace(/[():"\\[\]{}^~*?!+-]/g,' ').split(/\s+/).filter(Boolean).slice(0,8);if(!ws.length)return [];
+ // every word in the title or the author
+ const qs=new URLSearchParams({q:`collection:gutenberg AND ${ws.map(w=>`(title:(${w}) OR creator:(${w}))`).join(' AND ')}`,rows:'30',output:'json','sort[]':'downloads desc'});['identifier','title','creator','language'].forEach(f=>qs.append('fl[]',f));
+ const r=await fetch(`${BK_IA}/advancedsearch.php?${qs}`);if(!r.ok)throw new Error(`The Internet Archive answered ${r.status}`);
+ return (((await r.json()).response||{}).docs||[]).map(x=>({src:'ia',id:x.identifier,title:String(x.title||'').replace(/\s+/g,' ').trim(),author:bkWho(x.creator),lang:Array.isArray(x.language)?x.language[0]:x.language||'',cover:`${BK_IA}/services/img/${x.identifier}`,url:`${BK_IA}/details/${x.identifier}`})).filter(b=>b.title)}
+async function bkSearch(q){q=String(q||'').trim();FB.sq=q;if(!q){FB.sres=null;bkRR();return}FB.sbusy=true;FB.serr='';bkRR();
+ const [se,ia]=await Promise.allSettled([bkFindSE(q),bkFindIA(q)]);
+ // the books whose title or author has every word searched for come first
+ const ws=fold(q).split(/\s+/).filter(Boolean),hit=b=>{const t=fold(b.title+' '+b.author);return ws.every(w=>t.includes(w))?0:1};
+ const a=(se.status==='fulfilled'?se.value:[]).map((b,i)=>[hit(b),i,b]).sort((x,y)=>x[0]-y[0]||x[1]-y[1]).map(x=>x[2]),seen=new Set(a.map(b=>fold(b.title)));
+ // one copy of each book: the Standard Ebooks edition when there is one
+ const b=(ia.status==='fulfilled'?ia.value:[]).filter(x=>{const k=fold(x.title);if(seen.has(k))return false;seen.add(k);return true});
+ FB.sres=[...a,...b];if(!FB.sres.length&&se.status==='rejected'&&ia.status==='rejected')FB.serr='Couldn’t reach the book catalogs. Check your connection and try again.';
+ FB.sbusy=false;bkRR()}
+// The book's text as Markdown
+async function bkTextSE(b){const r=await fetch(`${BK_SE}${b.id}/text/single-page`);if(!r.ok)throw new Error(`Standard Ebooks answered ${r.status}`);
+ const d=new DOMParser().parseFromString(await r.text(),'text/html');
+ d.querySelectorAll('nav,[epub\\:type~="titlepage"],[epub\\:type~="imprint"],[epub\\:type~="colophon"],[epub\\:type~="copyright-page"],[epub\\:type~="loi"],#titlepage,#imprint,#colophon,#uncopyright,#toc').forEach(x=>x.remove());
+ d.querySelectorAll('hgroup').forEach(h=>{const t=[...h.children].map(x=>x.textContent.trim()).filter(Boolean).join(': '),n=d.createElement('h2');n.textContent=t;h.replaceWith(n)});
+ d.querySelectorAll('h1').forEach(h=>{const n=d.createElement('h2');n.textContent=h.textContent;h.replaceWith(n)});
+ // a chapter headed only by its number reads "Chapter IV"
+ d.querySelectorAll('section[epub\\:type~="chapter"]>h2,section[epub\\:type~="chapter"]>h3').forEach(h=>{const t=h.textContent.trim();if(/^([IVXLC]+|\d+)\.?$/.test(t))h.textContent='Chapter '+t});
+ return wikiMd(d.body.innerHTML,BK_SE)}
+async function bkTextIA(b){const m=await (await fetch(`${BK_IA}/metadata/${encodeURIComponent(b.id)}`)).json(),fs=(m.files||[]).filter(f=>/\.txt$/i.test(f.name));
+ const f=fs.filter(x=>!/_djvu\.txt$/i.test(x.name)).sort((x,y)=>(+y.size||0)-(+x.size||0))[0]||fs[0];if(!f)throw new Error('This book has no text to read here.');
+ const r=await fetch(`${BK_IA}/download/${encodeURIComponent(b.id)}/${f.name.split('/').map(encodeURIComponent).join('/')}`);if(!r.ok)throw new Error(`The Internet Archive answered ${r.status}`);
+ return bkTxtMd(await r.text())}
+// Plain Project Gutenberg text → Markdown: without the license before and after the book, one paragraph per block,
+// and short lines like "CHAPTER IV" as headings.
+function bkTxtMd(t){t=t.replace(/\r\n?/g,'\n');
+ const st=[/^\*{3}\s*START OF[\s\S]*?\*{3}.*$/im,/^\*END\*THE SMALL PRINT.*$/im,/^\*{3}START\*.*$/im].map(re=>t.match(re)).find(Boolean);if(st)t=t.slice(st.index+st[0].length);
+ const en=[/^\*{3}\s*END OF.*$/im,/^End of (the )?Project Gutenberg.*$/im,/^End of this Project Gutenberg.*$/im].map(re=>t.match(re)).find(Boolean);if(en)t=t.slice(0,en.index);
+ const head=/^(chapter|book|part|volume|act|scene|canto|letter|stave|section|preface|introduction|prologue|epilogue|contents|cap[ií]tulo|libro|parte)\b|^[IVXLC]+\.?$/i;
+ return t.split(/\n\s*\n/).map(p=>{const lines=p.split('\n').map(l=>l.trim()).filter(Boolean);if(!lines.length)return '';const s=lines.join(' ');
+   if(s.length<70&&lines.length<=2&&head.test(s))return '## '+s.replace(/^#+/,'');
+   return s.replace(/^([#>+-]|\d+\.)\s/,'\\$1 ')}).filter(Boolean).join('\n\n')}
+const bkText=b=>b.src==='se'?bkTextSE(b):bkTextIA(b);
+const bkFile=t=>{const base='books/'+safeName(t);let k=base+'.md',n=2;while(FS[k])k=`${base} ${n++}.md`;return k};
+// Books kept offline, by where they came from
+function bkSaved(){const m={};for(const k of keys('books/')){const s=(FS[k]||'').match(/^source: (https:\/\/\S+)\s*$/m);if(s)m[s[1]]=k}return m}
+function bkLib(){return keys('books/').map(k=>{const n=readNote(FS[k]);return {k,title:n.fm.title||k.slice(6,-3),author:n.fm.author||'',cover:n.fm.cover||'',from:n.fm.from||'',url:n.fm.source||'',saved:n.fm.saved||''}}).sort((a,b)=>String(b.saved).localeCompare(String(a.saved))||a.title.localeCompare(b.title))}
+async function bkKeep(b){if(!TAURI){toast('Keeping books offline works in the desktop and phone apps.');return}FB.saving=bkKey(b);bkRR();
+ try{const old=bkSaved()[b.url],text=FB.read&&FB.read.b===b&&FB.read.text!=null&&!FB.read.k?FB.read.text:await bkText(b);let cover='';
+  if(b.cover)try{const n=await saveCover(b.cover);if(n)cover=n}catch(e){}
+  const k=old||bkFile(b.title+(b.author?' – '+b.author:''));
+  const from=b.src==='se'?'Standard Ebooks':'Project Gutenberg';
+  FS[k]=writeNote({fm:{title:b.title,author:b.author||'',source:b.url,from,...(cover?{cover}:{}),saved:TD()},body:`# ${b.title}\n\n${b.author?`*${b.author}*\n\n`:''}${text}\n\n---\n\nPublic domain · from [${from}](${b.url})\n`});save();
+  if(FB.read&&FB.read.b===b)FB.read.k=k;toast(old?`Updated “${b.title}”`:`“${b.title}” is in your library`)}
+ catch(e){toast('Couldn’t keep it: '+(e&&e.message||e))}finally{FB.saving='';bkRR()}}
+async function bkRead(b){FB.read={b,text:null,err:'',k:''};bkRR();window.scrollTo(0,0);const k=b.k||bkSaved()[b.url];
+ if(k&&FS[k]){FB.read.k=k;FB.read.text=readNote(FS[k]).body;bkRR();bkResume();return}
+ try{FB.read.text=await bkText(b)}catch(e){FB.read.err=String(e&&e.message||e)}bkRR();bkResume()}
+// Where you stopped: a share of the page, per book, kept in settings so it follows you to your other devices.
+const bkPosKey=()=>FB.read&&(FB.read.b.url||FB.read.k);
+function bkResume(){const p=(CFG.bkPos||{})[bkPosKey()];if(p>0)setTimeout(()=>{const h=document.documentElement.scrollHeight-innerHeight;if(h>0)window.scrollTo(0,p*h)},60)}
+let bkPosT=0;addEventListener('scroll',()=>{if(view!=='files'||stTab!=='books'||!FB.read||FB.read.text==null)return;clearTimeout(bkPosT);bkPosT=setTimeout(()=>{const h=document.documentElement.scrollHeight-innerHeight,k=bkPosKey();if(h<=0||!k)return;CFG.bkPos={...(CFG.bkPos||{}),[k]:Math.round(scrollY/h*1000)/1000};saveCfg()},800)},{passive:true});
+function bkDel(k){const n=FS[k]&&readNote(FS[k]);if(!n)return;askConfirm({title:'Remove this book?',text:'It leaves your library. You can find it and keep it again any time.',ok:'Remove'}).then(ok=>{if(!ok)return;delete FS[k];save();if(FB.read&&FB.read.k===k)FB.read=null;render();toast('Removed from your library')})}
+const bkCover=(c,alt)=>c?(/^https:/.test(c)?`<img src="${esc(c)}" alt="${esc(alt||'')}" loading="lazy">`:`<img data-att="${esc(c)}" alt="${esc(alt||'')}" loading="lazy">`):`<span class="bkph">${uiIco('book-open','📖')}</span>`;
+function bkCard(b,saved){const k=b.k||saved[b.url],busy=FB.saving===bkKey(b);
+ return `<article class="bkcard" data-act="bkOpen" data-val="${esc(b.k?'lib|'+b.k:bkKey(b))}" title="Read ${esc(b.title)}"><span class="bkcov">${bkCover(b.cover,'')}</span><div class="bktx"><b data-notr>${esc(b.title)}</b>${b.author?`<span class="meta" data-notr>${esc(b.author)}</span>`:''}<span class="bksrc meta">${b.k?(b.from?esc(b.from):''):b.src==='se'?'Standard Ebooks':'Project Gutenberg'}${(CFG.bkPos||{})[b.url||b.k]>0.01?` · ${Math.round(CFG.bkPos[b.url||b.k]*100)}%`:''}</span>
+<div class="bkacts">${b.k?`<button class="x" data-act="bkDel" data-val="${esc(b.k)}" title="Remove from your library">Remove</button>`:k?`<span class="meta">${uiIco('check','✓')} In your library</span>`:TAURI?`<button class="g" data-act="bkKeep" data-val="${esc(bkKey(b))}" ${busy?'disabled':''}>${busy?'Keeping…':'Keep offline'}</button>`:''}</div></div></article>`}
+const bkSearchBox=()=>`<div class="row wksearch"><span class="sbox secsearch" style="flex:1 1 280px;margin:0"><input id="bks" value="${esc(FB.q)}" placeholder="${keys('books/').length?'Search your library, or free books with Enter':'Search free books by title or author'}" aria-label="Search books">${FB.q?`<button class="sclr" data-act="bkSClear" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span><button class="b" data-act="bkSearch">Search</button></div>`;
+function booksView(){if(FB.read)return bkReader();
+ const saved=bkSaved(),lib=bkLib(),q=fold(FB.q.trim()),mine=lib.filter(b=>!q||fold(b.title+' '+b.author).includes(q));
+ let body;
+ if(FB.sres||FB.sbusy)body=FB.sbusy&&!FB.sres?'<p class="meta">Searching…</p>':FB.serr?`<p class="meta mirerr">${esc(FB.serr)}</p>`:!FB.sres.length?`<p class="empty">No free books match “${esc(FB.sq)}”. Try the author’s last name or fewer words.</p>`:`<div class="bkgrid">${FB.sres.map(b=>bkCard(b,saved)).join('')}</div>`;
+ else if(lib.length)body=`<h2 class="h2i" style="margin:4px 0 10px">Your library <span class="meta">${mine.length}</span></h2>${mine.length?`<div class="bkgrid">${mine.map(b=>bkCard(b,saved)).join('')}</div>${q?`<div class="wkmore"><button class="g" data-act="bkSearch">${lineIco('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4')}Search free books for “${esc(FB.q.trim())}”</button></div>`:''}`:`<p class="empty">Nothing in your library matches. Press Enter to search free books.</p>`}`;
+ else body=`<p class="empty">Search above for a title or an author: classics, novels, poetry, philosophy, plays… Every book here is in the public domain, free to read and keep.${TAURI?' Keep the ones you like offline and they stay in your library.':''}</p>`;
+ return `<section class="wkhead"><h2 class="h2i" style="margin:0 0 6px">${uiIco('books','📚')}Free books</h2><p class="meta" style="margin:0 0 12px">Public-domain books from Standard Ebooks and Project Gutenberg, to read right here.</p>${bkSearchBox()}</section><section>${body}</section>`}
+function bkReader(){const R=FB.read,b=R.b,k=R.k||bkSaved()[b.url],busy=FB.saving===bkKey(b),n=k&&FS[k]?readNote(FS[k]):null;
+ return `<section class="wkreader bkreader"><div class="head" style="margin:0 0 6px;align-items:center;justify-content:flex-end"><span class="row" style="margin:0;gap:6px;align-items:center">${k?`<span class="meta wkin">${uiIco('check','✓')} In your library</span>`:TAURI&&b.src?`<button class="b" data-act="bkKeepR" ${busy||R.text==null?'disabled':''}>${busy?'Keeping…':'Keep offline'}</button>`:''}${b.url||n?`<button class="x" data-act="olink" data-v="${esc(b.url||n.fm.source||'')}">${/standardebooks/.test(b.url||(n&&n.fm.source)||'')?'Standard Ebooks':'Internet Archive'} ${sym('arrow-square-out')}</button>`:''}</span></div>
+${R.err?`<p class="meta mirerr">${esc(R.err)}</p>`:R.text===null?'<p class="meta">Loading the book…</p>':`<div class="md mdview wkread bkread">${md(R.text)}</div>`}</section>`}
+async function bkKeepFromKey(key){const b=(FB.sres||[]).find(x=>bkKey(x)===key)||(FB.read&&bkKey(FB.read.b)===key?FB.read.b:null);if(b)await bkKeep(b)}
+document.addEventListener('input',e=>{if(e.target.id==='bks'){FB.q=e.target.value;if(FB.sres){FB.sres=null;FB.sq='';FB.serr=''}const p=e.target.selectionStart;render();const i=$('bks');if(i){i.focus();i.setSelectionRange(p,p)}}});
+document.addEventListener('keydown',e=>{if(e.target.id!=='bks')return;if(e.key==='Enter'){e.preventDefault();const q=e.target.value.trim();if(q&&!document.querySelector('.bkgrid .bkcard'))bkSearch(q)}else if(e.key==='Escape'){FB.q='';FB.sq='';FB.sres=null;render()}});
 /* Home → Wikipedia to read: Wikipedia's own daily picks for your language (the featured article, where the wiki has
    one, and what's most read today), plus one article from your Saved list you haven't made a note of. Fetched once a
    day; the shuffle button shows other most-read articles. They open in Storage → Wikipedia's reader. */
@@ -3295,7 +3386,7 @@ function wkLaterDo(key){const [project,...t]=key.split('|'),title=t.join('|'),s=
  if(x){x.later=true}else l.unshift({d:TD(),title,url,desc:(s.desc||s.ext||'').slice(0,240),tags:[],later:true});stWrite('links',l);save();toast(`“${title}” is in Read later`)}
 document.addEventListener('input',e=>{if(e.target.id==='hwks'){HWS.q=e.target.value;return}if(e.target.id==='wks'){WP.q=e.target.value;if(WP.sres){WP.sres=null;WP.sq='';WP.serr=''}const p=e.target.selectionStart;render();const i=$('wks');if(i){i.focus();i.setSelectionRange(p,p)}}});
 document.addEventListener('keydown',e=>{if(e.target.id==='lname'&&e.key==='Enter'&&edL){e.preventDefault();edL=false;icoPick=null;render();toast('List saved');return}if(e.target.id==='hwks'&&e.key==='Enter'){e.preventDefault();homeWikiSearch(e.target.value)}if(e.target.id==='hwks'&&e.key==='Escape'){HWS={q:'',res:null,busy:false,err:''};render()}if(e.target.id==='wks'&&e.key==='Enter'){e.preventDefault();wkEnter(e.target.value)}if(e.target.id==='wks'&&e.key==='Escape'){WP.q='';WP.sq='';WP.sres=null;render()}if(e.target.id==='wkadd'&&e.key==='Enter'){e.preventDefault();wkAddDo()}if(e.target.id==='wktok'&&e.key==='Enter'){e.preventDefault();const b=document.querySelector('[data-act="wkToken"]');if(b)b.click()}});
-V.files=()=>`<h1>Storage</h1><div class="sttabs">${tileBar('stTab',stTab,[['all','All','squares-four','🗃️','#9a7fd0',stRead('links').length+stRead('images').length+stRead('pdfs').length+((WP.lists||[]).find(l=>l.default)&&wikiOn()?(WP.ent[(WP.lists.find(l=>l.default)).id]||[]).length:0)],['links','Links','link','🔗','#4a8fd9',stRead('links').length],['images','Images','image','🖼️','#c9629b',stRead('images').length],['pdfs','PDFs','file-pdf','📄','#d4605a',stRead('pdfs').length],['files','Files','folder-open','🗂️','#7a8794',Object.keys(FS).length],['wiki','Wikipedia','book-open','📖','#8a8f98',WP.lists&&WP.list!=null&&WP.ent[WP.list]?WP.ent[WP.list].length:'']])}</div>${stTab==='wiki'?wikiView():stView()}`;
+V.files=()=>`<h1>Storage</h1><div class="sttabs">${tileBar('stTab',stTab,[['all','All','squares-four','🗃️','#9a7fd0',stRead('links').length+stRead('images').length+stRead('pdfs').length+((WP.lists||[]).find(l=>l.default)&&wikiOn()?(WP.ent[(WP.lists.find(l=>l.default)).id]||[]).length:0)],['links','Links','link','🔗','#4a8fd9',stRead('links').length],['images','Images','image','🖼️','#c9629b',stRead('images').length],['pdfs','PDFs','file-pdf','📄','#d4605a',stRead('pdfs').length],['files','Files','folder-open','🗂️','#7a8794',Object.keys(FS).length],['wiki','Wikipedia','book-open','📖','#8a8f98',WP.lists&&WP.list!=null&&WP.ent[WP.list]?WP.ent[WP.list].length:''],['books','Books','books','📚','#b0794a',keys('books/').length||'']])}</div>${stTab==='wiki'?wikiView():stTab==='books'?booksView():stView()}`;
 // PDF previews load their file after each render (an asset or blob URL), like photos.
 function hydratePdf(){document.querySelectorAll('iframe[data-att]:not([src])').forEach(f=>attURL(f.dataset.att).then(u=>{if(u)f.src=u}).catch(()=>{}))}
 document.addEventListener('input',e=>{if(e.target.id==='ipq'){ipQ=e.target.value;const p=e.target.selectionStart;render();const i=$('ipq');if(i){i.focus();i.setSelectionRange(p,p)}}});
@@ -4917,7 +5008,7 @@ if(!visTabs().some(t=>t[0]===view))view=visTabs()[0][0];if(view!=='settings'){se
  // going somewhere else starts at the top, as do actions that scroll there themselves first.
  const keepY=view===lastView?window.scrollY:null;
  if(view!==lastView){fromHome=lastView==='today'&&view!=='today'&&Date.now()-mainClickAt<1500;lastView=view}
-const pst=$('pgrid')&&$('pgrid').scrollTop;exsHide();navTrack();{const pg=V[view]();$('main').innerHTML=(view==='files'&&stTab==='wiki'&&WP.read?`<button class="backhome" data-act="wkBack" title="Back to Wikipedia">${lineIco('M15 5l-7 7 7 7')}<span>Wikipedia</span></button>`:view!=='today'&&secRoot()?`<button class="backhome" data-act="nav" data-v="today" title="Home">${lineIco('M15 5l-7 7 7 7')}<span>Home</span></button>`:NAVH.length&&view!=='today'&&!/data-act="navBack"|class="circ backnote"/.test(pg)?`<button class="backhome" data-act="navBack" title="Back">${lineIco('M15 5l-7 7 7 7')}<span data-notr>${esc(navLabel(NAVH[NAVH.length-1]))}</span></button>`:'')+pg}if(pst&&$('pgrid'))$('pgrid').scrollTop=pst;$('main').style.setProperty('--pc',secColor(view));// Page width (Settings → Appearance): on big windows pages stop growing and are centered, with space on both sides.
+const pst=$('pgrid')&&$('pgrid').scrollTop;exsHide();navTrack();{const pg=V[view]();$('main').innerHTML=(view==='files'&&stTab==='wiki'&&WP.read?`<button class="backhome" data-act="wkBack" title="Back to Wikipedia">${lineIco('M15 5l-7 7 7 7')}<span>Wikipedia</span></button>`:view==='files'&&stTab==='books'&&FB.read?`<button class="backhome" data-act="bkBack" title="Back to Books">${lineIco('M15 5l-7 7 7 7')}<span>Books</span></button>`:view!=='today'&&secRoot()?`<button class="backhome" data-act="nav" data-v="today" title="Home">${lineIco('M15 5l-7 7 7 7')}<span>Home</span></button>`:NAVH.length&&view!=='today'&&!/data-act="navBack"|class="circ backnote"/.test(pg)?`<button class="backhome" data-act="navBack" title="Back">${lineIco('M15 5l-7 7 7 7')}<span data-notr>${esc(navLabel(NAVH[NAVH.length-1]))}</span></button>`:'')+pg}if(pst&&$('pgrid'))$('pgrid').scrollTop=pst;$('main').style.setProperty('--pc',secColor(view));// Page width (Settings → Appearance): on big windows pages stop growing and are centered, with space on both sides.
  const pw={comfortable:'1280px',wide:'1600px',full:'none'}[CFG.pageWidth]||'1600px';$('main').style.maxWidth=view==='settings'?'':pw;$('main').classList.toggle('mcenter',view==='settings'||pw!=='none');
  if(document.querySelectorAll)document.querySelectorAll('.ncard .md').forEach(e=>{if(e.scrollHeight>e.clientHeight+2)e.classList.add('clip')});stMasonry();colHeadFit();document.querySelectorAll('textarea.ctitle').forEach(ctitleFit);fmFit();if(view==='today'){if(boardMode())hbFit();else layoutHome(homeColsCfg())}if(view==='health'&&hv==='overview')layoutHome(+CFG.healthCols||2);if(view==='calendar')calScroll();if(view==='collections')setTimeout(gamesAuto,400);hydrateImgs();hydratePdf();qcButton();showRem();if(keepY&&Math.abs(window.scrollY-keepY)>1)window.scrollTo(0,keepY)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(b.tagName==='A')e.preventDefault();if(b.dataset.act!=='undoN'&&b.dataset.act!=='redoN')flushNote();const a=b.dataset.act,k=b.dataset.k,i=+b.dataset.i,j=+b.dataset.j,v=id=>$(id)?$(id).value.trim():'';
@@ -4982,6 +5073,13 @@ else if(a==='wkNote'){const k=b.dataset.val;if(FS[k]){WP.read=null;view='notes';
 else if(a==='wkSaveAll'){wikiSaveAll();return}
 else if(a==='wkStopAll'){WP.bulk=null;return}
 else if(a==='wkMore'){wpfOff++}
+else if(a==='bkSearch'){bkSearch(FB.q||($('bks')||{}).value);return}
+else if(a==='bkSClear'){FB.q='';FB.sq='';FB.sres=null;FB.serr=''}
+else if(a==='bkBack'){FB.read=null}
+else if(a==='bkOpen'){const v=b.dataset.val;if(v.startsWith('lib|')){const k=v.slice(4),n=FS[k]&&readNote(FS[k]);if(n)bkRead({k,title:n.fm.title||'',author:n.fm.author||'',url:n.fm.source||'',cover:n.fm.cover||'',src:''})}else{const x=(FB.sres||[]).find(y=>bkKey(y)===v);if(x)bkRead(x)}return}
+else if(a==='bkKeep'){bkKeepFromKey(b.dataset.val);return}
+else if(a==='bkKeepR'){if(FB.read)bkKeep(FB.read.b);return}
+else if(a==='bkDel'){bkDel(b.dataset.val);return}
 else if(a==='shUI'){SHUI=SHUI===b.dataset.val?null:b.dataset.val;if(SHUI)shareSync()}
 else if(a==='shStart'){shareStart(b.dataset.val);return}
 else if(a==='shInvite'){shareInvite(b.dataset.val);return}
