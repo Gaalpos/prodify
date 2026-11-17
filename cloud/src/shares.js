@@ -2,6 +2,7 @@
      PUT  /keys/me {pub}                       this account's public key
      GET  /keys?email=…                        someone's public key, to invite them
      GET  /shares                              my shares and invitations, with members
+     GET  /shares/revs                         just their versions (polled while the app is open)
      POST /shares {id, wrapped}                start sharing a list (I'm its owner)
      POST /shares/<id>/invite {email, perm, wrapped}   owner: invite an account (edit | view)
      POST /shares/<id>/member {userId, perm | remove}  owner: change someone's permission or remove them
@@ -36,6 +37,11 @@ export async function sharesRoute(req, env, url, s, { json, fail, CORS = {} }) {
     if (!r.pub) return fail(409, 'That account hasn’t opened a recent version of Prodify yet, so it can’t receive shared lists. Ask them to update and sign in.');
     if (r.id === u.id) return fail(400, 'That’s your own account');
     return json({ userId: r.id, pub: r.pub });
+  }
+  // GET /shares/revs: just each share's version and my status — the app asks every few seconds while it's open
+  if (p === '/shares/revs' && m === 'GET') {
+    const { results } = await env.DB.prepare('SELECT m.share_id AS id, m.status, s.rev FROM share_members m JOIN shares s ON s.id = m.share_id WHERE m.user_id = ?').bind(u.id).all();
+    return json({ revs: results });
   }
   if (p === '/shares' && m === 'GET') {
     const { results } = await env.DB.prepare('SELECT m.share_id, m.perm, m.status, m.wrapped, m.invited_by, s.owner_id, s.rev, s.updated FROM share_members m JOIN shares s ON s.id = m.share_id WHERE m.user_id = ?').bind(u.id).all();

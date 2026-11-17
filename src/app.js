@@ -310,7 +310,7 @@ document.addEventListener('input',e=>{const el=e.target;if(!(el.id==='tt'||el.id
  const host=el.closest('.rnline,.row')||el.parentElement;let h=host.parentElement.querySelector(':scope > .nlhint');if(!sm){if(h)h.remove();return}
  if(!h){h=document.createElement('div');h.className='nlhint meta';host.insertAdjacentElement('afterend',h)}h.textContent='→ '+n.title+' · '+sm});
 const taskMd=ts=>ts.map(t=>`- [${t.done?'x':' '}] ${t.title}${t.due?` (due: ${t.due})`:''}${t.rem?` (remind: ${t.rem})`:''}${t.proj?` (project: ${t.proj})`:''}${t.list?` (list: ${t.list})`:''}${t.added?` (added: ${t.added})`:''}${t.done&&t.doneOn?` (done: ${t.doneOn})`:''}${!t.done&&(t.col||(t.doing?'doing':''))?` (status: ${t.col||'doing'})`:''}${t.rep?` (repeat: ${t.rep})`:''}${t.pri?` (priority: ${t.pri})`:''}\n`+(t.subs||[]).map(s=>`  - [${s.done?'x':' '}] ${s.title}\n`).join('')).join('');
-const putTasks=ts=>{FS['tasks.md']='# Tasks\n\n'+taskMd(ts)};
+const putTasks=ts=>{FS['tasks.md']='# Tasks\n\n'+taskMd(ts);shareSoon()};
 // Events: "- 2026-10-22: Title" (all day) or "- 2026-10-22: 09:00-10:30 Title" (timed; the end time is optional).
 const ETM=/^(\d{1,2}:\d{2})(?:\s*[-–]\s*(\d{1,2}:\d{2}))?\s+(.+)$/,h5=x=>x?x.padStart(5,'0'):'';
 // Weekly repeats can skip weeks and pick weekdays: "(repeat: every 2 weeks on mon,tue,wed,thu,fri)" (rotating shifts).
@@ -2736,7 +2736,7 @@ const swCustom=(cur,attr,cls)=>{const own=!!cur&&!LCOLORS.includes(cur);return `
 const listKey=id=>'lists/'+id+'.md';
 function getList(id){const f=FS[listKey(id)]?readNote(FS[listKey(id)]).fm:{},l={id,...(LDEF[id]||{name:id,symbol:'list-bullets',emoji:'📋',color:'#6f7fb0',pinned:'false',order:'99'}),...f};
  if(!/^#[0-9a-f]{3,8}$/i.test(l.color))l.color='#6f7fb0';return l}
-const putList=l=>{FS[listKey(l.id)]=writeNote({fm:{name:l.name,symbol:l.symbol,emoji:l.emoji,color:l.color,pinned:String(l.pinned),order:String(l.order),...(l.columns?{columns:String(l.columns)}:{})},body:''})};
+const putList=l=>{if(String(l.id).startsWith('sh-'))shareSoon();FS[listKey(l.id)]=writeNote({fm:{name:l.name,symbol:l.symbol,emoji:l.emoji,color:l.color,pinned:String(l.pinned),order:String(l.order),...(l.columns?{columns:String(l.columns)}:{})},body:''})};
 // Home Tasks card: the list new tasks go to (Settings → Home cards, or right-click the card); its picker starts on it.
 const htDefList=()=>CFG.homeTaskList&&FS[listKey(CFG.homeTaskList)]?CFG.homeTaskList:'';
 const htListSel=(id,cur,attr)=>`<select id="${id}" ${attr||''} aria-label="List">${[{id:'',name:'No list'},...userLists()].map(l=>`<option value="${esc(l.id)}" ${l.id===cur?'selected':''}>${esc(l.name)}</option>`).join('')}</select>`;
@@ -6202,6 +6202,17 @@ async function shareSync(){if(!cloudOn()||!encOn()||!ACCREADY)return;if(shBusy){
  catch(e){}finally{shBusy=false}
  if(changed){save();rerenderKeep()}else if(view==='tasks')rerenderKeep();
  if(shAgainP){const p=shAgainP;shAgainP=null;await shareSync();p.res&&p.res()}else if(again)setTimeout(shareSync,800)}
+/* Near real time: an edit to a shared list goes up within a moment (shareSoon), and while Prodify is open its shared
+   lists are checked every 4 seconds (every 30 in the background) with GET /shares/revs, a tiny request; a list that
+   changed is fetched and merged right away. */
+let shTimer=null;
+function shareSoon(ms=600){try{if(shBusy||!SH.list.some(x=>x.status==='accepted'))return}catch(e){return}clearTimeout(shTimer);shTimer=setTimeout(shareSync,ms)}
+let shTick=0,shPolling=false;
+async function sharePoll(){if(shPolling||shBusy||!cloudOn()||!encOn()||!ACCREADY||!SH.list.length)return;shPolling=true;
+ try{const r=await cloudJson('GET','/shares/revs'),cur=new Map(SH.list.map(x=>[x.id,x])),shb=(CS&&CS.shb)||{};
+  const diff=(r.revs||[]).length!==SH.list.length||(r.revs||[]).some(x=>{const o=cur.get(x.id);return !o||o.status!==x.status||(x.status==='accepted'&&(shb[x.id]||{}).rev!==x.rev)});
+  if(diff)await shareSync()}catch(e){}finally{shPolling=false}}
+setInterval(()=>{shTick++;const front=!document.hidden&&document.hasFocus();if(front?shTick%4===0:shTick%30===0)sharePoll()},1000);
 async function shareStart(lid){const l=getList(lid);if(!cloudOn()){toast('Sign in to Prodify Cloud to share lists');return}
  try{const pr=await shPair();if(!pr)throw new Error('Try again in a moment');const raw=crypto.getRandomValues(new Uint8Array(32)),sid=u8b64(crypto.getRandomValues(new Uint8Array(16))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
   await cloudJson('POST','/shares',{id:sid,wrapped:await shWrap(pr.pub,raw)});const nid=shLid(sid);
