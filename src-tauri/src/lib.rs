@@ -1223,6 +1223,92 @@ async fn wiki_call(url: String, method: String, form: BTreeMap<String, String>, 
     .map_err(|e| e.to_string())?
 }
 
+/// A song file found by music_scan: where it is, its size and when it last changed (seconds since 1970).
+#[derive(serde::Serialize)]
+struct MusicFile {
+    path: String,
+    size: u64,
+    mtime: u64,
+}
+
+/// Music → Your music: the audio files in the folders the person chose, including the folders inside them (hidden
+/// entries skipped, at most 20 000 files), and lets the window play them through the asset protocol.
+#[tauri::command]
+async fn music_scan(app: AppHandle, dirs: Vec<String>) -> Result<Vec<MusicFile>, String> {
+    const EXT: [&str; 9] = ["mp3", "flac", "ogg", "oga", "opus", "m4a", "aac", "wav", "webm"];
+    let mut roots = Vec::new();
+    for d in &dirs {
+        let p = PathBuf::from(d);
+        if p.is_absolute() && p.is_dir() {
+            let _ = app.asset_protocol_scope().allow_directory(&p, true);
+            roots.push(p);
+        }
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut out = Vec::new();
+        for root in roots {
+            let mut stack = vec![root];
+            while let Some(dir) = stack.pop() {
+                let Ok(rd) = fs::read_dir(&dir) else { continue };
+                for entry in rd.flatten() {
+                    if entry.file_name().to_string_lossy().starts_with('.') {
+                        continue;
+                    }
+                    let Ok(kind) = entry.file_type() else { continue };
+                    let path = entry.path();
+                    if kind.is_dir() {
+                        stack.push(path);
+                    } else if kind.is_file() {
+                        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+                        if !EXT.contains(&ext.as_str()) {
+                            continue;
+                        }
+                        let meta = entry.metadata().ok();
+                        let size = meta.as_ref().map_or(0, |m| m.len());
+                        let mtime = meta
+                            .and_then(|m| m.modified().ok())
+                            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                            .map_or(0, |d| d.as_secs());
+                        out.push(MusicFile { path: path.to_string_lossy().into_owned(), size, mtime });
+                        if out.len() >= 20_000 {
+                            return out;
+                        }
+                    }
+                }
+            }
+        }
+        out
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Music → Navidrome: one call to the person's Navidrome (or other Subsonic) server. Only the Subsonic API methods
+/// Prodify uses are allowed; the address carries the person's user and token, as the Subsonic API asks.
+#[tauri::command]
+async fn subsonic_call(url: String) -> Result<String, String> {
+    const ALLOWED: [&str; 6] = ["ping", "getAlbumList2", "getAlbum", "search3", "scrobble", "getRandomSongs"];
+    let ok_scheme = url.starts_with("https://") || url.starts_with("http://");
+    let method = url.split('?').next().unwrap_or("").rsplit("/rest/").next().unwrap_or("");
+    let ok_method = url.split('?').next().unwrap_or("").contains("/rest/")
+        && ALLOWED.iter().any(|m| method == *m || method == format!("{m}.view"));
+    if !ok_scheme || !ok_method {
+        return Err("Refusing to call that address".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let resp = ureq::get(&url)
+            .timeout(std::time::Duration::from_secs(30))
+            .call()
+            .map_err(|e| match e {
+                ureq::Error::Status(code, _) => format!("The server answered {code}"),
+                other => format!("Couldn't reach the server: {other}"),
+            })?;
+        resp.into_string().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Calls the Steam Web API for the Games collection, with the person's own Steam Web API key (Settings → Collections).
 /// Only the methods Prodify uses are allowed. Steam answers some problems (a private profile, a game without
 /// achievements) with an error status and a JSON body; that body is handed back so the app can say what's wrong.
@@ -1585,6 +1671,8 @@ pub fn run() {
             wipe_folder,
             update_check,
             wiki_call,
+            music_scan,
+            subsonic_call,
             update_install,
             ext_load,
             ext_sync,

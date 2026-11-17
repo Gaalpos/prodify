@@ -1793,24 +1793,164 @@ document.addEventListener('input',e=>{const t=e.target;if(!t.dataset)return;
 // Station logos (256 px) as listed in SomaFM's channels.json.
 const START={fluid:'fluid256.jpg',groovesalad:'groovesalad256.png',dronezone:'dronezone256.png',deepspaceone:'deepspaceone256.png',bossa:'bossa256.jpg',sonicuniverse:'sonicuniverse256.png'};
 const stArt=id=>`https://api.somafm.com/logos/256/${START[id]||id+'256.png'}`;
-const mpNow=()=>{const st=STATIONS.find(x=>x[0]===CFG.radio),amb=SNDS.filter(([id])=>sndVol(id)>0).map(x=>x[1]);
+// the song playing from Your music, else the radio and ambient sounds
+const mpNow=()=>{const t=muCur();return t?{st:null,amb:[],trk:t,title:t.title,sub:[t.artist,t.album].filter(Boolean).join(' · ')}:mpRadioNow()};
+const mpRadioNow=()=>{const st=STATIONS.find(x=>x[0]===CFG.radio),amb=SNDS.filter(([id])=>sndVol(id)>0).map(x=>x[1]);
  return{st,amb,title:st?st[1]:amb.length?'Ambient':'',sub:st?(SND.err.radio||(SND.on?(SND.now||'Connecting…'):'SomaFM')):amb.join(' · ')}};
-V.music=()=>{const n=mpNow();
+V.music=()=>{const n=mpRadioNow();
  const hero=`<section class="mhero sndwrap ${SND.on?'playing':''}"><span class="mhart">${n.st?`<img src="${stArt(n.st[0])}" alt="">`:uiIco('music-notes','🎵')}</span><div class="mhtxt"><span class="meta">${SND.on?'Now playing':n.title?'Paused':'Nothing playing'}</span><b data-notr>${esc(n.title||'Pick a station or a sound')}</b><span class="meta mhsub" data-notr>${esc(n.st?(SND.on?(SND.now||''):'SomaFM'):n.amb.join(' · '))}</span>${n.st&&n.amb.length?`<span class="meta" data-notr>+ ${esc(n.amb.join(' · '))}</span>`:''}</div>
 <div class="mhctl"><label class="sndmaster" title="Volume">${uiIco('speaker-high','🔊')}<input type="range" min="0" max="100" value="${Math.round(sndMaster()*100)}" data-sndm aria-label="Volume"></label><button class="sndplay mhplay" data-act="sndToggle" aria-label="${SND.on?'Pause':'Play'}" title="${SND.on?'Pause':'Play'}">${lineIco(SND.on?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button></div></section>`;
  const radio=`<section class="sndwrap"><div class="radhead"><h2 style="margin:0">Radio</h2><label class="sndmaster" title="Music volume">${uiIco('music-notes','🎵')}<input type="range" min="0" max="100" value="${Math.round((CFG.radioVol==null?.6:+CFG.radioVol)*100)}" data-radvol aria-label="Music volume"></label></div>
 <div class="mstations">${STATIONS.map(([id,l,d])=>`<button class="mst radst ${CFG.radio===id?'on':''}" data-station="${id}" data-act="radPick" data-val="${id}" aria-pressed="${CFG.radio===id}"><img src="${stArt(id)}" alt="" loading="lazy"><span><b>${l}</b><span>${d}</span></span><span class="mstbadge">${CFG.radio===id?(SND.on?'Playing':'Selected'):'Play'}</span></button>`).join('')}</div><p class="meta radnow" data-notr></p></section>`;
  const amb=`<section class="sndwrap"><h2>Ambient sounds</h2><p class="meta" style="margin:-4px 0 12px">Mix as many as you like, each with its own volume. They play together with the radio.</p><div class="sndgrid mgrid">${SNDS.map(([id,l,ic,em,,by])=>{const v=sndVol(id);return `<div class="sndt ${v>0?'on':''}" data-sndt="${id}"><button class="sndb" data-act="sndPick" data-val="${id}" aria-pressed="${v>0}" title="Recording by ${esc(by)} on Freesound (public domain)">${uiIco(ic,em)}<span>${l}</span></button><input type="range" min="0" max="100" value="${Math.round(v*100)}" data-snd="${id}" aria-label="${l} volume"></div>`}).join('')}</div></section>`;
- return `<h1>Music</h1><p class="sub">Radio and ambient sounds that keep playing while you use the rest of the app. Control them from the mini player.</p>${hero}${radio}${amb}
+ return `<h1>Music</h1><p class="sub">Your songs, radio and ambient sounds, playing while you use the rest of the app. Control them from the mini player.</p>${muSection()}${hero}${radio}${amb}
 <p class="meta sndhint">Needs an internet connection. Ambient recordings are public domain, from <a href="https://freesound.org" data-act="olink" data-v="https://freesound.org">Freesound</a>. Music by <a href="https://somafm.com" data-act="olink" data-v="https://somafm.com">SomaFM</a>, listener-supported radio: <a href="https://somafm.com/support/" data-act="olink" data-v="https://somafm.com/support/">support them</a>.</p>`};
+/* ---------- Your music (Music section): local files and Navidrome ----------
+   - This computer: the folders you choose (kept per device, in `store`), scanned by the app's Rust side (music_scan),
+     played through the asset protocol. Titles, artists and albums come from the files' tags (ID3v2 in MP3s, Vorbis
+     comments in FLAC and Ogg), read a little at a time and remembered; until then from the folder names
+     (Artist/Album/01 Title.mp3). The web app plays files you pick, for this visit only.
+   - Navidrome (or any Subsonic server): your server address and user, with a token made from your password on this
+     device (md5 of password + salt, as the Subsonic API asks); the password itself is never kept. The app calls the
+     server through its Rust side (subsonic_call), the web app directly.
+   One queue for both, with previous and next; a track pauses the radio, ambient sounds keep playing. */
+const MUEXT=/\.(mp3|flac|ogg|oga|opus|m4a|aac|wav|webm)$/i;
+let MU={tab:'local',q:'',tracks:null,scanning:false,err:'',web:[],queue:[],i:-1,a:null,playing:false,album:null,
+ nv:{albums:null,busy:false,err:'',album:null,res:null,sq:'',kind:'newest'}};
+const muKey=()=>'prodify.music'+(typeof USUF==='string'?USUF:'');
+const muStore=()=>{try{return JSON.parse(store.get(muKey())||'{}')||{}}catch(e){return {}}};
+const muSave=o=>store.set(muKey(),JSON.stringify(o));
+const muDirs=()=>muStore().dirs||[];
+const muRR=()=>{if(view==='music')rerenderKeep()};
+// "Artist/Album/01 - Title.mp3" inside a chosen folder → a first guess, until the tags are read
+function muGuess(path,root){const rel=path.slice(root.length).replace(/^[\\/]+/,'').split(/[\\/]/),f=rel.pop().replace(MUEXT,'');
+ let n='',t=f.replace(/^(\d{1,3})[\s.\-_]+/,(m,d)=>{n=+d;return ''}),artist=rel.length>=2?rel[rel.length-2]:'',album=rel.length?rel[rel.length-1]:'';
+ const m=t.match(/^(.+?)\s+-\s+(.+)$/);if(m&&!artist){artist=m[1];t=m[2]}else if(m&&fold(m[1])===fold(artist))t=m[2];
+ if(!artist&&/ - /.test(album)){const x=album.split(' - ');artist=x[0];album=x.slice(1).join(' - ')}
+ return {title:t||f,artist,album,n}}
+async function muScan(){if(!TAURI||MU.scanning)return;const dirs=muDirs();if(!dirs.length){MU.tracks=[];return}MU.scanning=true;MU.err='';muRR();
+ try{const fs=await TAURI.invoke('music_scan',{dirs}),tags=muStore().tags||{};
+  MU.tracks=fs.map(f=>{const root=dirs.find(d=>f.path.startsWith(d))||'',g=muGuess(f.path,root),t=tags[f.path];
+   return {src:'local',id:f.path,url:TAURI.convertFileSrc(f.path),...g,...(t&&t.m===f.mtime?t.v:{}),mtime:f.mtime,tagged:!!(t&&t.m===f.mtime)}});
+  muTagQueue()}
+ catch(e){MU.err=String(e&&e.message||e);MU.tracks=[]}finally{MU.scanning=false;muRR()}}
+async function muAddDir(){if(!TAURI)return;let p;try{p=await TAURI.invoke('pick_folder',{title:'Choose a folder of music'})}catch(e){toast(String(e&&e.message||e));return}if(!p)return;
+ const o=muStore();o.dirs=[...new Set([...(o.dirs||[]),p])];muSave(o);MU.tracks=null;muScan()}
+function muDelDir(d){const o=muStore();o.dirs=(o.dirs||[]).filter(x=>x!==d);muSave(o);MU.tracks=null;muScan();render()}
+// The web app: files picked from this computer, for this visit
+function muWebAdd(files){const add=[...files].filter(f=>MUEXT.test(f.name)||/^audio\//.test(f.type)).map(f=>{const rel=(f.webkitRelativePath||f.name);const g=muGuess(rel,'');return {src:'web',id:rel+'|'+f.size,url:URL.createObjectURL(f),file:f,...g,tagged:false}});
+ MU.web=[...MU.web,...add.filter(x=>!MU.web.some(y=>y.id===x.id))];muTagQueue();render();if(add.length)toast(`${add.length} song${add.length===1?'':'s'} added`)}
+/* Tags. ID3v2 (MP3): the frames TIT2, TPE1, TALB, TRCK in the tag at the start of the file. FLAC and Ogg: the Vorbis
+   comment block (TITLE=, ARTIST=, ALBUM=, TRACKNUMBER=). Only the start of the file is read. */
+async function muHead(t,n){if(t.file)return new Uint8Array(await t.file.slice(0,n).arrayBuffer());
+ const r=await fetch(t.url,{headers:{Range:`bytes=0-${n-1}`}});return new Uint8Array(await r.arrayBuffer()).slice(0,n)}
+function muTxt(b,enc){if(enc===1||enc===2){const be=enc===2||(b[0]===0xfe&&b[1]===0xff);return new TextDecoder(be?'utf-16be':'utf-16le').decode(b[0]===0xff||b[0]===0xfe?b.slice(2):b)}
+ return new TextDecoder(enc===3?'utf-8':'latin1').decode(b)}
+function muId3(b){if(b[0]!==0x49||b[1]!==0x44||b[2]!==0x33)return null;const v=b[3],syn=n=>(b[n]<<21)|(b[n+1]<<14)|(b[n+2]<<7)|b[n+3],end=Math.min(b.length,10+syn(6)),o={};
+ let p=10;if(b[5]&0x40)p+=v===4?syn(10):((b[10]<<24)|(b[11]<<16)|(b[12]<<8)|b[13])+4;
+ while(p+10<=end){const id=String.fromCharCode(b[p],b[p+1],b[p+2],b[p+3]);if(!/^[A-Z0-9]{4}$/.test(id))break;
+  const sz=v===4?syn(p+4):(b[p+4]<<24)|(b[p+5]<<16)|(b[p+6]<<8)|b[p+7];if(sz<=0||p+10+sz>end+1)break;
+  const k={TIT2:'title',TPE1:'artist',TALB:'album',TRCK:'n'}[id];if(k){const d=b.slice(p+11,p+10+sz);o[k]=muTxt(d,b[p+10]).replace(/\0.*$/s,'').trim()}p+=10+sz}
+ return o}
+function muVorbis(b){const s=new TextDecoder('utf-8').decode(b),o={};for(const [k,re] of [['title',/TITLE=([^\0-\x1f]+)/i],['artist',/\bARTIST=([^\0-\x1f]+)/i],['album',/\bALBUM=([^\0-\x1f]+)/i],['n',/TRACKNUMBER=([^\0-\x1f]+)/i]]){const m=s.match(re);if(m)o[k]=m[1].trim()}return Object.keys(o).length?o:null}
+let muTQ=[],muTRun=0,muTSaveT=null;
+function muTagQueue(){const all=[...(MU.tracks||[]),...MU.web].filter(t=>!t.tagged&&/\.(mp3|flac|ogg|oga|opus)$/i.test(t.file?t.file.name:t.id));muTQ=all;for(let i=muTRun;i<3;i++)muTagOne()}
+async function muTagOne(){const t=muTQ.shift();if(!t)return;muTRun++;
+ try{let b=await muHead(t,4096),o=null;
+  if(b[0]===0x49&&b[1]===0x44&&b[2]===0x33){const need=10+((b[6]<<21)|(b[7]<<14)|(b[8]<<7)|b[9]);if(need>b.length)b=await muHead(t,Math.min(need,512*1024));o=muId3(b)}
+  else{if(b.length>=4096)b=await muHead(t,96*1024);o=muVorbis(b)}
+  t.tagged=true;if(o){if(o.title)t.title=o.title;if(o.artist)t.artist=o.artist;if(o.album)t.album=o.album;if(o.n)t.n=parseInt(o.n)||t.n}
+  if(t.src==='local'){clearTimeout(muTSaveT);muTSaveT=setTimeout(()=>{const s=muStore(),tags={};for(const x of MU.tracks||[])if(x.tagged)tags[x.id]={m:x.mtime,v:{title:x.title,artist:x.artist,album:x.album,n:x.n}};s.tags=tags;muSave(s);muRR()},1500)}else muRR()}
+ catch(e){t.tagged=true}finally{muTRun--;if(muTQ.length)muTagOne()}}
+/* Navidrome / Subsonic */
+function md5(str){const b=new TextEncoder().encode(str),n=((b.length+8>>6)+1)*16,w=new Array(n).fill(0);for(let i=0;i<b.length;i++)w[i>>2]|=b[i]<<(i%4*8);w[b.length>>2]|=0x80<<(b.length%4*8);w[n-2]=b.length*8;
+ const K=[],S=[7,12,17,22,5,9,14,20,4,11,16,23,6,10,15,21];for(let i=0;i<64;i++)K[i]=Math.floor(Math.abs(Math.sin(i+1))*2**32)|0;
+ let [a0,b0,c0,d0]=[0x67452301,0xefcdab89|0,0x98badcfe|0,0x10325476];
+ for(let o=0;o<n;o+=16){let a=a0,bb=b0,c=c0,d=d0;for(let i=0;i<64;i++){let f,g;if(i<16){f=(bb&c)|(~bb&d);g=i}else if(i<32){f=(d&bb)|(~d&c);g=(5*i+1)%16}else if(i<48){f=bb^c^d;g=(3*i+5)%16}else{f=c^(bb|~d);g=7*i%16}
+   const t=d;d=c;c=bb;const x=(a+f+K[i]+w[o+g])|0,s=S[(i>>4)*4+i%4];bb=(bb+((x<<s)|(x>>>(32-s))))|0;a=t}a0=(a0+a)|0;b0=(b0+bb)|0;c0=(c0+c)|0;d0=(d0+d)|0}
+ return [a0,b0,c0,d0].map(v=>[0,8,16,24].map(s=>((v>>>s)&255).toString(16).padStart(2,'0')).join('')).join('')}
+const nvOn=()=>!!(CFG.navUrl&&CFG.navUser&&CFG.navTok&&CFG.navSalt);
+const nvBase=()=>String(CFG.navUrl||'').replace(/\/+$/,'');
+const nvAuth=()=>new URLSearchParams({u:CFG.navUser,t:CFG.navTok,s:CFG.navSalt,v:'1.16.1',c:'Prodify',f:'json'});
+const nvUrl=(m,p={})=>{const q=nvAuth();for(const [k,v] of Object.entries(p))q.set(k,String(v));return `${nvBase()}/rest/${m}?${q}`};
+async function nvCall(m,p){const u=nvUrl(m,p);const t=TAURI?await TAURI.invoke('subsonic_call',{url:u}):await (await fetch(u)).text();let j;try{j=JSON.parse(t)['subsonic-response']}catch(e){throw new Error('That address didn’t answer like a Navidrome server.')}
+ if(!j||j.status!=='ok')throw new Error(j&&j.error?(j.error.code===40?'Navidrome didn’t accept that user and password.':j.error.message||'Navidrome said no.'):'Navidrome said no.');return j}
+async function nvConnect(){const url=($('nvurl')||{}).value||'',user=($('nvuser')||{}).value||'',pw=($('nvpw')||{}).value||'';
+ if(!/^https?:\/\/[^\s/]+/i.test(url.trim())){toast('Type your server’s address, starting with http:// or https://');return}if(!user.trim()||!pw){toast('Type your user and password');return}
+ const salt=[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join('');
+ const keep={navUrl:CFG.navUrl,navUser:CFG.navUser,navTok:CFG.navTok,navSalt:CFG.navSalt};
+ Object.assign(CFG,{navUrl:url.trim().replace(/\/+$/,''),navUser:user.trim(),navTok:md5(pw+salt),navSalt:salt});MU.nv.busy=true;MU.nv.err='';muRR();
+ try{await nvCall('ping');saveCfg();MU.nv.albums=null;toast('Connected to Navidrome');nvLoad()}catch(e){Object.assign(CFG,keep);MU.nv.err=String(e&&e.message||e)}finally{MU.nv.busy=false;muRR()}}
+function nvOut(){['navUrl','navUser','navTok','navSalt'].forEach(k=>delete CFG[k]);saveCfg();MU.nv={albums:null,busy:false,err:'',album:null,res:null,sq:'',kind:'newest'};render();toast('Disconnected from Navidrome')}
+const nvTrack=s=>({src:'nv',id:s.id,title:s.title||'',artist:s.artist||'',album:s.album||'',n:s.track||0,dur:s.duration||0,cover:s.coverArt||'',url:nvUrl('stream',{id:s.id})});
+const nvCover=(id,size=300)=>id?nvUrl('getCoverArt',{id,size}):'';
+async function nvLoad(){if(!nvOn()||MU.nv.busy)return;MU.nv.busy=true;MU.nv.err='';muRR();
+ try{const j=await nvCall('getAlbumList2',{type:MU.nv.kind,size:60});MU.nv.albums=((j.albumList2||{}).album)||[]}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.albums=[]}finally{MU.nv.busy=false;muRR()}}
+async function nvAlbum(id){MU.nv.album={id,songs:null};muRR();window.scrollTo(0,0);try{const j=await nvCall('getAlbum',{id});MU.nv.album={id,info:j.album,songs:(j.album.song||[]).map(nvTrack)}}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.album=null}muRR()}
+async function nvSearch(q){q=String(q||'').trim();MU.nv.sq=q;if(!q){MU.nv.res=null;muRR();return}MU.nv.busy=true;muRR();
+ try{const j=await nvCall('search3',{query:q,songCount:40,albumCount:20,artistCount:0});const r=j.searchResult3||{};MU.nv.res={albums:r.album||[],songs:(r.song||[]).map(nvTrack)}}catch(e){MU.nv.err=String(e&&e.message||e)}finally{MU.nv.busy=false;muRR()}}
+/* The player */
+const muCur=()=>MU.queue[MU.i]||null;
+function muPlayList(list,i){MU.queue=list.slice();MU.i=i;muStart()}
+function muStart(){const t=muCur();if(!t)return;if(MU.a){MU.a.pause();MU.a.removeAttribute('src');MU.a.load()}
+ if(CFG.radio&&SND.radio)radioStop(true);
+ const a=new Audio(t.url);a.volume=Math.min(1,curve(CFG.radioVol==null?.6:+CFG.radioVol)*curve(sndMaster())*1.25);MU.a=a;
+ a.addEventListener('ended',()=>{if(MU.a===a)muNext(true)});a.addEventListener('error',()=>{if(MU.a!==a)return;MU.playing=false;toast(`Couldn’t play “${t.title}”`);muPaint()});
+ a.addEventListener('playing',()=>{if(MU.a===a){MU.playing=true;muPaint()}});a.addEventListener('pause',()=>{if(MU.a===a){MU.playing=false;muPaint()}});
+ a.play().catch(()=>{});MU.playing=true;muPaint();
+ if(t.src==='nv')nvCall('scrobble',{id:t.id,submission:'false'}).catch(()=>{})}
+function muToggle(){if(!MU.a){if(muCur())muStart();return}if(MU.a.paused)MU.a.play().catch(()=>{});else MU.a.pause()}
+function muNext(auto){if(MU.i<MU.queue.length-1){MU.i++;muStart();muRR()}else if(!auto){MU.i=0;muStart()}else{MU.playing=false;muPaint()}}
+function muPrev(){if(MU.a&&MU.a.currentTime>4){MU.a.currentTime=0;return}if(MU.i>0){MU.i--;muStart();muRR()}}
+function muClose(){if(MU.a){MU.a.pause();MU.a.removeAttribute('src');MU.a.load()}MU.a=null;MU.queue=[];MU.i=-1;MU.playing=false;muPaint();if(view==='music')render()}
+function muPaint(){sndPaint();document.querySelectorAll('[data-mutrk]').forEach(r=>{const t=muCur(),on=!!t&&r.dataset.mutrk===t.src+'|'+t.id;r.classList.toggle('on',on);r.classList.toggle('playing',on&&MU.playing)});
+ document.querySelectorAll('.muhero').forEach(h=>{const t=muCur();if(!t)return;const b=h.querySelector('[data-act="muToggle"]');if(b)b.innerHTML=lineIco(MU.playing?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z');const x=h.querySelector('.mutt');if(x)x.textContent=t.title;const y=h.querySelector('.muta');if(y)y.textContent=[t.artist,t.album].filter(Boolean).join(' · ')})}
+const muArt=t=>t&&t.src==='nv'&&t.cover?`<img src="${esc(nvCover(t.cover,120))}" alt="">`:uiIco('music-notes','🎵');
+const muFmt=s=>s?`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`:'';
+function muRows(list){const t=muCur();return `<div class="murows">${list.map((x,i)=>`<button class="murow ${t&&t.src===x.src&&t.id===x.id?'on'+(MU.playing?' playing':''):''}" data-act="muPlay" data-i="${i}" data-mutrk="${esc(x.src+'|'+x.id)}"><span class="mun">${x.n||''}</span><span class="mut"><b data-notr>${esc(x.title)}</b><span class="meta" data-notr>${esc([x.artist,x.album].filter(Boolean).join(' · '))}</span></span><span class="meta mud">${muFmt(x.dur)}</span></button>`).join('')}</div>`}
+let MUROWS=[];// the list on screen, for muPlay
+function muLocalView(){const all=[...(MU.tracks||[]),...MU.web],q=fold(MU.q.trim());
+ if(TAURI&&MU.tracks===null&&!MU.scanning)setTimeout(muScan,0);
+ const dirs=muDirs();
+ const head=TAURI?`<div class="row mudirs">${dirs.map(d=>`<span class="chip mudir" title="${esc(d)}">${uiIco('folder','📁')}<span data-notr>${esc(d.split(/[\\/]/).filter(Boolean).pop()||d)}</span><button class="x" data-act="muDelDir" data-val="${esc(d)}" aria-label="Stop using this folder" title="Stop using this folder">${lineIco('M6 6l12 12M18 6L6 18')}</button></span>`).join('')}<button class="g" data-act="muAddDir">${lineIco('M12 5v14M5 12h14')}Add a music folder</button>${dirs.length?`<button class="x" data-act="muRescan" ${MU.scanning?'disabled':''}>${MU.scanning?'Looking for songs…':'Look again'}</button>`:''}</div>`
+  :`<div class="row mudirs"><label class="g mupick">${lineIco('M12 5v14M5 12h14')}Add songs<input type="file" accept="audio/*,.mp3,.flac,.ogg,.opus,.m4a,.wav" multiple hidden data-mufiles></label><label class="g mupick">${uiIco('folder','📁')}Add a folder<input type="file" webkitdirectory multiple hidden data-mufiles></label><span class="meta">In the browser they play for this visit only. The desktop app keeps your music folders.</span></div>`;
+ if(!all.length)return head+(MU.scanning?'<p class="meta">Looking for songs…</p>':MU.err?`<p class="meta mirerr">${esc(MU.err)}</p>`:`<p class="empty">${TAURI?(dirs.length?'No songs found in these folders. Prodify plays MP3, FLAC, Ogg, Opus, M4A and WAV files.':'Add the folder where you keep your music. Prodify finds the songs in it and in the folders inside.'):'Add songs from this computer to play them here.'}</p>`);
+ // albums when not searching; songs that match when searching
+ if(q){const l=all.filter(t=>fold(t.title+' '+t.artist+' '+t.album).includes(q)).slice(0,300);MUROWS=l;return head+(l.length?muRows(l):`<p class="empty">No songs match “${esc(MU.q.trim())}”.</p>`)}
+ if(MU.album){const l=all.filter(t=>(t.album||'')+'\u0001'+(t.artist||'')===MU.album).sort((a,b)=>(a.n||999)-(b.n||999)||a.title.localeCompare(b.title));MUROWS=l;const f=l[0]||{};
+  return head+`<div class="muahead"><button class="x" data-act="muAlbum" data-val="">${lineIco('M15 5l-7 7 7 7')}All albums</button></div><div class="mualb"><span class="mucov big">${uiIco('vinyl-record','💿')}</span><div><h2 style="margin:0" data-notr>${esc(f.album||'Other songs')}</h2><p class="meta" data-notr>${esc(f.artist||'')} · ${l.length} song${l.length===1?'':'s'}</p><button class="b" data-act="muPlay" data-i="0">${lineIco('M8 5.5v13l10.5-6.5z')}Play</button></div></div>${muRows(l)}`}
+ const albs={};for(const t of all){const k=(t.album||'')+'\u0001'+(t.artist||'');(albs[k]=albs[k]||[]).push(t)}
+ const ks=Object.keys(albs).sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'}));
+ return head+`<p class="meta" style="margin:0 0 10px">${all.length} song${all.length===1?'':'s'} · ${ks.length} album${ks.length===1?'':'s'}</p><div class="mugrid">${ks.map(k=>{const [al,ar]=k.split('\u0001');return `<button class="mucard" data-act="muAlbum" data-val="${esc(k)}"><span class="mucov">${uiIco('vinyl-record','💿')}</span><b data-notr>${esc(al||'Other songs')}</b><span class="meta" data-notr>${esc(ar||'')}${ar?' · ':''}${albs[k].length}</span></button>`}).join('')}</div>`}
+function muNavView(){
+ if(!nvOn())return `<div class="nvcon"><p class="meta" style="margin:0 0 10px">Play the music on your Navidrome server (other Subsonic servers work too). Your password isn’t kept: this device keeps a token made from it.</p>
+<div class="nvform"><input id="nvurl" placeholder="https://music.example.com" aria-label="Server address" autocomplete="url" value="${esc(CFG.navUrl||'')}"><input id="nvuser" placeholder="User" aria-label="User" autocomplete="username" value="${esc(CFG.navUser||'')}"><input id="nvpw" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password"><button class="b" data-act="nvConnect" ${MU.nv.busy?'disabled':''}>${MU.nv.busy?'Connecting…':'Connect'}</button></div>${MU.nv.err?`<p class="meta mirerr">${esc(MU.nv.err)}</p>`:''}</div>`;
+ if(MU.nv.albums===null&&!MU.nv.busy&&!MU.nv.err)setTimeout(nvLoad,0);
+ const top=`<div class="head" style="margin:0 0 10px;align-items:center"><span class="meta" data-notr>${esc(CFG.navUser)} · ${esc(nvBase().replace(/^https?:\/\//,''))}</span><span class="row" style="margin:0;gap:6px"><button class="x" data-act="nvOut">Disconnect</button></span></div>`;
+ const err=MU.nv.err?`<p class="meta mirerr">${esc(MU.nv.err)}</p>`:'';
+ if(MU.nv.album){const A=MU.nv.album,inf=A.info||{};MUROWS=A.songs||[];
+  return top+`<div class="muahead"><button class="x" data-act="nvAlbum" data-val="">${lineIco('M15 5l-7 7 7 7')}All albums</button></div>${A.songs===null?'<p class="meta">Loading…</p>':`<div class="mualb"><span class="mucov big">${inf.coverArt?`<img src="${esc(nvCover(inf.coverArt,400))}" alt="">`:uiIco('vinyl-record','💿')}</span><div><h2 style="margin:0" data-notr>${esc(inf.name||'')}</h2><p class="meta" data-notr>${esc([inf.artist,inf.year].filter(Boolean).join(' · '))} · ${A.songs.length} song${A.songs.length===1?'':'s'}</p><button class="b" data-act="muPlay" data-i="0">${lineIco('M8 5.5v13l10.5-6.5z')}Play</button></div></div>${muRows(A.songs)}`}`+err}
+ if(MU.nv.res){MUROWS=MU.nv.res.songs;const al=MU.nv.res.albums;
+  return top+err+(al.length?`<h2>Albums</h2><div class="mugrid">${al.map(nvAlbCard).join('')}</div>`:'')+(MUROWS.length?`<h2>Songs</h2>${muRows(MUROWS)}`:'')+(!al.length&&!MUROWS.length?`<p class="empty">Nothing on your server matches “${esc(MU.nv.sq)}”.</p>`:'')}
+ const kinds=[['newest','Recently added'],['recent','Recently played'],['frequent','Most played'],['alphabeticalByName','A–Z'],['random','Random']];
+ return top+`<div class="moods seg" role="group" aria-label="Albums">${kinds.map(([v,l])=>`<button class="${MU.nv.kind===v?'on':''}" aria-pressed="${MU.nv.kind===v}" data-act="nvKind" data-val="${v}">${l}</button>`).join('')}</div>${err}${MU.nv.albums===null||MU.nv.busy&&!MU.nv.albums.length?'<p class="meta">Loading…</p>':MU.nv.albums.length?`<div class="mugrid">${MU.nv.albums.map(nvAlbCard).join('')}</div>`:'<p class="empty">No albums here yet.</p>'}`}
+const nvAlbCard=a=>`<button class="mucard" data-act="nvAlbum" data-val="${esc(a.id)}"><span class="mucov">${a.coverArt?`<img src="${esc(nvCover(a.coverArt))}" alt="" loading="lazy">`:uiIco('vinyl-record','💿')}</span><b data-notr>${esc(a.name||'')}</b><span class="meta" data-notr>${esc([a.artist,a.year].filter(Boolean).join(' · '))}</span></button>`;
+function muSection(){const t=muCur();
+ const tabs=`<div class="moods seg musrc" role="group" aria-label="Where your music is"><button class="${MU.tab==='local'?'on':''}" aria-pressed="${MU.tab==='local'}" data-act="muTab" data-val="local">${uiIco('desktop','💻')}${TAURI?'This computer':'Your files'}</button><button class="${MU.tab==='nav'?'on':''}" aria-pressed="${MU.tab==='nav'}" data-act="muTab" data-val="nav">${uiIco('hard-drives','🗄️')}Navidrome</button></div>`;
+ const search=MU.tab==='local'||nvOn()?`<span class="sbox secsearch musearch"><input id="muq" value="${esc(MU.tab==='nav'?MU.nv.sq||'':MU.q)}" placeholder="${MU.tab==='nav'?'Search your server (Enter)':'Search your songs'}" aria-label="Search your music">${(MU.tab==='nav'?MU.nv.sq:MU.q)?`<button class="sclr" data-act="muSClear" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span>`:'';
+ const now=t?`<div class="muhero"><span class="mucov">${muArt(t)}</span><div class="mutx"><b class="mutt" data-notr>${esc(t.title)}</b><span class="meta muta" data-notr>${esc([t.artist,t.album].filter(Boolean).join(' · '))}</span></div><div class="muctl"><button class="mpbtn" data-act="muPrev" aria-label="Previous" title="Previous">${lineIco('M18 6l-8 6 8 6zM6 6v12')}</button><button class="sndplay" data-act="muToggle" aria-label="Play or pause" title="Play or pause">${lineIco(MU.playing?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button><button class="mpbtn" data-act="muNext" aria-label="Next" title="Next">${lineIco('M6 6l8 6-8 6zM18 6v12')}</button><button class="x" data-act="muClose" aria-label="Stop" title="Stop">${lineIco('M6 6l12 12M18 6L6 18')}</button></div></div>`:'';
+ return `<section class="musec"><div class="head" style="margin:0 0 10px;align-items:center;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Your music</h2>${tabs}</div>${now}${search}${MU.tab==='nav'?muNavView():muLocalView()}</section>`}
+document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.mufiles!==undefined){muWebAdd(e.target.files);e.target.value=''}});
+document.addEventListener('input',e=>{if(e.target.id!=='muq')return;if(MU.tab==='nav'){if(!e.target.value.trim()&&MU.nv.res){MU.nv.res=null;MU.nv.sq='';render();const i=$('muq');if(i)i.focus()}return}MU.q=e.target.value;MU.album=null;const p=e.target.selectionStart;render();const i=$('muq');if(i){i.focus();i.setSelectionRange(p,p)}});
+document.addEventListener('keydown',e=>{if(e.target.id==='muq'&&e.key==='Enter'&&MU.tab==='nav'){e.preventDefault();MU.nv.album=null;nvSearch(e.target.value)}if(e.target.id==='nvpw'&&e.key==='Enter'){e.preventDefault();nvConnect()}});
 /* Mini player: pinned to the bottom of the sidebar (or the bottom of the screen with the top bar or on phones) while a
    station or sound is chosen. Play/pause, what's playing, and a click on the title opens Music. */
 function mpPaint(){let m=$('mplayer');const n=mpNow(),show=!!n.title&&secOn('music')&&!PWLOCK&&!ONB;
  if(!show){if(m)m.remove();document.body.classList.remove('mpon');return}
  if(!m){m=document.createElement('div');m.id='mplayer';m.className='mplayer';document.body.appendChild(m)}
- document.body.classList.add('mpon');m.classList.toggle('playing',SND.on);
- const art=n.st?`<img src="${stArt(n.st[0])}" alt="">`:uiIco((SNDS.find(x=>x[1]===n.amb[0])||[])[2]||'music-notes','🎵');
- m.innerHTML=`<button class="mpart" data-act="nav" data-v="music" title="Open Music" aria-label="Open Music">${art}</button><button class="mptxt" data-act="nav" data-v="music" title="Open Music"><b data-notr>${esc(n.title)}</b><span data-notr>${esc(n.sub||'')}</span></button><button class="mpbtn" data-act="sndToggle" aria-label="${SND.on?'Pause':'Play'}" title="${SND.on?'Pause':'Play'}">${lineIco(SND.on?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button>`;
+ const on=n.trk?MU.playing:SND.on;document.body.classList.add('mpon');m.classList.toggle('playing',on);
+ const art=n.trk?muArt(n.trk):n.st?`<img src="${stArt(n.st[0])}" alt="">`:uiIco((SNDS.find(x=>x[1]===n.amb[0])||[])[2]||'music-notes','🎵');
+ m.innerHTML=`<button class="mpart" data-act="nav" data-v="music" title="Open Music" aria-label="Open Music">${art}</button><button class="mptxt" data-act="nav" data-v="music" title="Open Music"><b data-notr>${esc(n.title)}</b><span data-notr>${esc(n.sub||'')}</span></button><button class="mpbtn" data-act="${n.trk?'muToggle':'sndToggle'}" aria-label="${on?'Pause':'Play'}" title="${on?'Pause':'Play'}">${lineIco(on?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button>${n.trk?`<button class="mpbtn" data-act="muNext" aria-label="Next" title="Next">${lineIco('M6 6l8 6-8 6zM18 6v12')}</button>`:''}`;
  if(CFG.lang==='es')i18nRun(m);mpPlace()}
 // Follows the sidebar: its width in the side layouts, a small floating bar otherwise.
 function mpPlace(){const m=$('mplayer'),nav=$('nav');if(!m||!nav)return;const r=nav.getBoundingClientRect(),side=CFG.navLayout!=='top'&&innerWidth>760&&r.height>innerHeight*.6&&r.width<innerWidth*.5;
@@ -3083,12 +3223,18 @@ const cardSzV=k=>Math.min(200,Math.max(60,+CFG[k+'CardSz']||100));
 const cardSz=k=>`<label class="cardsz" title="Card size"><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/></svg><input type="range" min="60" max="200" step="5" value="${cardSzV(k)}" data-cardsz="${k}" aria-label="Card size"><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></label>`;
 document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.cardsz;if(!k)return;CFG[k+'CardSz']=+e.target.value;document.querySelectorAll(k==='col'?'.cgrid':'.stcards').forEach(g=>g.style.setProperty('--csz',e.target.value))});
 document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.cardsz)saveCfg()});
-// Storage → All: the articles in your Wikipedia Saved list, under the links, images and PDFs (not with a favorite, tag or
-// folder filter on, which articles don't have)
-function stAllWiki(){if(!wkApp()||!wikiOn()||stFavF||stTag||stFolder!==null)return '';if(WP.lists===null){if(!WP.busy)setTimeout(wikiLoad,0);return ''}
- const def=(WP.lists||[]).find(l=>l.default);if(!def)return '';if(!WP.ent[def.id]){if(!WP.busy)setTimeout(()=>wikiEntries(def.id).then(()=>{if(view==='files'&&stTab==='all')rerenderKeep()}).catch(()=>{}),0);return ''}
- const q=fold(stQ||''),es=WP.ent[def.id].filter(e=>{if(!q)return true;const x=WP.sum[e.project+'|'+e.title]||{};return fold(e.title+' '+(x.desc||'')+' '+(x.ext||'')).includes(q)});if(!es.length)return '';
- const notes=wikiNoteMap();return `<div class="head stwkh" style="margin:22px 0 10px;align-items:center"><h2 class="h2i" style="margin:0">${uiIco('book-open','📖')}Wikipedia <span class="meta">${es.length}</span></h2><button class="x" data-act="stTab" data-val="wiki">Open Wikipedia</button></div><div class="wkgrid">${es.map(e=>wkCard(e,notes,false)).join('')}</div>`}
+// Storage → All: your saved Wikipedia articles, under the links, images and PDFs: the ones in your Wikipedia Saved list
+// (signed in) and every article saved as a note (not with a favorite, tag or folder filter on, which articles don't have)
+// how many saved articles All shows: the Saved list (signed in) and the article notes not in it
+function stWikiN(){const def=wikiOn()&&(WP.lists||[]).find(l=>l.default),es=def?WP.ent[def.id]||[]:[],u=new Set(es.map(wkUrl));return es.length+Object.keys(wikiNoteMap()).filter(x=>!u.has(x)).length}
+function stAllWiki(){if(stFavF||stTag||stFolder!==null)return '';let es=[];
+ if(wkApp()&&wikiOn()){if(WP.lists===null){if(!WP.busy)setTimeout(wikiLoad,0)}else{const def=(WP.lists||[]).find(l=>l.default);
+  if(def&&WP.ent[def.id])es=[...WP.ent[def.id]];else if(def&&!WP.busy)setTimeout(()=>wikiEntries(def.id).then(()=>{if(view==='files'&&stTab==='all')rerenderKeep()}).catch(()=>{}),0)}}
+ const notes=wikiNoteMap(),seen=new Set(es.map(wkUrl));
+ for(const [url,k] of Object.entries(notes)){if(seen.has(url))continue;const m=url.match(/^(https:\/\/[a-z-]+\.wikipedia\.org)\/wiki\/(.+)$/);if(!m)continue;let t;try{t=decodeURIComponent(m[2]).replace(/_/g,' ')}catch(e){continue}
+  const e={project:m[1],title:t},key=e.project+'|'+t;if(!WP.sum[key]){const b=readNote(FS[k]).body;WP.sum[key]={desc:(b.match(/^\*([^*\n]+)\*$/m)||[])[1]||'',ext:'',img:'',url}}seen.add(url);es.push(e)}
+ const q=fold(stQ||'');es=es.filter(e=>{if(!q)return true;const x=WP.sum[e.project+'|'+e.title]||{};return fold(e.title+' '+(x.desc||'')+' '+(x.ext||'')).includes(q)});if(!es.length)return '';
+ return `<div class="head stwkh" style="margin:22px 0 10px;align-items:center"><h2 class="h2i" style="margin:0">${uiIco('book-open','📖')}Wikipedia <span class="meta">${es.length}</span></h2><button class="x" data-act="stTab" data-val="wiki">Open Wikipedia</button></div><div class="wkgrid">${es.map(e=>wkCard(e,notes,false)).join('')}</div>`}
 function stView(){const tab=stTab,add=lineIco('M12 5v14M5 12h14'),srch=`<div class="stsrow secsearch"><span class="sbox stsearch">${stPend.length?`<span class="stpendico" title="${stPend.length} waiting to be added">${stPend[0].kind==='images'?`<img src="${stPend[0].url}" alt="">`:'<b>PDF</b>'}${stPend.length>1?`<em>${stPend.length}</em>`:''}</span>`:''}<input id="stq" placeholder="Search ${({all:'everything',links:'links',images:'images',pdfs:'PDFs'})[tab]}, or paste or drop a link or file" value="${esc(stQ)}" autocomplete="off">${stQ?`<button class="sclr" data-act="sclr" data-for="stq" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span><button class="g stfavf ${stFavF?'on':''}" data-act="stFavF" aria-pressed="${stFavF}" title="Show favorites only">${heartIco(stFavF)}Favorites</button></div>${stPend.length?`<section class="sttray"><div class="sttitems">${stPend.map((x,i)=>`<div class="sttitem"><span class="sttthumb">${x.kind==='images'?`<img src="${x.url}" alt="">`:'<b>PDF</b>'}<button class="stchx" data-act="stUnstage" data-i="${i}" aria-label="Remove" title="Remove">${lineIco('M6 6l12 12M18 6L6 18')}</button></span><span class="meta" data-notr>${esc((x.f.name||'').replace(/\.[^.]+$/,'')||(x.kind==='images'?'Image':'PDF'))}</span><span class="meta sttsize">${x.f.size>=1048576?(x.f.size/1048576).toFixed(1)+' MB':Math.max(1,Math.round(x.f.size/1024))+' KB'}</span></div>`).join('')}</div>
 <div class="sttbar"><span class="meta">${lineIco('M9 10l-5 5 5 5M20 4v7a4 4 0 0 1-4 4H4')}Press Enter to add ${stPend.length===1?(stPend[0].kind==='images'?'this image':'this PDF'):stPend.length+' items'} · Esc to cancel</span><span class="row" style="margin:0;gap:8px"><button class="g" data-act="stPendCancel">Cancel</button><button class="b" data-act="stPendAdd">${lineIco('M5 12.5l4.5 4.5L19 7')}Add${stPend.length>1?' '+stPend.length:''}</button></span></div></section>`:''}${!stPend.length&&stUrl(stQ)&&!stRead('links').some(x=>urlKey(x.url)===urlKey(stUrl(stQ)))?`<p class="meta sthint">${lineIco('M9 10l-5 5 5 5M20 4v7a4 4 0 0 1-4 4H4')}Press Enter to save this link</p>`:''}${stBar()}${stFolderBar()}${stTagBar()}${stRenBar()}${stMoveBar()}${stTagsBar()}`;
  const empty=t=>`<section><p class="empty">${t}</p></section>`;
@@ -3164,8 +3310,8 @@ async function wikiSignIn(){if(!WIKI_CLIENT_ID||!wkApp())return;const b64u=a=>bt
  catch(e){WP.err=String(e&&e.message||e)}finally{WP.signing=false;wkRR();if(wikiOn())wikiLoad()}}
 function wikiOut(){['wikiToken','wikiRefresh','wikiExp'].forEach(k=>delete CFG[k]);saveCfg();WP={...WP,lists:null,ent:{},user:'',wl:null,err:'',list:null};render();toast('Disconnected from Wikipedia')}
 function wikiView(){
+ if(WP.read)return wikiReader();// suggestions from Home and saved articles open here without signing in
  if(!wkApp())return `<section><p class="empty">Your Wikipedia reading lists and watchlist show here in the desktop and phone apps.</p></section>`;
- if(WP.read)return wikiReader();// suggestions from Home open here without signing in
  if(!wikiOn()&&(WP.sres||WP.sbusy))return `<section>${wikiSearchBox()}</section><section>${wikiResults()}</section>`;
  if(!wikiOn())return `<section>${wikiSearchBox()}</section><section class="wkcon"><h2 class="h2i" style="margin:0 0 6px">${uiIco('book-open','📖')}Wikipedia</h2><p class="meta" style="margin:0 0 12px">See the articles you save on Wikipedia (Saved and your other reading lists) and your watchlist, save new ones, and send any of them to Read later.</p>
 ${WIKI_CLIENT_ID?`<div class="row" style="margin:0 0 14px"><button class="b" data-act="wkSignIn" ${WP.signing?'disabled':''}>${WP.signing?'Waiting for Wikipedia…':'Sign in with Wikipedia'}</button>${WP.signing?'<button class="g" data-act="wkCancel">Cancel</button>':''}</div>`:''}
@@ -3215,7 +3361,7 @@ function wikiMd(html,project){const b=new DOMParser().parseFromString(html,'text
    else if(t==='PRE')out.push('```',c.textContent.replace(/\n+$/,''),'```','');
    else if(t==='SECTION'||t==='DIV'||t==='HEADER'||t==='MAIN'||t==='ARTICLE')blocks(c);else para(inl(c))}};
  blocks(b);return out.join('\n').replace(/\n{3,}/g,'\n\n').trim()}
-async function wikiHtml(e){return TAURI.invoke('wiki_call',{url:`${e.project}/api/rest_v1/page/html/${encodeURIComponent(e.title.replace(/ /g,'_'))}`,method:'GET',form:{},token:null})}
+async function wikiHtml(e){if(!TAURI){const r=await fetch(`${e.project}/api/rest_v1/page/html/${encodeURIComponent(e.title.replace(/ /g,'_'))}`);if(!r.ok)throw new Error(`Wikipedia answered ${r.status}`);return r.text()}return TAURI.invoke('wiki_call',{url:`${e.project}/api/rest_v1/page/html/${encodeURIComponent(e.title.replace(/ /g,'_'))}`,method:'GET',form:{},token:null})}
 // Notes saved from Wikipedia, by article address
 function wikiNoteMap(){const m={};for(const k of keys('notes/')){const x=(FS[k]||'').match(/^source: (https:\/\/[a-z-]+\.wikipedia\.org\/wiki\/\S+)\s*$/m);if(x)m[x[1]]=k}return m}
 async function wikiSaveNote(e){const url=wkUrl(e),old=wikiNoteMap()[url],key=e.project+'|'+e.title,s=WP.sum[key]||{},text=wikiMd(await wikiHtml(e),e.project);
@@ -3245,7 +3391,7 @@ ${k?`<p class="meta" style="margin:0 0 8px">${uiIco('check','✓')} Saved in Not
    file in books/ (front matter: title, author, source, cover in attachments), so it reads without internet; the
    search box filters those first, and Enter searches online. Where you stopped reading is remembered per book. */
 const BK_SE='https://standardebooks.org',BK_IA='https://archive.org';
-let FB={q:'',sq:'',sres:null,sbusy:false,serr:'',read:null,saving:''};
+let FB={q:'',sq:'',sres:null,sbusy:false,serr:'',read:null,saving:'',dl:null};
 const bkRR=()=>{if(view==='files'&&stTab==='books')rerenderKeep()};
 const bkKey=b=>b.src+'|'+b.id;
 // "Austen, Jane, 1775-1817" → "Jane Austen"
@@ -3295,14 +3441,6 @@ const bkFile=t=>{const base='books/'+safeName(t);let k=base+'.md',n=2;while(FS[k
 // Books kept offline, by where they came from
 function bkSaved(){const m={};for(const k of keys('books/')){const s=(FS[k]||'').match(/^source: (https:\/\/\S+)\s*$/m);if(s)m[s[1]]=k}return m}
 function bkLib(){return keys('books/').map(k=>{const n=readNote(FS[k]);return {k,title:n.fm.title||k.slice(6,-3),author:n.fm.author||'',cover:n.fm.cover||'',from:n.fm.from||'',url:n.fm.source||'',saved:n.fm.saved||''}}).sort((a,b)=>String(b.saved).localeCompare(String(a.saved))||a.title.localeCompare(b.title))}
-async function bkKeep(b){if(!TAURI){toast('Keeping books offline works in the desktop and phone apps.');return}FB.saving=bkKey(b);bkRR();
- try{const old=bkSaved()[b.url],text=FB.read&&FB.read.b===b&&FB.read.text!=null&&!FB.read.k?FB.read.text:await bkText(b);let cover='';
-  if(b.cover)try{const n=await saveCover(b.cover);if(n)cover=n}catch(e){}
-  const k=old||bkFile(b.title+(b.author?' – '+b.author:''));
-  const from=b.src==='se'?'Standard Ebooks':'Project Gutenberg';
-  FS[k]=writeNote({fm:{title:b.title,author:b.author||'',source:b.url,from,...(cover?{cover}:{}),saved:TD()},body:`# ${b.title}\n\n${b.author?`*${b.author}*\n\n`:''}${text}\n\n---\n\nPublic domain · from [${from}](${b.url})\n`});save();
-  if(FB.read&&FB.read.b===b)FB.read.k=k;toast(old?`Updated “${b.title}”`:`“${b.title}” is in your library`)}
- catch(e){toast('Couldn’t keep it: '+(e&&e.message||e))}finally{FB.saving='';bkRR()}}
 async function bkRead(b){FB.read={b,text:null,err:'',k:''};bkRR();window.scrollTo(0,0);const k=b.k||bkSaved()[b.url];
  if(k&&FS[k]){FB.read.k=k;FB.read.text=readNote(FS[k]).body;bkRR();bkResume();return}
  try{FB.read.text=await bkText(b)}catch(e){FB.read.err=String(e&&e.message||e)}bkRR();bkResume()}
@@ -3314,19 +3452,47 @@ function bkDel(k){const n=FS[k]&&readNote(FS[k]);if(!n)return;askConfirm({title:
 const bkCover=(c,alt)=>c?(/^https:/.test(c)?`<img src="${esc(c)}" alt="${esc(alt||'')}" loading="lazy">`:`<img data-att="${esc(c)}" alt="${esc(alt||'')}" loading="lazy">`):`<span class="bkph">${uiIco('book-open','📖')}</span>`;
 function bkCard(b,saved){const k=b.k||saved[b.url],busy=FB.saving===bkKey(b);
  return `<article class="bkcard" data-act="bkOpen" data-val="${esc(b.k?'lib|'+b.k:bkKey(b))}" title="Read ${esc(b.title)}"><span class="bkcov">${bkCover(b.cover,'')}</span><div class="bktx"><b data-notr>${esc(b.title)}</b>${b.author?`<span class="meta" data-notr>${esc(b.author)}</span>`:''}<span class="bksrc meta">${b.k?(b.from?esc(b.from):''):b.src==='se'?'Standard Ebooks':'Project Gutenberg'}${(CFG.bkPos||{})[b.url||b.k]>0.01?` · ${Math.round(CFG.bkPos[b.url||b.k]*100)}%`:''}</span>
-<div class="bkacts">${b.k?`<button class="x" data-act="bkDel" data-val="${esc(b.k)}" title="Remove from your library">Remove</button>`:k?`<span class="meta">${uiIco('check','✓')} In your library</span>`:TAURI?`<button class="g" data-act="bkKeep" data-val="${esc(bkKey(b))}" ${busy?'disabled':''}>${busy?'Keeping…':'Keep offline'}</button>`:''}</div></div></article>`}
+<div class="bkacts">${bkDlBtns(b)}${b.k?`<button class="x" data-act="bkDel" data-val="${esc(b.k)}" title="Remove from your library">Remove</button>`:''}</div></div></article>`}
 const bkSearchBox=()=>`<div class="row wksearch"><span class="sbox secsearch" style="flex:1 1 280px;margin:0"><input id="bks" value="${esc(FB.q)}" placeholder="${keys('books/').length?'Search your library, or free books with Enter':'Search free books by title or author'}" aria-label="Search books">${FB.q?`<button class="sclr" data-act="bkSClear" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span><button class="b" data-act="bkSearch">Search</button></div>`;
 function booksView(){if(FB.read)return bkReader();
  const saved=bkSaved(),lib=bkLib(),q=fold(FB.q.trim()),mine=lib.filter(b=>!q||fold(b.title+' '+b.author).includes(q));
  let body;
  if(FB.sres||FB.sbusy)body=FB.sbusy&&!FB.sres?'<p class="meta">Searching…</p>':FB.serr?`<p class="meta mirerr">${esc(FB.serr)}</p>`:!FB.sres.length?`<p class="empty">No free books match “${esc(FB.sq)}”. Try the author’s last name or fewer words.</p>`:`<div class="bkgrid">${FB.sres.map(b=>bkCard(b,saved)).join('')}</div>`;
  else if(lib.length)body=`<h2 class="h2i" style="margin:4px 0 10px">Your library <span class="meta">${mine.length}</span></h2>${mine.length?`<div class="bkgrid">${mine.map(b=>bkCard(b,saved)).join('')}</div>${q?`<div class="wkmore"><button class="g" data-act="bkSearch">${lineIco('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4')}Search free books for “${esc(FB.q.trim())}”</button></div>`:''}`:`<p class="empty">Nothing in your library matches. Press Enter to search free books.</p>`}`;
- else body=`<p class="empty">Search above for a title or an author: classics, novels, poetry, philosophy, plays… Every book here is in the public domain, free to read and keep.${TAURI?' Keep the ones you like offline and they stay in your library.':''}</p>`;
+ else body=`<p class="empty">Search above for a title or an author: classics, novels, poetry, philosophy, plays… Every book here is in the public domain, free to read here or download as EPUB or PDF.</p>`;
  return `<section class="wkhead"><h2 class="h2i" style="margin:0 0 6px">${uiIco('books','📚')}Free books</h2><p class="meta" style="margin:0 0 12px">Public-domain books from Standard Ebooks and Project Gutenberg, to read right here.</p>${bkSearchBox()}</section><section>${body}</section>`}
 function bkReader(){const R=FB.read,b=R.b,k=R.k||bkSaved()[b.url],busy=FB.saving===bkKey(b),n=k&&FS[k]?readNote(FS[k]):null;
- return `<section class="wkreader bkreader"><div class="head" style="margin:0 0 6px;align-items:center;justify-content:flex-end"><span class="row" style="margin:0;gap:6px;align-items:center">${k?`<span class="meta wkin">${uiIco('check','✓')} In your library</span>`:TAURI&&b.src?`<button class="b" data-act="bkKeepR" ${busy||R.text==null?'disabled':''}>${busy?'Keeping…':'Keep offline'}</button>`:''}${b.url||n?`<button class="x" data-act="olink" data-v="${esc(b.url||n.fm.source||'')}">${/standardebooks/.test(b.url||(n&&n.fm.source)||'')?'Standard Ebooks':'Internet Archive'} ${sym('arrow-square-out')}</button>`:''}</span></div>
+ return `<section class="wkreader bkreader"><div class="head" style="margin:0 0 6px;align-items:center;justify-content:flex-end"><span class="row" style="margin:0;gap:6px;align-items:center">${bkDlBtns(b,true)}${b.url||n?`<button class="x" data-act="olink" data-v="${esc(b.url||n.fm.source||'')}">${/standardebooks/.test(b.url||(n&&n.fm.source)||'')?'Standard Ebooks':'Internet Archive'} ${sym('arrow-square-out')}</button>`:''}</span></div>
 ${R.err?`<p class="meta mirerr">${esc(R.err)}</p>`:R.text===null?'<p class="meta">Loading the book…</p>':`<div class="md mdview wkread bkread">${md(R.text)}</div>`}</section>`}
-async function bkKeepFromKey(key){const b=(FB.sres||[]).find(x=>bkKey(x)===key)||(FB.read&&bkKey(FB.read.b)===key?FB.read.b:null);if(b)await bkKeep(b)}
+/* Downloads. EPUB: Standard Ebooks' own file, saved straight away; Project Gutenberg's books (on the Internet
+   Archive, which doesn't let apps fetch these files) open in the browser to download. PDF: the Internet Archive's
+   PDF when the book has one; otherwise the book as laid out here, through the print dialog's "Save as PDF". */
+const bkSrcOf=b=>b.src||(/standardebooks\.org/.test(b.url||'')?'se':/archive\.org/.test(b.url||'')?'ia':'');
+const bkIdOf=b=>b.id||(bkSrcOf(b)==='se'?String(b.url).replace(BK_SE,''):String(b.url||'').split('/details/')[1]||'');
+function bkDlBtns(b,big){const key=b.k?'lib|'+b.k:bkKey(b),on=FB.dl===key,busy=FB.saving===key;
+ if(busy)return `<span class="meta">${big?'Preparing the download…':'Preparing…'}</span>`;
+ if(!on)return `<button class="${big?'b':'g'} bkdl" data-act="bkDlOpen" data-val="${esc(key)}">${lineIco('M12 4v11M7 10l5 5 5-5M5 20h14')}Download</button>`;
+ return `<span class="bkdlc" role="group" aria-label="Download as"><button class="${big?'b':'g'}" data-act="bkDl" data-val="${esc(key)}" data-fmt="epub">EPUB</button><button class="${big?'b':'g'}" data-act="bkDl" data-val="${esc(key)}" data-fmt="pdf">PDF</button><button class="x" data-act="bkDlOpen" data-val="" aria-label="Cancel" title="Cancel">${lineIco('M6 6l12 12M18 6L6 18')}</button></span>`}
+function bkFromKey(key){if(key.startsWith('lib|')){const k=key.slice(4),n=FS[k]&&readNote(FS[k]);return n?{k,title:n.fm.title||'',author:n.fm.author||'',url:n.fm.source||'',cover:n.fm.cover||'',src:''}:null}
+ return (FB.sres||[]).find(x=>bkKey(x)===key)||(FB.read&&bkKey(FB.read.b)===key?FB.read.b:null)}
+const bkName=(b,ext)=>safeName(b.title+(b.author?' – '+b.author:''))+'.'+ext;
+async function bkDownload(key,fmt){const b=bkFromKey(key);if(!b)return;const src=bkSrcOf(b),id=bkIdOf(b);FB.dl=null;FB.saving=key;bkRR();
+ try{if(src==='se'&&fmt==='epub'){const f=id.replace(/^\/ebooks\//,'').replace(/\//g,'_'),r=await fetch(`${BK_SE}${id}/downloads/${f}.epub?source=download`);
+   if(!r.ok||!/epub|zip|octet/.test(r.headers.get('content-type')||''))throw new Error('Standard Ebooks didn’t send the file. Try again in a moment.');await dl(bkName(b,'epub'),await r.blob());return}
+  if(src==='ia'){const m=await (await fetch(`${BK_IA}/metadata/${encodeURIComponent(id)}`)).json(),fs=m.files||[];
+   const f=fmt==='epub'?fs.find(x=>/epub/i.test(x.format||'')||/\.epub$/i.test(x.name)):fs.find(x=>/pdf/i.test(x.format||'')&&/\.pdf$/i.test(x.name));
+   if(f){openLink(`${BK_IA}/download/${encodeURIComponent(id)}/${f.name.split('/').map(encodeURIComponent).join('/')}`);toast(`The ${fmt.toUpperCase()} opens in your browser to download`);return}
+   if(fmt==='epub'){toast('This edition has no EPUB. PDF works for every book.');return}}
+  if(fmt==='epub'){toast('This book has no EPUB.');return}
+  // PDF from the book's text, laid out for paper
+  const text=b.k&&FS[b.k]?readNote(FS[b.k]).body:FB.read&&FB.read.b===b&&FB.read.text!=null?FB.read.text:await bkText(src==='se'||src==='ia'?{...b,src,id}:b);
+  bkPrint(b,text)}
+ catch(e){toast('Couldn’t download it: '+(e&&e.message||e))}finally{FB.saving='';bkRR()}}
+function bkPrint(b,text){let o=$('bkprint');if(o)o.remove();o=document.createElement('div');o.id='bkprint';o.className='md mdview bkread';
+ o.innerHTML=(/^# /.test(text)?'':`<h1>${esc(b.title)}</h1>${b.author?`<p class="bkpa">${esc(b.author)}</p>`:''}`)+md(text);document.body.appendChild(o);document.body.classList.add('bkprinting');
+ const t=document.title;document.title=b.title+(b.author?' – '+b.author:'');
+ const done=()=>{document.body.classList.remove('bkprinting');o.remove();document.title=t;removeEventListener('afterprint',done)};addEventListener('afterprint',done);
+ toast('Choose “Save as PDF” in the print dialog');setTimeout(()=>{try{window.print()}catch(e){done()}},300)}
 document.addEventListener('input',e=>{if(e.target.id==='bks'){FB.q=e.target.value;if(FB.sres){FB.sres=null;FB.sq='';FB.serr=''}const p=e.target.selectionStart;render();const i=$('bks');if(i){i.focus();i.setSelectionRange(p,p)}}});
 document.addEventListener('keydown',e=>{if(e.target.id!=='bks')return;if(e.key==='Enter'){e.preventDefault();const q=e.target.value.trim();if(q&&!document.querySelector('.bkgrid .bkcard'))bkSearch(q)}else if(e.key==='Escape'){FB.q='';FB.sq='';FB.sres=null;render()}});
 /* Home → Wikipedia to read: Wikipedia's own daily picks for your language (the featured article, where the wiki has
@@ -3386,7 +3552,7 @@ function wkLaterDo(key){const [project,...t]=key.split('|'),title=t.join('|'),s=
  if(x){x.later=true}else l.unshift({d:TD(),title,url,desc:(s.desc||s.ext||'').slice(0,240),tags:[],later:true});stWrite('links',l);save();toast(`“${title}” is in Read later`)}
 document.addEventListener('input',e=>{if(e.target.id==='hwks'){HWS.q=e.target.value;return}if(e.target.id==='wks'){WP.q=e.target.value;if(WP.sres){WP.sres=null;WP.sq='';WP.serr=''}const p=e.target.selectionStart;render();const i=$('wks');if(i){i.focus();i.setSelectionRange(p,p)}}});
 document.addEventListener('keydown',e=>{if(e.target.id==='lname'&&e.key==='Enter'&&edL){e.preventDefault();edL=false;icoPick=null;render();toast('List saved');return}if(e.target.id==='hwks'&&e.key==='Enter'){e.preventDefault();homeWikiSearch(e.target.value)}if(e.target.id==='hwks'&&e.key==='Escape'){HWS={q:'',res:null,busy:false,err:''};render()}if(e.target.id==='wks'&&e.key==='Enter'){e.preventDefault();wkEnter(e.target.value)}if(e.target.id==='wks'&&e.key==='Escape'){WP.q='';WP.sq='';WP.sres=null;render()}if(e.target.id==='wkadd'&&e.key==='Enter'){e.preventDefault();wkAddDo()}if(e.target.id==='wktok'&&e.key==='Enter'){e.preventDefault();const b=document.querySelector('[data-act="wkToken"]');if(b)b.click()}});
-V.files=()=>`<h1>Storage</h1><div class="sttabs">${tileBar('stTab',stTab,[['all','All','squares-four','🗃️','#9a7fd0',stRead('links').length+stRead('images').length+stRead('pdfs').length+((WP.lists||[]).find(l=>l.default)&&wikiOn()?(WP.ent[(WP.lists.find(l=>l.default)).id]||[]).length:0)],['links','Links','link','🔗','#4a8fd9',stRead('links').length],['images','Images','image','🖼️','#c9629b',stRead('images').length],['pdfs','PDFs','file-pdf','📄','#d4605a',stRead('pdfs').length],['files','Files','folder-open','🗂️','#7a8794',Object.keys(FS).length],['wiki','Wikipedia','book-open','📖','#8a8f98',WP.lists&&WP.list!=null&&WP.ent[WP.list]?WP.ent[WP.list].length:''],['books','Books','books','📚','#b0794a',keys('books/').length||'']])}</div>${stTab==='wiki'?wikiView():stTab==='books'?booksView():stView()}`;
+V.files=()=>`<h1>Storage</h1><div class="sttabs">${tileBar('stTab',stTab,[['all','All','squares-four','🗃️','#9a7fd0',stRead('links').length+stRead('images').length+stRead('pdfs').length+stWikiN()],['links','Links','link','🔗','#4a8fd9',stRead('links').length],['images','Images','image','🖼️','#c9629b',stRead('images').length],['pdfs','PDFs','file-pdf','📄','#d4605a',stRead('pdfs').length],['files','Files','folder-open','🗂️','#7a8794',Object.keys(FS).length],['wiki','Wikipedia','book-open','📖','#8a8f98',WP.lists&&WP.list!=null&&WP.ent[WP.list]?WP.ent[WP.list].length:''],['books','Books','books','📚','#b0794a',keys('books/').length||'']])}</div>${stTab==='wiki'?wikiView():stTab==='books'?booksView():stView()}`;
 // PDF previews load their file after each render (an asset or blob URL), like photos.
 function hydratePdf(){document.querySelectorAll('iframe[data-att]:not([src])').forEach(f=>attURL(f.dataset.att).then(u=>{if(u)f.src=u}).catch(()=>{}))}
 document.addEventListener('input',e=>{if(e.target.id==='ipq'){ipQ=e.target.value;const p=e.target.selectionStart;render();const i=$('ipq');if(i){i.focus();i.setSelectionRange(p,p)}}});
@@ -5008,7 +5174,7 @@ if(!visTabs().some(t=>t[0]===view))view=visTabs()[0][0];if(view!=='settings'){se
  // going somewhere else starts at the top, as do actions that scroll there themselves first.
  const keepY=view===lastView?window.scrollY:null;
  if(view!==lastView){fromHome=lastView==='today'&&view!=='today'&&Date.now()-mainClickAt<1500;lastView=view}
-const pst=$('pgrid')&&$('pgrid').scrollTop;exsHide();navTrack();{const pg=V[view]();$('main').innerHTML=(view==='files'&&stTab==='wiki'&&WP.read?`<button class="backhome" data-act="wkBack" title="Back to Wikipedia">${lineIco('M15 5l-7 7 7 7')}<span>Wikipedia</span></button>`:view==='files'&&stTab==='books'&&FB.read?`<button class="backhome" data-act="bkBack" title="Back to Books">${lineIco('M15 5l-7 7 7 7')}<span>Books</span></button>`:view!=='today'&&secRoot()?`<button class="backhome" data-act="nav" data-v="today" title="Home">${lineIco('M15 5l-7 7 7 7')}<span>Home</span></button>`:NAVH.length&&view!=='today'&&!/data-act="navBack"|class="circ backnote"/.test(pg)?`<button class="backhome" data-act="navBack" title="Back">${lineIco('M15 5l-7 7 7 7')}<span data-notr>${esc(navLabel(NAVH[NAVH.length-1]))}</span></button>`:'')+pg}if(pst&&$('pgrid'))$('pgrid').scrollTop=pst;$('main').style.setProperty('--pc',secColor(view));// Page width (Settings → Appearance): on big windows pages stop growing and are centered, with space on both sides.
+const pst=$('pgrid')&&$('pgrid').scrollTop;exsHide();navTrack();{const pg=V[view]();$('main').innerHTML=(view==='files'&&stTab==='wiki'&&WP.read?`<button class="backhome" data-act="wkBack" title="Back">${lineIco('M15 5l-7 7 7 7')}<span>${WP.from==='all'?'All':'Wikipedia'}</span></button>`:view==='files'&&stTab==='books'&&FB.read?`<button class="backhome" data-act="bkBack" title="Back to Books">${lineIco('M15 5l-7 7 7 7')}<span>Books</span></button>`:view!=='today'&&secRoot()?`<button class="backhome" data-act="nav" data-v="today" title="Home">${lineIco('M15 5l-7 7 7 7')}<span>Home</span></button>`:NAVH.length&&view!=='today'&&!/data-act="navBack"|class="circ backnote"/.test(pg)?`<button class="backhome" data-act="navBack" title="Back">${lineIco('M15 5l-7 7 7 7')}<span data-notr>${esc(navLabel(NAVH[NAVH.length-1]))}</span></button>`:'')+pg}if(pst&&$('pgrid'))$('pgrid').scrollTop=pst;$('main').style.setProperty('--pc',secColor(view));// Page width (Settings → Appearance): on big windows pages stop growing and are centered, with space on both sides.
  const pw={comfortable:'1280px',wide:'1600px',full:'none'}[CFG.pageWidth]||'1600px';$('main').style.maxWidth=view==='settings'?'':pw;$('main').classList.toggle('mcenter',view==='settings'||pw!=='none');
  if(document.querySelectorAll)document.querySelectorAll('.ncard .md').forEach(e=>{if(e.scrollHeight>e.clientHeight+2)e.classList.add('clip')});stMasonry();colHeadFit();document.querySelectorAll('textarea.ctitle').forEach(ctitleFit);fmFit();if(view==='today'){if(boardMode())hbFit();else layoutHome(homeColsCfg())}if(view==='health'&&hv==='overview')layoutHome(+CFG.healthCols||2);if(view==='calendar')calScroll();if(view==='collections')setTimeout(gamesAuto,400);hydrateImgs();hydratePdf();qcButton();showRem();if(keepY&&Math.abs(window.scrollY-keepY)>1)window.scrollTo(0,keepY)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(b.tagName==='A')e.preventDefault();if(b.dataset.act!=='undoN'&&b.dataset.act!=='redoN')flushNote();const a=b.dataset.act,k=b.dataset.k,i=+b.dataset.i,j=+b.dataset.j,v=id=>$(id)?$(id).value.trim():'';
@@ -5066,9 +5232,9 @@ else if(a==='wkOpen'){openLink(b.dataset.val);return}
 else if(a==='wkAdd'){wkAddDo();return}
 else if(a==='wkDel'){wkDelDo(b.dataset.val);return}
 else if(a==='wkLater'){wkLaterDo(b.dataset.val);return}
-else if(a==='wkRead'||a==='wkSaveC'){const [p,...t]=b.dataset.val.split('|'),e=Object.values(WP.ent).flat().find(x=>x.project===p&&x.title===t.join('|'))||{project:p,title:t.join('|')};if(a==='wkRead'){stTab='wiki';wikiRead(e)}else wikiSaveDo(e);return}
+else if(a==='wkRead'||a==='wkSaveC'){const [p,...t]=b.dataset.val.split('|'),e=Object.values(WP.ent).flat().find(x=>x.project===p&&x.title===t.join('|'))||{project:p,title:t.join('|')};if(a==='wkRead'){WP.from=view==='files'&&stTab==='all'?'all':'';stTab='wiki';wikiRead(e)}else wikiSaveDo(e);return}
 else if(a==='wkSaveR'){const e=WP.read&&WP.read.e;wikiSaveDo(e).then(k=>{if(k&&WP.read&&WP.read.e===e){WP.read.text=readNote(FS[k]).body;WP.read.k=k;wkRR()}});return}
-else if(a==='wkBack'){WP.read=null}
+else if(a==='wkBack'){WP.read=null;if(WP.from){stTab=WP.from;WP.from=''}}
 else if(a==='wkNote'){const k=b.dataset.val;if(FS[k]){WP.read=null;view='notes';nmode='notes';edN=k;ND=null;nViewK=k;nView=true;window.scrollTo(0,0)}}
 else if(a==='wkSaveAll'){wikiSaveAll();return}
 else if(a==='wkStopAll'){WP.bulk=null;return}
@@ -5077,8 +5243,8 @@ else if(a==='bkSearch'){bkSearch(FB.q||($('bks')||{}).value);return}
 else if(a==='bkSClear'){FB.q='';FB.sq='';FB.sres=null;FB.serr=''}
 else if(a==='bkBack'){FB.read=null}
 else if(a==='bkOpen'){const v=b.dataset.val;if(v.startsWith('lib|')){const k=v.slice(4),n=FS[k]&&readNote(FS[k]);if(n)bkRead({k,title:n.fm.title||'',author:n.fm.author||'',url:n.fm.source||'',cover:n.fm.cover||'',src:''})}else{const x=(FB.sres||[]).find(y=>bkKey(y)===v);if(x)bkRead(x)}return}
-else if(a==='bkKeep'){bkKeepFromKey(b.dataset.val);return}
-else if(a==='bkKeepR'){if(FB.read)bkKeep(FB.read.b);return}
+else if(a==='bkDlOpen'){FB.dl=b.dataset.val||null}
+else if(a==='bkDl'){bkDownload(b.dataset.val,b.dataset.fmt);return}
 else if(a==='bkDel'){bkDel(b.dataset.val);return}
 else if(a==='shUI'){SHUI=SHUI===b.dataset.val?null:b.dataset.val;if(SHUI)shareSync()}
 else if(a==='shStart'){shareStart(b.dataset.val);return}
@@ -5562,6 +5728,21 @@ else if(a==='evNew'){EV={i:null,date:b.dataset.d||sel,title:'',start:'',end:'',a
 else if(a==='evEdit'){if(i<0){bdOpen=true;window.scrollTo(0,0);return render()}const e=events()[i];if(e){EV={i:e.i,date:e.date,title:e.title,start:e.start,end:e.end,allDay:!e.start,rep:e.rep||'',every:e.every||1,days:(e.days||[]).slice()};sel=e.date;pendingFocus='#evt'}}
 else if(a==='hcColor'){const r=b.getBoundingClientRect(),id=b.dataset.id;setTimeout(()=>openCtx('hc:'+id,r.left,r.bottom+6),0);return}
 else if(a==='sndToggle'){sndPlay(!SND.on);if(view==='music')render();return}
+else if(a==='muTab'){MU.tab=b.dataset.val;MU.album=null}
+else if(a==='muAddDir'){muAddDir();return}
+else if(a==='muDelDir'){muDelDir(b.dataset.val);return}
+else if(a==='muRescan'){MU.tracks=null;muScan();return}
+else if(a==='muAlbum'){MU.album=b.dataset.val||null;window.scrollTo(0,0)}
+else if(a==='muPlay'){const i=+b.dataset.i;if(MUROWS[i])muPlayList(MUROWS,i);rerenderKeep();return}
+else if(a==='muToggle'){muToggle();return}
+else if(a==='muNext'){muNext();return}
+else if(a==='muPrev'){muPrev();return}
+else if(a==='muClose'){muClose();return}
+else if(a==='muSClear'){if(MU.tab==='nav'){MU.nv.res=null;MU.nv.sq=''}else MU.q=''}
+else if(a==='nvConnect'){nvConnect();return}
+else if(a==='nvOut'){nvOut();return}
+else if(a==='nvAlbum'){if(b.dataset.val)nvAlbum(b.dataset.val);else{MU.nv.album=null;render()}return}
+else if(a==='nvKind'){MU.nv.kind=b.dataset.val;MU.nv.albums=null;nvLoad();return}
 else if(a==='radPick'){const id=b.dataset.val;CFG.radio=CFG.radio===id?'':id;sndSave();if(!CFG.radio){radioStop();sndPaint()}else if(!SND.on){SND.on=true;SNDS.forEach(([x])=>{if(sndVol(x)>0)sndStart(x)});radioStart()}else radioStart();if(view==='music')render();return}
 else if(a==='sndPick'){const id=b.dataset.val,v=sndVol(id);CFG.sounds={...(CFG.sounds||{}),[id]:v>0?0:.5};sndSave();if(!SND.on&&v<=0)sndPlay(true);else sndLevel(id);sndPaint();if(view==='music')render();return}
 else if(a==='npToggle'){npToggle();return}
