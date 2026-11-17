@@ -309,7 +309,8 @@ const nlSummary=n=>[n.due?(n.due===TD()?'Today':n.due===dAdd(TD(),1)?'Tomorrow':
 document.addEventListener('input',e=>{const el=e.target;if(!(el.id==='tt'||el.id==='ptt'||(el.dataset&&el.dataset.tca!==undefined)))return;const n=nlTask(el.value),sm=el.value.trim()?nlSummary(n):'';
  const host=el.closest('.rnline,.row')||el.parentElement;let h=host.parentElement.querySelector(':scope > .nlhint');if(!sm){if(h)h.remove();return}
  if(!h){h=document.createElement('div');h.className='nlhint meta';host.insertAdjacentElement('afterend',h)}h.textContent='→ '+n.title+' · '+sm});
-const putTasks=ts=>{FS['tasks.md']='# Tasks\n\n'+ts.map(t=>`- [${t.done?'x':' '}] ${t.title}${t.due?` (due: ${t.due})`:''}${t.rem?` (remind: ${t.rem})`:''}${t.proj?` (project: ${t.proj})`:''}${t.list?` (list: ${t.list})`:''}${t.added?` (added: ${t.added})`:''}${t.done&&t.doneOn?` (done: ${t.doneOn})`:''}${!t.done&&(t.col||(t.doing?'doing':''))?` (status: ${t.col||'doing'})`:''}${t.rep?` (repeat: ${t.rep})`:''}${t.pri?` (priority: ${t.pri})`:''}\n`+(t.subs||[]).map(s=>`  - [${s.done?'x':' '}] ${s.title}\n`).join('')).join('')};
+const taskMd=ts=>ts.map(t=>`- [${t.done?'x':' '}] ${t.title}${t.due?` (due: ${t.due})`:''}${t.rem?` (remind: ${t.rem})`:''}${t.proj?` (project: ${t.proj})`:''}${t.list?` (list: ${t.list})`:''}${t.added?` (added: ${t.added})`:''}${t.done&&t.doneOn?` (done: ${t.doneOn})`:''}${!t.done&&(t.col||(t.doing?'doing':''))?` (status: ${t.col||'doing'})`:''}${t.rep?` (repeat: ${t.rep})`:''}${t.pri?` (priority: ${t.pri})`:''}\n`+(t.subs||[]).map(s=>`  - [${s.done?'x':' '}] ${s.title}\n`).join('')).join('');
+const putTasks=ts=>{FS['tasks.md']='# Tasks\n\n'+taskMd(ts)};
 // Events: "- 2026-10-22: Title" (all day) or "- 2026-10-22: 09:00-10:30 Title" (timed; the end time is optional).
 const ETM=/^(\d{1,2}:\d{2})(?:\s*[-–]\s*(\d{1,2}:\d{2}))?\s+(.+)$/,h5=x=>x?x.padStart(5,'0'):'';
 // Weekly repeats can skip weeks and pick weekdays: "(repeat: every 2 weeks on mon,tue,wed,thu,fri)" (rotating shifts).
@@ -2750,7 +2751,7 @@ const lIcon=l=>symbols()?sym(l.symbol):esc(l.emoji||'');
 const lOpen=(l,ts)=>listTasks(l.id,ts).filter(x=>l.id==='completed'?x.done:!x.done).length;
 // Pinned lists sit on top as section tabs, the same look as the tabs in Notes, Journal or Storage.
 const lcard=(l,ts)=>`<button class="ntab" data-act="openList" data-val="${esc(l.id)}" data-list="${esc(l.id)}" data-dnd="lpin" data-id="${esc(l.id)}" title="Drag to reorder" style="--tc:${vivid(l.color)}"><span class="nti">${lIcon(l)}</span><span class="ntl"${SMART.includes(l.id)?'':' data-notr'}>${esc(l.name)}</span><span class="ntc">${lOpen(l,ts)}</span></button>`;
-const lrow=(l,ts)=>`<button class="lrow" data-act="openList" data-val="${esc(l.id)}" data-list="${esc(l.id)}" data-dnd="lrow" data-id="${esc(l.id)}"><span class="lri" style="background:${vivid(l.color)}">${lIcon(l)}</span><span class="lrl">${esc(l.name)}</span><span class="meta lrc">${lOpen(l,ts)}</span><span class="lrch" aria-hidden="true">›</span></button>`;
+const lrow=(l,ts)=>`<button class="lrow" data-act="openList" data-val="${esc(l.id)}" data-list="${esc(l.id)}" data-dnd="lrow" data-id="${esc(l.id)}"><span class="lri" style="background:${vivid(l.color)}">${lIcon(l)}</span><span class="lrl">${esc(l.name)}${l.id.startsWith('sh-')?`<span class="lrsh" title="Shared list">${uiIco('users','👥')}</span>`:''}</span><span class="meta lrc">${lOpen(l,ts)}</span><span class="lrch" aria-hidden="true">›</span></button>`;
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='e'&&view==='notes'&&edN&&!isTplKey(edN)&&document.querySelector('.neditor')){e.preventDefault();flushNote();nView=!nView;render();if(!nView){const el=$('nb');if(el)el.focus()}}});
 // While editing, a click outside the note (not on its menus or pickers) saves it and switches to View mode,
 // when notes open in View mode by default.
@@ -2773,7 +2774,7 @@ const newListModal=()=>{const l=LD,s=symbols();
 <div class="scard ldpick">${picker('newlist',l.emoji).replace(/<span style="flex:1"><\/span><button class="b" data-act="icoDone">Done<\/button>/,'')}</div>
 </div></div>`};
 const tasksHome=()=>{const ts=tasks(),ls=allLists(),pin=ls.filter(l=>l.pinned==='true'),rest=ls.filter(l=>l.pinned!=='true');
- return `<div class="lnav"><h1 style="margin:0">Tasks</h1><button class="circ" data-act="newList" aria-label="New list" title="New list">${lineIco('M12 5v14M5 12h14')}</button></div>${pin.length?`<div class="ntabs ltabs">${pin.map(l=>lcard(l,ts)).join('')}</div>`:''}
+ return `<div class="lnav"><h1 style="margin:0">Tasks</h1><button class="circ" data-act="newList" aria-label="New list" title="New list">${lineIco('M12 5v14M5 12h14')}</button></div>${shareInvites()}${pin.length?`<div class="ntabs ltabs">${pin.map(l=>lcard(l,ts)).join('')}</div>`:''}
 ${rest.length?`<h2 class="lhead">My lists</h2><section class="lrows tlrows">${rest.map(l=>lrow(l,ts)).join('')}</section>`:''}`};
 const listEditor=l=>{const builtin=SMART.includes(l.id),pk='list:'+l.id;
  return `<section><h2>List settings</h2>
@@ -2795,8 +2796,8 @@ const remRow=t=>{if(edT===t.i)return `<div class="rrow redit">${editRow(t)}</div
 <span class="ract ${armed==='task:'+t.i?'armed':''}"><button class="cx rbtn" data-act="editT" data-i="${t.i}" aria-label="Edit task" title="Edit">${lineIco('M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4')}</button><button class="cx rbtn" data-act="subT" data-i="${t.i}" aria-label="Add a subtask" title="Add a subtask">${lineIco('M5 5v6a3 3 0 0 0 3 3h11M15 10l4 4-4 4')}</button>${armed==='task:'+t.i?`<button class="rdel on" data-act="delT" data-i="${t.i}" title="Click again to delete">${lineIco('M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3')}Delete?</button>`:`<button class="cx rbtn" data-act="delT" data-i="${t.i}" aria-label="Delete task" title="Delete">${lineIco('M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3')}</button>`}</span></div>`};
 // Thin line icons for the checklist-row buttons (the filled icon set has a boxed plus and a solid triangle).
 const lineIco=d=>`<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-const remHead=(l,count)=>`<div class="lnav">${backBtn('closeList','Back to lists','Lists')}<span class="meta">${count}</span><button class="circ" data-act="editList" aria-label="List settings" title="List settings" aria-pressed="${edL}"><svg class="sym" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg></button></div>
-<h1 class="ltitle" style="--tc:${vivid(l.color)}">${esc(l.name)}</h1>${edL?listEditor(l):''}${l.id!=='completed'&&!boardOn('l:'+l.id)?kbTog('l:'+l.id):''}`;
+const remHead=(l,count)=>`<div class="lnav">${backBtn('closeList','Back to lists','Lists')}<span class="meta">${count}</span><span class="row" style="margin:0;gap:8px">${!SMART.includes(l.id)&&cloudOn()?`<button class="circ${shOf(l.id)?' on':''}" data-act="shUI" data-val="${esc(l.id)}" aria-label="Share list" title="${shOf(l.id)?'Shared · people':'Share list'}" aria-pressed="${SHUI===l.id}">${uiIco('users','👥')}</button>`:''}<button class="circ" data-act="editList" aria-label="List settings" title="List settings" aria-pressed="${edL}"><svg class="sym" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg></button></span></div>
+<h1 class="ltitle" style="--tc:${vivid(l.color)}">${esc(l.name)}${shOf(l.id)?` <span class="shtag" title="Shared list">${uiIco('users','👥')}${(shOf(l.id).members||[]).length}</span>`:''}</h1>${SHUI===l.id?sharePanel(l):''}${edL?listEditor(l):''}${l.id!=='completed'&&!boardOn('l:'+l.id)?kbTog('l:'+l.id):''}`;
 // Completed: finished tasks, newest first, grouped by the day they were finished.
 const doneView=l=>{const ts=listTasks('completed',tasks()).sort((a,b)=>(b.doneOn||'').localeCompare(a.doneOn||'')),t=TD(),days=[];
  ts.forEach(x=>{const d=x.doneOn||'';let g=days.find(y=>y.d===d);if(!g)days.push(g={d,items:[]});g.items.push(x)});
@@ -4969,6 +4970,15 @@ else if(a==='wkNote'){const k=b.dataset.val;if(FS[k]){WP.read=null;view='notes';
 else if(a==='wkSaveAll'){wikiSaveAll();return}
 else if(a==='wkStopAll'){WP.bulk=null;return}
 else if(a==='wkMore'){wpfOff++}
+else if(a==='shUI'){SHUI=SHUI===b.dataset.val?null:b.dataset.val;if(SHUI)shareSync()}
+else if(a==='shStart'){shareStart(b.dataset.val);return}
+else if(a==='shInvite'){shareInvite(b.dataset.val);return}
+else if(a==='shPermNew'){b.parentElement.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));return}
+else if(a==='shPerm'||a==='shRemove'){const sh=shOf(curList);if(!sh)return;if(a==='shRemove'){askConfirm({title:'Remove this person?',text:'The list leaves their Tasks (they keep a copy of it as it is now).',ok:'Remove'}).then(ok=>{if(ok)shareCall(`/shares/${sh.id}/member`,{userId:b.dataset.u,remove:true},'Removed from the list')});return}shareCall(`/shares/${sh.id}/member`,{userId:b.dataset.u,perm:b.dataset.val});return}
+else if(a==='shStop'){const sh=shOf(b.dataset.val);if(!sh)return;askConfirm({title:'Stop sharing this list?',text:'It leaves everyone else’s Tasks (they keep a copy as it is now). It stays in yours.',ok:'Stop sharing'}).then(ok=>{if(ok){SHUI=null;shareCall(`/shares/${sh.id}`,undefined,'This list isn’t shared anymore')}});return}
+else if(a==='shLeave'){const sh=shOf(b.dataset.val);if(!sh)return;askConfirm({title:'Leave this list?',text:'You keep a copy of it as it is now; it stops updating.',ok:'Leave'}).then(ok=>{if(ok){SHUI=null;shareCall(`/shares/${sh.id}/leave`,{},'You left the list')}});return}
+else if(a==='shAccept'){shareCall(`/shares/${b.dataset.val}/accept`,{},'Added to your lists');return}
+else if(a==='shDecline'){shareCall(`/shares/${b.dataset.val}/decline`,{},'Invitation declined');return}
 else if(a==='hwsGo'){homeWikiSearch(($('hwks')||{}).value);return}
 else if(a==='hwsClear'){HWS={q:'',res:null,busy:false,err:''}}
 else if(a==='hwsAll'){view='files';stTab='wiki';WP.read=null;wikiSearch(HWS.q);return}
@@ -6131,9 +6141,84 @@ async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||clou
   CFG.cloud.last=Date.now();cloudErr='';await csSave();saveCfg();
   if(changed){save();if(view!=='settings'||!document.activeElement||document.activeElement===document.body)rerenderKeep();else if(view==='settings')rerenderKeep()}
   else if(view==='settings'||gotAtt)rerenderKeep();
-  if(again)cloudSoon(500);return changed}
+  if(again)cloudSoon(500);setTimeout(shareSync,50);return changed}
  catch(e){cloudErr=String(e&&e.message||e);if(view==='settings')rerenderKeep();return false}
  finally{cloudBusy=false;cloudFirst=true}}
+/* ---------- Shared task lists (Prodify Cloud accounts) ----------
+   A shared list is an ordinary list here (lists/sh-<id>.md, its tasks in tasks.md as "(list: sh-<id>)"), so everything
+   Tasks does works on it. Each round, its text (the list's name, color and icon, then its task lines) is compared
+   with the shared copy on Prodify Cloud and merged line by line, like a file between devices; "Can view" members'
+   changes are undone. The shared copy is encrypted with the list's own random key; each member gets that key wrapped
+   with their account's public key (ECDH P-256), so the server can't read the list. The account's key pair is one
+   more encrypted cloud object (prodify:pair), shared by its devices. A list whose sharing ends (stopped, left or
+   removed) stays here as an ordinary list. */
+const PAIRV='prodify:pair',ECP={name:'ECDH',namedCurve:'P-256'};
+let SH={list:[],keys:{},raw:{},pair:null,pubSent:false},shBusy=false,shViewWarned={},SHUI=null;
+// one at a time (a sync and a click can both ask); a pair made meanwhile on another device wins
+let shPairP=null;
+function shPair(){if(SH.pair)return Promise.resolve(SH.pair);if(!shPairP)shPairP=shPairMake().finally(()=>{shPairP=null});return shPairP}
+async function shPairMake(retry){await csLoad();let t=CS.base[PAIRV];const id=await cloudId(PAIRV);
+ if(!t){const g=await cloudApi('GET','/obj/'+encodeURIComponent(id));if(g.ok){const d=await decText(await g.text());t=d.slice(d.indexOf('\n')+1)}}
+ if(!t){const kp=await crypto.subtle.generateKey(ECP,true,['deriveKey']);t=JSON.stringify({priv:await crypto.subtle.exportKey('jwk',kp.privateKey)});
+  const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),await encText(PAIRV+'\n'+t),{'if-match':String(CS.rev[id]||0)});
+  if(r.status===409)return retry?null:shPairMake(true);if(r.ok)CS.rev[id]=(await r.json()).rev}
+ CS.base[PAIRV]=t;CS.ids[id]=PAIRV;const {priv}=JSON.parse(t);
+ SH.pair={priv:await crypto.subtle.importKey('jwk',priv,ECP,false,['deriveKey']),pub:{kty:'EC',crv:'P-256',x:priv.x,y:priv.y}};
+ if(!SH.pubSent){await cloudJson('PUT','/keys/me',{pub:JSON.stringify(SH.pair.pub)});SH.pubSent=true}return SH.pair}
+async function shWrap(pub,raw){const r=await crypto.subtle.importKey('jwk',pub,ECP,false,[]),e=await crypto.subtle.generateKey(ECP,true,['deriveKey']);
+ const k=await crypto.subtle.deriveKey({name:'ECDH',public:r},e.privateKey,{name:'AES-GCM',length:256},false,['encrypt']),iv=crypto.getRandomValues(new Uint8Array(12)),ej=await crypto.subtle.exportKey('jwk',e.publicKey);
+ return JSON.stringify({e:{x:ej.x,y:ej.y},iv:u8b64(iv),ct:u8b64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,raw)))})}
+async function shUnwrap(w){const o=JSON.parse(w),ep=await crypto.subtle.importKey('jwk',{kty:'EC',crv:'P-256',x:o.e.x,y:o.e.y},ECP,false,[]);
+ const k=await crypto.subtle.deriveKey({name:'ECDH',public:ep},SH.pair.priv,{name:'AES-GCM',length:256},false,['decrypt']);return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64u8(o.iv)},k,b64u8(o.ct)))}
+async function shKey(sh){if(SH.keys[sh.id])return SH.keys[sh.id];const raw=await shUnwrap(sh.wrapped);SH.raw[sh.id]=raw;return SH.keys[sh.id]=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt'])}
+const shLid=sid=>'sh-'+sid,shOf=lid=>String(lid||'').startsWith('sh-')?SH.list.find(x=>x.id===lid.slice(3)):null;
+const shareText=lid=>{const l=getList(lid);return `name: ${l.name}\ncolor: ${l.color}\nsymbol: ${l.symbol||''}\nemoji: ${l.emoji||''}\n---\n`+taskMd(tasks().filter(t=>t.list===lid).map(t=>({...t,list:''})))};
+function shareApply(lid,text){const i=text.indexOf('\n---\n'),head=i<0?'':text.slice(0,i),body=i<0?text:text.slice(i+5),m={};head.split('\n').forEach(l=>{const x=l.match(/^(\w+): ?(.*)$/);if(x)m[x[1]]=x[2]});
+ const cur=FS[listKey(lid)]?getList(lid):{id:lid,pinned:'false',order:'99'};putList({...cur,id:lid,name:m.name||cur.name||'Shared list',color:m.color||cur.color,symbol:m.symbol||cur.symbol||'list-bullets',emoji:m.emoji||cur.emoji||'📋'});
+ const ts=tasks(),at=ts.findIndex(t=>t.list===lid),rest=ts.filter(t=>t.list!==lid),mine=parseTasks(body).map(t=>({...t,list:lid}));rest.splice(at<0?rest.length:Math.min(at,rest.length),0,...mine);putTasks(rest)}
+// A list whose sharing ended stays as an ordinary list, under a new id
+function shDetach(lid){if(!FS[listKey(lid)])return;const l=getList(lid);let id=slug(l.name)||'list',n=2;while(FS[listKey(id)])id=slug(l.name)+'-'+n++;putList({...l,id});delete FS[listKey(lid)];putTasks(tasks().map(t=>t.list===lid?{...t,list:id}:t));if(curList===lid)curList=id;return l.name}
+// asked while a round runs: another round follows it (so an accept or invite is never skipped); the promise is
+// for that next round
+let shAgainP=null;
+async function shareSync(){if(!cloudOn()||!encOn()||!ACCREADY)return;if(shBusy){if(!shAgainP){let r;shAgainP=new Promise(x=>r=x);shAgainP.res=r}return shAgainP}shBusy=true;let changed=false,again=false;
+ try{if(!await shPair())return;const r=await cloudJson('GET','/shares');SH.list=r.shares||[];CS.shb=CS.shb||{};
+  for(const sh of SH.list){if(sh.status!=='accepted')continue;const lid=shLid(sh.id);let K;try{K=await shKey(sh)}catch(e){continue}
+   const b=CS.shb[sh.id]||{rev:-1,text:null};let base=b.text,rev=b.rev,remote=null;
+   if(sh.rev!==b.rev){const res=await cloudApi('GET',`/shares/${sh.id}/data`);rev=+res.headers.get('x-rev')||0;remote=res.status===200?new TextDecoder().decode(await openB(K,b64u8(await res.text()))):''}
+   const local=FS[listKey(lid)]?shareText(lid):null;let next=local;
+   if(remote!==null){next=local===null?remote:merge3(base==null?'':base,local,remote);if(next!==local&&next){shareApply(lid,next);changed=true}base=remote}
+   if(sh.perm==='view'){if(base&&next!==base){shareApply(lid,base);changed=true;if(!shViewWarned[sh.id]){shViewWarned[sh.id]=1;toast(`“${getList(lid).name}” is shared with you to view, so changes to it aren’t kept`)}}CS.shb[sh.id]={rev,text:base};continue}
+   if(next&&next!==base){const pr=await cloudApi('PUT',`/shares/${sh.id}/data`,u8b64(await sealB(K,new TextEncoder().encode(next))),{'if-match':String(rev)});
+    if(pr.status===409)again=true;else if(pr.ok){rev=(await pr.json()).rev;base=next}}
+   CS.shb[sh.id]={rev,text:base}}
+  for(const k of keys('lists/')){const id=k.slice(6,-3);if(!id.startsWith('sh-'))continue;const sid=id.slice(3);if(CS.shb[sid]&&!SH.list.some(x=>x.id===sid&&x.status==='accepted')){const nm=shDetach(id);delete CS.shb[sid];changed=true;if(nm)toast(`“${nm}” isn’t shared anymore. It stays in your lists.`)}}
+  for(const sh of SH.list)if(sh.status==='pending'&&!(CFG.notifs||[]).some(x=>x.key==='share-'+sh.id))notify('A task list was shared with you',`${sh.invitedBy} invited you to a list. Open Tasks to accept it.`,{ico:'users',go:{view:'tasks'},key:'share-'+sh.id});
+  await csSave()}
+ catch(e){}finally{shBusy=false}
+ if(changed){save();rerenderKeep()}else if(view==='tasks')rerenderKeep();
+ if(shAgainP){const p=shAgainP;shAgainP=null;await shareSync();p.res&&p.res()}else if(again)setTimeout(shareSync,800)}
+async function shareStart(lid){const l=getList(lid);if(!cloudOn()){toast('Sign in to Prodify Cloud to share lists');return}
+ try{const pr=await shPair();if(!pr)throw new Error('Try again in a moment');const raw=crypto.getRandomValues(new Uint8Array(32)),sid=u8b64(crypto.getRandomValues(new Uint8Array(16))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  await cloudJson('POST','/shares',{id:sid,wrapped:await shWrap(pr.pub,raw)});const nid=shLid(sid);
+  putList({...l,id:nid});delete FS[listKey(lid)];putTasks(tasks().map(t=>t.list===lid?{...t,list:nid}:t));if(curList===lid)curList=nid;if(CFG.homeTaskList===lid){CFG.homeTaskList=nid;saveCfg()}
+  SH.raw[sid]=raw;SH.keys[sid]=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);CS.shb=CS.shb||{};CS.shb[sid]={rev:0,text:null};save();SHUI=nid;
+  await shareSync();toast(`“${l.name}” is ready to share. Invite people below.`)}catch(e){toast('Couldn’t share it: '+(e&&e.message||e))}render()}
+async function shareInvite(lid){const sh=shOf(lid),em=(($('shem')||{}).value||'').trim(),perm=(document.querySelector('.shperm button.on')||{}).dataset?.val||'edit';if(!sh||!em)return;
+ try{const k=await cloudJson('GET','/keys?email='+encodeURIComponent(em));if(!SH.raw[sh.id])await shKey(sh);
+  await cloudJson('POST',`/shares/${sh.id}/invite`,{email:em,perm,wrapped:await shWrap(JSON.parse(k.pub),SH.raw[sh.id])});toast(`Invited ${em}. The list shows in their Tasks once they accept.`);await shareSync()}
+ catch(e){toast(String(e&&e.message||e))}render()}
+async function shareCall(path,body,msg){try{await cloudJson(body===undefined?'DELETE':'POST',path,body);if(msg)toast(msg);await shareSync()}catch(e){toast(String(e&&e.message||e))}render()}
+// The Share panel on a list's page
+function sharePanel(l){const sh=shOf(l.id);if(!cloudOn())return `<section class="shpanel"><p class="meta" style="margin:0">Sign in to Prodify Cloud to share this list with other Prodify Cloud accounts.</p></section>`;
+ if(!sh)return `<section class="shpanel"><h2 class="h2i" style="margin:0 0 4px">${uiIco('users','👥')}Share this list</h2><p class="meta" style="margin:0 0 10px">Invite other Prodify Cloud accounts by email. The list shows up in their Tasks and stays in sync; each person can edit it or only view it. It’s encrypted, so Prodify Cloud can’t read it.</p><button class="b" data-act="shStart" data-val="${esc(l.id)}">Start sharing</button></section>`;
+ const owner=sh.owner,ppl=sh.members||[],seg=(u)=>`<div class="moods seg shrole">${[['edit','Can edit'],['view','Can view']].map(([v,t])=>`<button class="${u.perm===v?'on':''}" data-act="shPerm" data-val="${v}" data-u="${esc(u.userId)}" ${owner?'':'disabled'}>${t}</button>`).join('')}</div>`;
+ return `<section class="shpanel"><h2 class="h2i" style="margin:0 0 10px">${uiIco('users','👥')}Shared ${owner?'by you':`by ${esc((ppl.find(x=>x.perm==='owner')||{}).email||'')}`}</h2>
+<div class="shppl">${ppl.map(u=>`<div class="shrow"><span class="shav">${esc((u.email[0]||'?').toUpperCase())}</span><span class="shwho"><b data-notr>${esc(u.email)}</b><span class="meta">${u.perm==='owner'?'Owner':u.status==='pending'?'Invited, hasn’t accepted yet':u.perm==='edit'?'Can edit':'Can view'}</span></span>${u.perm==='owner'?'':owner?`${seg(u)}<button class="cx rbtn" data-act="shRemove" data-u="${esc(u.userId)}" title="Remove" aria-label="Remove ${esc(u.email)}">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</div>`).join('')}</div>
+${owner?`<div class="row shinv"><input id="shem" type="email" placeholder="Their Prodify Cloud email" autocomplete="off" aria-label="Email to invite"><div class="moods seg shperm"><button class="on" data-act="shPermNew" data-val="edit">Can edit</button><button data-act="shPermNew" data-val="view">Can view</button></div><button class="b" data-act="shInvite" data-val="${esc(l.id)}">Invite</button></div>
+<div class="row" style="margin:12px 0 0"><button class="g gdanger" data-act="shStop" data-val="${esc(l.id)}">Stop sharing</button></div>`:`<p class="meta" style="margin:10px 0 0">You ${sh.perm==='edit'?'can edit':'can view'} this list.</p><div class="row" style="margin:8px 0 0"><button class="g gdanger" data-act="shLeave" data-val="${esc(l.id)}">Leave list</button></div>`}</section>`}
+// Invitations, at the top of Tasks
+const shareInvites=()=>{const p=SH.list.filter(x=>x.status==='pending');return p.length?`<section class="shinvs">${p.map(x=>`<div class="shrow"><span class="shav">${uiIco('users','👥')}</span><span class="shwho"><b data-notr>${esc(x.invitedBy)}</b><span class="meta">shared a task list with you · ${x.perm==='edit'?'you can edit it':'you can view it'}</span></span><button class="b" data-act="shAccept" data-val="${esc(x.id)}">Accept</button><button class="g" data-act="shDecline" data-val="${esc(x.id)}">Decline</button></div>`).join('')}</section>`:''};
 setInterval(()=>cloudSync(),60000);window.addEventListener('focus',()=>cloudSoon(300));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloudSoon(300)});// phones: back to the app
 // Joining a cloud that belongs to another account: this device takes that account (its password unlocks it), and

@@ -1,3 +1,4 @@
+import { purgeShares } from './shares.js';
 /* Admin controls that need no database change: admin/config.json in R2 holds
    {signups: whether new Prodify Cloud accounts can be created (default yes), blocked: {userId: {email, at, reason}}}.
    It's read on demand and kept in memory for a few seconds. Also: deleting an account with everything in it, and
@@ -21,6 +22,7 @@ export const BLOCKED = 'This Prodify Cloud account is blocked. Your notes on you
 // Removes an account and everything stored in it: files and photos, sessions, sign-in codes, license records; the email
 // comes off any feedback it sent.
 export async function purgeUser(env, u) {
+  await purgeShares(env, u.id);
   for (let cursor; ; ) {
     const page = await env.BLOBS.list({ prefix: `${u.id}/`, cursor, limit: 1000 });
     const keys = page.objects.map((o) => o.key);

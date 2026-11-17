@@ -3070,3 +3070,14 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .wksn{font-size:.82em;opacity:.6;font-weight:600}
 .wkmore{display:flex;justify-content:center;margin-top:14px}.wkmore .g{display:inline-flex;align-items:center;gap:6px}.wkmore .sym{width:15px;height:15px}
 .hspc{flex:none;pointer-events:none}
+/* Shared task lists */
+.shpanel{margin:6px 0 14px}
+.shppl{display:flex;flex-direction:column;gap:4px}
+.shrow{display:flex;align-items:center;gap:10px;padding:6px 4px;border-radius:10px;flex-wrap:wrap}
+.shav{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:color-mix(in srgb,var(--ac) 18%,var(--sf));color:var(--ink)}.shav .sym{width:16px;height:16px}
+.shwho{flex:1;min-width:160px;display:flex;flex-direction:column}.shwho .meta{font-size:12px}
+.shrole button,.shperm button{padding:5px 10px;font-size:12.5px}
+.shinv{margin:12px 0 0;gap:8px;align-items:center}.shinv input{flex:1 1 220px}
+.shinvs{margin:0 0 14px}.shinvs .shrow{gap:8px}
+.shtag{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--mut);vertical-align:middle;margin-left:6px}.shtag .sym{width:16px;height:16px}
+.lrsh{display:inline-flex;vertical-align:middle;margin-left:6px;color:var(--mut)}.lrsh .sym{width:14px;height:14px}

@@ -8,6 +8,7 @@
 
 import { publicRoute } from './public.js';
 import { getConfig, purgeUser, CLOSED, BLOCKED } from './admin.js';
+import { sharesRoute } from './shares.js';
 import { PLANS, billingMe, billingRoute } from './billing.js';
 
 const MB = 1024 * 1024, GB = 1024 * MB;
@@ -331,6 +332,7 @@ export default {
       if (p === '/mfa/disable' && req.method === 'POST') return await mfaDisable(req, env, s.user);
       if (p === '/changes' && req.method === 'GET') return await changes(url, env, s.user);
       if (p.startsWith('/billing/')) return await billingRoute(req, env, url, s, { json, fail });
+      if (p === '/keys/me' || p === '/keys' || p === '/shares' || p.startsWith('/shares/')) { const r = await sharesRoute(req, env, url, s, { json, fail, CORS }); if (r) return r; }
       if (p.startsWith('/obj/')) {
         const id = decodeURIComponent(p.slice(5));
         if (!ID_RX.test(id)) return fail(400, 'Bad object id');
