@@ -454,8 +454,8 @@ async function ownWipe(){const ks=Object.keys(FS).filter(k=>k!==ACCK&&!isExtK(k)
 function prodBase(d){const t=String(d||'').replace(/[\\/]+$/,''),sep=ufSep(t),parts=t.split(/[\\/]/);
  for(let i=parts.length-1;i>0;i--)if(/^prodify$/i.test(parts[i]))return parts.slice(0,i+1).join(sep);
  return ME&&uNamed(ME)||ufParts(t)[1]==='Me'?ufParts(t)[0]:t}
-async function wipeAll(){const cl=cloudOn();
- if(!await askConfirm({title:'Delete everything?',text:`Your notes, journal, tasks, collections, photos, backups and everything else on this device are deleted, your name and settings go back to the start, and setup opens again.${ACCT?' Your account is removed from this device.':''}${cl?' You’re signed out of Prodify Cloud first, so what’s in the cloud stays there.':''} This can’t be undone.`,ok:'Delete everything'}))return;
+async function wipeAll(signOut){const cl=cloudOn();
+ if(!signOut&&!await askConfirm({title:'Delete everything?',text:`Your notes, journal, tasks, collections, photos, backups and everything else on this device are deleted, your name and settings go back to the start, and setup opens again.${ACCT?' Your account is removed from this device.':''}${cl?' You’re signed out of Prodify Cloud first, so what’s in the cloud stays there.':''} This can’t be undone.`,ok:'Delete everything'}))return;
  try{if(cl)await cloudSignOut();if(ACCT)await accRemove()}catch(e){}
  wipeData();if(ME)ME.name='';if(USERS.length<=1)USERS=[];userSave();// the name in the user list goes too
  CFG={...DEF};
@@ -464,7 +464,7 @@ async function wipeAll(){const cl=cloudOn();
  if(TAURI&&!STORE_DB){try{await SQ;const desk=uDesk(),base=desk?prodBase(BOOT.dir):BOOT.dir;await TAURI.invoke('wipe_folder',{stop:base});
   if(desk){CFG.folderName=1;saveCfg();await SQ;await TAURI.invoke('set_data_dir',{path:base.replace(/[\\/]+$/,'')+ufSep(base)+'Me',copy:false});try{sessionStorage.setItem('prodify.switched','1')}catch(e){}location.reload();return}}
   catch(e){toast('Could not clear the folder: '+e)}}
- saveCfg();apply();view='today';SETG=null;ONB={i:0};onbShow();render();toast('Everything deleted')}
+ saveCfg();apply();view='today';SETG=null;ONB={i:0};onbShow();render();toast(signOut?'Signed out of Prodify Cloud':'Everything deleted')}
 // After Delete everything, the new folder "Me" is renamed after the name given in setup (…/Prodify/Me → …/Prodify/Ana).
 async function folderAfterSetup(){if(!TAURI||!CFG.folderName||!uDesk())return false;delete CFG.folderName;saveCfg();
  const nm=ufName(CFG.name),[par,last]=ufParts(BOOT.dir);if(last!=='Me'||nm==='Me')return false;
@@ -5467,7 +5467,7 @@ else if(a==='cloudDelGo'){const m=cloudMe(),pw=v('accpw0');if(m.pw&&!pw){toast('
   cloudBusy=true;render();try{const em=CFG.cloud.email;await cloudJson('POST','/account/delete',m.pw?{pw:await cloudPwV(pw,em)}:{});
    const url=CFG.cloud&&CFG.cloud.url;CFG.cloud={url};CS=null;store.set('prodify.cloudbase'+USUF,null);cloudErr='';cloudFull=false;MFAUI=null;ACCUI=null;saveCfg();toast('Your Prodify Cloud account is deleted')}
   catch(e){toast(String(e&&e.message||e))}finally{cloudBusy=false;render()}});return}
-else if(a==='cloudOut'){askConfirm({title:'Sign out of Prodify Cloud?',text:'This device stops syncing. Your data stays here and in the cloud, and you can sign in again at any time.',ok:'Sign out'}).then(ok=>{if(!ok)return;cloudSignOut().then(()=>{toast('Signed out of Prodify Cloud');render()})});return}
+else if(a==='cloudOut'){acctOpen=false;cloudSignOutAll();return}
 else if(a==='cloudJoin'){cloudBusy=true;render();cloudApi('GET','/obj/account').then(async r=>{if(!r.ok){toast('This cloud is empty. Create an account with encryption first, then sync.');return}const t=await r.text(),ac=accParse(t);cloudMismatch={text:t,name:ac&&ac.name};pendingFocus='#cloudpw'}).catch(e=>{cloudErr=e.message}).finally(()=>{cloudBusy=false;render()});return}
 else if(a==='cloudAdopt'){const pw=($('cloudpw')||{}).value||'';cloudBusy=true;render();cloudAdopt(pw).then(async ok=>{if(!ok){toast('Wrong password');return}if(!cloudMe().pw)try{await cloudSetPw(pw)}catch(e){}toast('This device now uses your cloud account · syncing…');setTimeout(()=>cloudSync(),50)}).finally(()=>{cloudBusy=false;render()});return}
 else if(a==='raSync'){raSync(false).then(()=>{RAREC=null;if(view==='collections'&&colType==='ra')rerenderKeep()});render();return}
@@ -6605,6 +6605,18 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloudSoon(
 // its own notes are re-encrypted with that account's key and merged into the cloud on the next round.
 async function cloudAdopt(pw){const t=cloudMismatch&&cloudMismatch.text,a=accParse(t);if(!a)return false;const k=await accKey(pw,false,a)||await accKey(pw,true,a);if(!k)return false;
  DKRAW=k;DK=await aesKey(k);NHK=null;ACCT=a;FS[ACCK]=t;Object.keys(FS).forEach(x=>{if(x!==ACCK)NEEDW.add(x)});CS={base:{},rev:{},ids:{}};CFG.cloud.seq=0;cloudMismatch=null;save();await SQ;await accConvertExtra(true);return true}
+/* Sign out: the account leaves this device. What isn't in the cloud yet is uploaded first (asking before going on if
+   that fails), then this device's copy, the account and its settings are removed, as with Delete everything, and
+   setup opens. Everything stays in Prodify Cloud: signing in again brings it back. */
+async function cloudSignOutAll(){
+ if(!await askConfirm({title:'Sign out of Prodify Cloud?',text:`Your account and its notes, tasks and files leave this ${TAURI?'device':'browser'}. Everything stays in Prodify Cloud, and signing in again brings it back.`,ok:'Sign out'}))return;
+ toast('Uploading your latest changes…');
+ try{flushNote()}catch(e){}save();await SQ;cloudErr='';
+ for(let i=0;i<40&&cloudBusy;i++)await new Promise(r=>setTimeout(r,250));
+ for(let i=0;i<3;i++){clearTimeout(cloudTimer);await cloudSync();if(cloudErr||!cloudTimer)break}
+ const why=cloudErr||(cloudFull?'Your Prodify Cloud storage is full.':!ACCREADY||!encOn()?'This account isn’t syncing right now.':'');
+ if(why&&!await askConfirm({title:'Some changes aren’t in the cloud',text:`${why} Changes made on this ${TAURI?'device':'browser'} since the last sync would be lost. Sign out anyway?`,ok:'Sign out anyway'}))return;
+ await wipeAll(true)}
 async function cloudSignOut(){try{await cloudJson('POST','/auth/logout',{})}catch(e){}const url=CFG.cloud&&CFG.cloud.url;CFG.cloud={url};saveCfg();CS=null;MFAUI=null;CLOUDUI=null;store.set('prodify.cloudbase'+USUF,null);cloudErr='';cloudMismatch=null;cloudFull=false}
 const mfaBlock=(m,dis)=>{const U=MFAUI;
  const panel=!U?'':U.step==='setup'?`<div class="accpanel mfaset"><p style="margin:0 0 8px">Scan this with an authenticator app (Google Authenticator, Aegis, 1Password…), then type the 6-digit code it shows.</p><div class="mfaqr">${qrSvg(U.uri)}</div>${/Android|iPhone|iPad/i.test(navigator.userAgent)?`<a class="g mfaopen" href="${esc(U.uri)}">Open in my authenticator app</a>`:''}<p class="meta" style="margin:8px 0 2px">Can’t scan it? Enter this key:</p><div class="row" style="margin:0"><code class="mfakey" data-notr>${esc(U.secret.replace(/(.{4})/g,'$1 ').trim())}</code><button class="g" data-act="mfaCopyKey">Copy</button></div>${L('Code')}<input id="mfacode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" aria-label="Code"><div class="row"><button class="b" data-act="mfaOn" ${dis}>Turn on</button><button class="g" data-act="mfaT">Cancel</button></div></div>`
