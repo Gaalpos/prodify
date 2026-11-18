@@ -130,7 +130,8 @@ const cfgJSON=()=>JSON.stringify(Object.fromEntries(Object.keys(CFG).sort().filt
 // A settings change waits a moment, then goes up with the next cloud round.
 let cfgTimer=null;
 function cfgSoon(){clearTimeout(cfgTimer);cfgTimer=setTimeout(()=>{cfgTimer=null;
- if(cloudOn()&&((CFG.syncSettings!==false&&cfgJSON()!==(CS&&CS.base[CFGV]))||keysJSON()!==(CS&&CS.base[KEYV]||'{}')||(CFG.homeShared&&homeJSON()!==(CS&&CS.base[HOMEV]))))cloudSoon(1500)},800)}
+ const home=CFG.homeShared&&homeJSON()!==(CS&&CS.base[HOMEV]);// Home goes up straight away, so other devices follow along
+ if(cloudOn()&&(home||(CFG.syncSettings!==false&&cfgJSON()!==(CS&&CS.base[CFGV]))||keysJSON()!==(CS&&CS.base[KEYV]||'{}')))cloudSoon(home?150:1500)},800)}
 // Settings from another device of this kind: take them, keeping this device's own ones.
 function cfgApply(t){let o;try{o=JSON.parse(t)}catch(e){return false}if(!o||typeof o!=='object')return false;
  const keep={};for(const k of Object.keys(CFG))if(CFG_LOCAL.includes(k)||ACC_KEYS.includes(k)||(CFG.homeShared&&isHomeK(k)))keep[k]=CFG[k];for(const k of Object.keys(o))if(ACC_KEYS.includes(k)||(CFG.homeShared&&isHomeK(k)))delete o[k];
@@ -6599,7 +6600,15 @@ ${owner?`<div class="row shinv"><input id="shem" type="email" placeholder="Their
 <div class="row" style="margin:12px 0 0"><button class="g gdanger" data-act="shStop" data-val="${esc(l.id)}">Stop sharing</button></div>`:`<p class="meta" style="margin:10px 0 0">You ${sh.perm==='edit'?'can edit':'can view'} this list.</p><div class="row" style="margin:8px 0 0"><button class="g gdanger" data-act="shLeave" data-val="${esc(l.id)}">Leave list</button></div>`}</section>`}
 // Invitations, at the top of Tasks
 const shareInvites=()=>{const p=SH.list.filter(x=>x.status==='pending');return p.length?`<section class="shinvs">${p.map(x=>`<div class="shrow"><span class="shav">${uiIco('users','👥')}</span><span class="shwho"><b data-notr>${esc(x.invitedBy)}</b><span class="meta">shared a task list with you · ${x.perm==='edit'?'you can edit it':'you can view it'}</span></span><button class="b" data-act="shAccept" data-val="${esc(x.id)}">Accept</button><button class="g" data-act="shDecline" data-val="${esc(x.id)}">Decline</button></div>`).join('')}</section>`:''};
-setInterval(()=>cloudSync(),60000);window.addEventListener('focus',()=>cloudSoon(300));
+setInterval(()=>cloudSync(),60000);
+/* Near real time: while Prodify is in front, every 5 seconds it asks the cloud whether anything changed since the last
+   sync (an empty answer when nothing did), and syncs at once when another device changed something: Home, notes,
+   tasks or settings show up within seconds. Its own uploads are recognized and skipped. */
+let cpSince=0,cpTick=0,cpBusy=false;
+async function cloudPoll(){if(cpBusy||!cloudOn()||!encOn()||!ACCREADY||PWLOCK||WHO||cloudBusy||cloudMismatch||!CS)return;cpBusy=true;
+ try{const since=Math.max(cpSince,CFG.cloud.seq||0),r=await cloudJson('GET','/changes?since='+since);cpSince=Math.max(since,+r.seq||0);
+  if((r.items||[]).some(it=>CS.rev[it.id]!==it.rev))cloudSoon(0)}catch(e){}finally{cpBusy=false}}
+setInterval(()=>{if(document.hidden||!document.hasFocus())return;if(++cpTick%5===0)cloudPoll()},1000);window.addEventListener('focus',()=>cloudSoon(300));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloudSoon(300)});// phones: back to the app
 // Joining a cloud that belongs to another account: this device takes that account (its password unlocks it), and
 // its own notes are re-encrypted with that account's key and merged into the cloud on the next round.
