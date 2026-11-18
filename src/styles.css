@@ -1981,11 +1981,11 @@ body.hbmoving,body.hbmoving *{user-select:none;cursor:grabbing!important}
 /* Mini player */
 .mplayer{position:fixed;z-index:60;bottom:12px;left:12px;width:300px;max-width:calc(100vw - 24px);display:flex;align-items:center;gap:10px;padding:8px;border-radius:14px;background:var(--sf);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.25);box-sizing:border-box}
 .mplayer.mpside{bottom:14px;box-shadow:none;padding:5px 6px 5px 5px}
-.mpart{all:unset;cursor:pointer;width:42px;height:42px;border-radius:10px;overflow:hidden;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac)}.mpart img{width:100%;height:100%;object-fit:cover}.mpart .sym{width:20px;height:20px}
+.mpart{all:unset;cursor:pointer;width:48px;height:48px;border-radius:10px;overflow:hidden;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac)}.mpart img{width:100%;height:100%;object-fit:cover}.mpart .sym{width:20px;height:20px}
 .mptxt{all:unset;cursor:pointer;flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.mptxt b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mptxt span{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mpbtn{all:unset;cursor:pointer;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--ac);color:var(--onac)}.mpbtn .sym{width:16px;height:16px}
 .mplayer.playing .mpart{animation:sndpulse 3s ease-in-out infinite}
-body.mpon nav{padding-bottom:84px!important}
+body.mpon nav{padding-bottom:calc(var(--mph,60px) + 24px)!important}
 @media (max-width:760px){.mplayer{bottom:72px;left:8px;right:8px;width:auto}}
 @media (prefers-reduced-motion:reduce){.mplayer.playing .mpart{animation:none}}
 /* Notification center: bell (top right) and panel (slides in from the right) */
@@ -3200,3 +3200,14 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .cdetail .cfields>label,.cdetail .cfields .cwide,.cdetail .cfseg>span,.cdetail label.lab,.cdetail .slab{font-size:13.5px;font-weight:700;color:color-mix(in srgb,var(--ink) 82%,var(--mut));letter-spacing:.01em}
 .cdetail .slab{margin-top:16px}
 .cdetail .cfields input,.cdetail .cfields select,.cdetail label.lab input,.cdetail .cfields .pval,.cdetail .cfields .chip{font-weight:400;color:var(--ink);letter-spacing:0}
+
+/* Mini player: a song shows a big cover over like, previous, play/pause and next; with the sidebar auto-hidden the
+   player slides out and back in with it */
+.mplayer.mptrk{flex-direction:column;align-items:stretch;gap:8px;padding:8px}
+.mplayer.mptrk .mprow{display:flex;align-items:center;gap:10px;min-width:0}
+.mplayer.mptrk .mpart{width:64px;height:64px;border-radius:10px}
+.mpctl{display:flex;align-items:center;justify-content:space-between;gap:2px}
+.mpbtn.mpghost{background:none;color:var(--ink)}.mpbtn.mpghost:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.mplayer .mulk.mplk{opacity:1;width:36px;height:36px}
+#mplayer.mpauto{transition:transform .24s cubic-bezier(.2,.8,.2,1),opacity .2s}
+#app.navauto:not(.navshow)~#mplayer.mpauto{transform:translateX(calc(-100% - 60px));opacity:0;pointer-events:none}

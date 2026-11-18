@@ -2077,14 +2077,21 @@ function mpPaint(){let m=$('mplayer');const n=mpNow(),show=!!n.title&&secOn('mus
  if(!m){m=document.createElement('div');m.id='mplayer';m.className='mplayer';document.body.appendChild(m)}
  const on=n.trk?MU.playing:SND.on;document.body.classList.add('mpon');m.classList.toggle('playing',on);
  const art=n.trk?muArt(n.trk):n.st?`<img src="${stArt(n.st[0])}" alt="">`:uiIco((SNDS.find(x=>x[1]===n.amb[0])||[])[2]||'music-notes','🎵');
- m.innerHTML=`<button class="mpart" data-act="nav" data-v="music" title="Open Music" aria-label="Open Music">${art}</button><button class="mptxt" data-act="nav" data-v="music" title="Open Music"><b data-notr>${esc(n.title)}</b><span data-notr>${esc(n.sub||'')}</span></button><button class="mpbtn" data-act="${n.trk?'muToggle':'sndToggle'}" aria-label="${on?'Pause':'Play'}" title="${on?'Pause':'Play'}">${lineIco(on?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button>${n.trk?`<button class="mpbtn" data-act="muNext" aria-label="Next" title="Next">${lineIco('M6 6l8 6-8 6zM18 6v12')}</button>`:''}`;
+ m.classList.toggle('mptrk',!!n.trk);const play=`<button class="mpbtn" data-act="${n.trk?'muToggle':'sndToggle'}" aria-label="${on?'Pause':'Play'}" title="${on?'Pause':'Play'}">${lineIco(on?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button>`,top=`<button class="mpart" data-act="nav" data-v="music" title="Open Music" aria-label="Open Music">${art}</button><button class="mptxt" data-act="nav" data-v="music" title="Open Music"><b data-notr>${esc(n.title)}</b><span data-notr>${esc(n.sub||'')}</span></button>`;
+ // a song: the cover and title, then like, previous, play/pause and next under them
+ m.innerHTML=n.trk?`<div class="mprow">${top}</div><div class="mpctl">${muHeart('cur',n.trk,'mplk')}<button class="mpbtn mpghost" data-act="muPrev" aria-label="Previous" title="Previous">${lineIco('M18 6l-8 6 8 6zM6 6v12')}</button>${play}<button class="mpbtn mpghost" data-act="muNext" aria-label="Next" title="Next">${lineIco('M6 6l8 6-8 6zM18 6v12')}</button></div>`:top+play;
  if(CFG.lang==='es')i18nRun(m);mpPlace()}
 // Follows the sidebar: its width in the side layouts, a small floating bar otherwise.
-function mpPlace(){const m=$('mplayer'),nav=$('nav');if(!m||!nav)return;const r=nav.getBoundingClientRect(),side=CFG.navLayout!=='top'&&innerWidth>760&&r.height>innerHeight*.6&&r.width<innerWidth*.5;
- m.classList.toggle('mpside',side);const card=side&&nav.querySelector('.navacct'),cr=card&&card.offsetParent?card.getBoundingClientRect():null;
- // in the sidebar it sits just above the account card, at the same width (the card leaves room for it)
- if(side&&cr&&cr.width>0&&!(CFG.navAuto&&r.left<-10)){nav.style.setProperty('--mph',m.offsetHeight+'px');m.style.left=cr.left+'px';m.style.width=Math.max(150,cr.width)+'px';m.style.bottom=(innerHeight-cr.top+10)+'px';m.style.display=''}
- else if(side&&r.width>0&&!(CFG.navAuto&&r.left<-10)){m.style.bottom='';m.style.left=(r.left+10)+'px';m.style.width=Math.max(150,r.width-20)+'px';m.style.display=''}else if(side){m.style.display='none'}else{m.style.left='';m.style.width='';m.style.bottom='';m.style.display=''}}
+function mpPlace(){const m=$('mplayer'),nav=$('nav');if(!m||!nav)return;const r=nav.getBoundingClientRect(),side=CFG.navLayout!=='top'&&innerWidth>760&&r.height>innerHeight*.6&&r.width<innerWidth*.5,auto=side&&navAutoOn();
+ m.classList.toggle('mpside',side);m.classList.toggle('mpauto',auto);
+ if(!side){m.style.left='';m.style.width='';m.style.bottom='';m.style.display='';return}
+ // in the sidebar it sits just above the account card, at the same width (the card leaves room for it). With the
+ // sidebar auto-hidden, it's placed where it is when the sidebar shows, and slides in and out with it (CSS).
+ const dx=auto?8-r.left:0,card=nav.querySelector('.navacct'),cr=card&&card.offsetParent?card.getBoundingClientRect():null;
+ nav.style.setProperty('--mph',m.offsetHeight+'px');
+ if(cr&&cr.width>0){m.style.left=(cr.left+dx)+'px';m.style.width=Math.max(150,cr.width)+'px';m.style.bottom=(innerHeight-cr.top+10)+'px'}
+ else{m.style.bottom='';m.style.left=(r.left+dx+10)+'px';m.style.width=Math.max(150,r.width-20)+'px'}
+ m.style.display=''}
 window.addEventListener('resize',()=>mpPlace());
 /* Home greeting: one of the 10 for this hour (greetings.js). Each hour has its own shuffled order of its 10 greetings,
    and every day moves 3 places along it: the message stays put for the hour, differs from the one shown at the same
