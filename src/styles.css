@@ -3196,3 +3196,7 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .muplrow:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}.muplrow .mucov{width:42px;flex:none;margin:0;border-radius:8px}
 .muplrow .mutx{flex:1;min-width:0}.muplrow>svg{width:16px;height:16px;color:var(--mut);flex:none}
 @media (max-width:760px){.mulib{grid-template-columns:1fr}.muside{position:static;flex-direction:row;flex-wrap:wrap;gap:4px}.musb{padding:6px 10px;border:1px solid var(--line)}.musub{flex-direction:row;flex-wrap:wrap;margin:0;border:0;padding:0;width:100%}.musout{margin:0}}
+/* Collections → an item: clearer labels for its details (Type, Author, Year, Status, Your rating…) */
+.cdetail .cfields>label,.cdetail .cfields .cwide,.cdetail .cfseg>span,.cdetail label.lab,.cdetail .slab{font-size:13.5px;font-weight:700;color:color-mix(in srgb,var(--ink) 82%,var(--mut));letter-spacing:.01em}
+.cdetail .slab{margin-top:16px}
+.cdetail .cfields input,.cdetail .cfields select,.cdetail label.lab input,.cdetail .cfields .pval,.cdetail .cfields .chip{font-weight:400;color:var(--ink);letter-spacing:0}
