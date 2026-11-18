@@ -1343,6 +1343,9 @@ const SETS=()=>[
  ['Show scrollbars','scroll bar hide scrolling appearance',()=>tog('scrollbars',!!CFG.scrollbars)],
  ['Language','language idioma english spanish español ingles',()=>seg('lang',[['en','English'],['es','Español']],CFG.lang==='es'?'es':'en')],
  ['Card colors','color color vibrant vivid soft muted bright saturated tiles side cards appearance',()=>seg('cardColors',[['soft','Soft'],['vibrant','Vibrant']],CFG.cardColors==='vibrant'?'vibrant':'soft')],
+ ['Music: radio and ambient sounds','music radio somafm ambient sounds page off',()=>tog('muRadio',muOnR(),'Radio and ambient sounds')],
+ ['Music: this computer','music local files folders songs page off',()=>tog('muLocal',muOnL(),'Your files')],
+ ['Music: Navidrome','music navidrome subsonic server page off',()=>tog('muNav',muOnN(),'Navidrome')],
  ['Same Home on all devices','home sync synced share layout cards same phone computer devices cloud',()=>tog('homeShared',!!CFG.homeShared,'Same Home on all devices')],
  ['Home views','home views layout switch toggle board columns only',()=>seg('homeViews',[['both','Columns and Board'],['columns','Columns only'],['board','Board only']],homeViews())],
  ['Home layout','home layout board whiteboard free floating canvas columns sticky notes pinned messages images',()=>seg('homeLayout',[['columns','Columns'],['board','Board']],CFG.homeLayout==='board'?'board':'columns')],
@@ -1805,8 +1808,10 @@ V.music=()=>{const n=mpRadioNow();
  const radio=`<section class="sndwrap"><div class="radhead"><h2 style="margin:0">Radio</h2><label class="sndmaster" title="Music volume">${uiIco('music-notes','🎵')}<input type="range" min="0" max="100" value="${Math.round((CFG.radioVol==null?.6:+CFG.radioVol)*100)}" data-radvol aria-label="Music volume"></label></div>
 <div class="mstations">${STATIONS.map(([id,l,d])=>`<button class="mst radst ${CFG.radio===id?'on':''}" data-station="${id}" data-act="radPick" data-val="${id}" aria-pressed="${CFG.radio===id}"><img src="${stArt(id)}" alt="" loading="lazy"><span><b>${l}</b><span>${d}</span></span><span class="mstbadge">${CFG.radio===id?(SND.on?'Playing':'Selected'):'Play'}</span></button>`).join('')}</div><p class="meta radnow" data-notr></p></section>`;
  const amb=`<section class="sndwrap"><h2>Ambient sounds</h2><p class="meta" style="margin:-4px 0 12px">Mix as many as you like, each with its own volume. They play together with the radio.</p><div class="sndgrid mgrid">${SNDS.map(([id,l,ic,em,,by])=>{const v=sndVol(id);return `<div class="sndt ${v>0?'on':''}" data-sndt="${id}"><button class="sndb" data-act="sndPick" data-val="${id}" aria-pressed="${v>0}" title="Recording by ${esc(by)} on Freesound (public domain)">${uiIco(ic,em)}<span>${l}</span></button><input type="range" min="0" max="100" value="${Math.round(v*100)}" data-snd="${id}" aria-label="${l} volume"></div>`}).join('')}</div></section>`;
- return `<h1>Music</h1><p class="sub">Your songs, radio and ambient sounds, playing while you use the rest of the app. Control them from the mini player.</p>${muSection()}${hero}${radio}${amb}
-<p class="meta sndhint">Needs an internet connection. Ambient recordings are public domain, from <a href="https://freesound.org" data-act="olink" data-v="https://freesound.org">Freesound</a>. Music by <a href="https://somafm.com" data-act="olink" data-v="https://somafm.com">SomaFM</a>, listener-supported radio: <a href="https://somafm.com/support/" data-act="olink" data-v="https://somafm.com/support/">support them</a>.</p>`};
+ const pg=muPages();if(!pg.some(x=>x[0]===MU.tab))MU.tab=(pg[0]||[''])[0];
+ return `<h1>Music</h1><p class="sub">Your songs, radio and ambient sounds, playing while you use the rest of the app. Control them from the mini player.</p>${pg.length>1?`<div class="sttabs">${tileBar('muTab',MU.tab,pg)}</div>`:''}${!pg.length?'<section><p class="empty">Radio, your files and Navidrome are all turned off. Turn one on in Settings → Notes, journal and more → Music.</p></section>':MU.tab==='radio'?hero+radio+amb+muRadioHint:muSection()}`};
+const muRadioHint=`
+<p class="meta sndhint">Needs an internet connection. Ambient recordings are public domain, from <a href="https://freesound.org" data-act="olink" data-v="https://freesound.org">Freesound</a>. Music by <a href="https://somafm.com" data-act="olink" data-v="https://somafm.com">SomaFM</a>, listener-supported radio: <a href="https://somafm.com/support/" data-act="olink" data-v="https://somafm.com/support/">support them</a>.</p>`;
 /* ---------- Your music (Music section): local files and Navidrome ----------
    - This computer: the folders you choose (kept per device, in `store`), scanned by the app's Rust side (music_scan),
      played through the asset protocol. Titles, artists and albums come from the files' tags (ID3v2 in MP3s, Vorbis
@@ -1818,7 +1823,10 @@ V.music=()=>{const n=mpRadioNow();
    One queue for both, with previous and next; a track pauses the radio, ambient sounds keep playing. */
 const MUEXT=/\.(mp3|flac|ogg|oga|opus|m4a|aac|wav|webm)$/i;
 const nvFresh=()=>({albums:null,busy:false,err:'',album:null,res:null,sq:'',kind:'newest',star:new Set(),astar:new Set(),starred:null,starring:false,lists:null,pl:null,artists:null,artist:null,songs:null});
-let MU={tab:'local',nav:'albums',artist:null,q:'',tracks:null,scanning:false,err:'',web:[],queue:[],i:-1,a:null,playing:false,album:null,nv:nvFresh()};
+// Music's pages, each one can be turned off in Settings → Music
+const muOnR=()=>CFG.muRadio!==false,muOnL=()=>CFG.muLocal!==false,muOnN=()=>CFG.muNav!==false;
+const muPages=()=>[muOnR()&&['radio','Radio','radio','📻','#c9629b',''],muOnL()&&['local',TAURI?'This computer':'Your files','desktop','💻','#5b9bd5',''],muOnN()&&['nav','Navidrome','hard-drives','🗄️','#5fa57f','']].filter(Boolean);
+let MU={tab:CFG.muTab||'radio',nav:'albums',artist:null,q:'',tracks:null,scanning:false,err:'',web:[],queue:[],i:-1,a:null,playing:false,album:null,nv:nvFresh()};
 const muKey=()=>'prodify.music'+(typeof USUF==='string'?USUF:'');
 const muStore=()=>{try{return JSON.parse(store.get(muKey())||'{}')||{}}catch(e){return {}}};
 const muSave=o=>store.set(muKey(),JSON.stringify(o));
@@ -2000,11 +2008,10 @@ function muNavView(){
 function muSide(){const nv=MU.tab==='nav'&&nvOn();
  return `<nav class="muside" aria-label="Your music">${MUNAV.map(([v,l,ic,em])=>{const on=MU.nav===v;return `<button class="musb ${on?'on':''}" data-act="muNav" data-val="${v}" aria-current="${on?'page':'false'}">${v==='likedAlbums'||v==='likedSongs'?heartIco(true):uiIco(ic,em)}<span>${l}</span></button>${v==='albums'&&nv&&on?`<div class="musub">${NVKINDS.map(([k,kl])=>`<button class="${MU.nv.kind===k?'on':''}" data-act="nvKind" data-val="${k}" aria-pressed="${MU.nv.kind===k}">${kl}</button>`).join('')}</div>`:''}`}).join('')}${nv?`<button class="x musout" data-act="nvOut">Disconnect Navidrome</button>`:''}</nav>`}
 function muSection(){const t=muCur();
- const tabs=`<div class="moods seg musrc" role="group" aria-label="Where your music is"><button class="${MU.tab==='local'?'on':''}" aria-pressed="${MU.tab==='local'}" data-act="muTab" data-val="local">${uiIco('desktop','💻')}${TAURI?'This computer':'Your files'}</button><button class="${MU.tab==='nav'?'on':''}" aria-pressed="${MU.tab==='nav'}" data-act="muTab" data-val="nav">${uiIco('hard-drives','🗄️')}Navidrome</button></div>`;
  const search=MU.tab==='local'||nvOn()?`<span class="sbox secsearch musearch"><input id="muq" value="${esc(MU.tab==='nav'?MU.nv.sq||'':MU.q)}" placeholder="${MU.tab==='nav'?'Search your server (Enter)':'Search your songs'}" aria-label="Search your music">${(MU.tab==='nav'?MU.nv.sq:MU.q)?`<button class="sclr" data-act="muSClear" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span>`:'';
  const now=t?`<div class="muhero"><span class="mucov">${muArt(t)}</span><div class="mutx"><b class="mutt" data-notr>${esc(t.title)}</b><span class="meta muta" data-notr>${esc([t.artist,t.album].filter(Boolean).join(' · '))}</span></div><div class="muctl">${muHeart('cur',t)}<button class="mpbtn" data-act="muPrev" aria-label="Previous" title="Previous">${lineIco('M18 6l-8 6 8 6zM6 6v12')}</button><button class="sndplay" data-act="muToggle" aria-label="Play or pause" title="Play or pause">${lineIco(MU.playing?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button><button class="mpbtn" data-act="muNext" aria-label="Next" title="Next">${lineIco('M6 6l8 6-8 6zM18 6v12')}</button><button class="x" data-act="muClose" aria-label="Stop" title="Stop">${lineIco('M6 6l12 12M18 6L6 18')}</button></div></div>`:'';
  const showSide=MU.tab==='local'||nvOn();
- return `<section class="musec"><div class="head" style="margin:0 0 10px;align-items:center;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Your music</h2>${tabs}</div>${now}<div class="mulib${showSide?'':' noside'}">${showSide?muSide():''}<div class="mumain">${search}${MU.tab==='nav'?muNavView():muLocalView()}</div></div></section>`}
+ return `<section class="musec">${now}<div class="mulib${showSide?'':' noside'}">${showSide?muSide():''}<div class="mumain">${search}${MU.tab==='nav'?muNavView():muLocalView()}</div></div></section>`}
 // a random order of the list on screen
 function muShuffle(){if(!MUROWS.length)return;const l=MUROWS.slice();for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}muPlayList(l,0);rerenderKeep()}
 /* Home → Music: what's playing, with previous, play/pause, next and like; with nothing playing, your liked songs or a
@@ -2096,7 +2103,7 @@ V.today=()=>{const t=TD(),hr=new Date().getHours(),g=greetPick(),T=secOn('tasks'
  C.weather=wxCard();
  C.shortcuts=shortCard();
  C.sounds=sndCard();
- C.music=secOn('music')?muHomeCard():'';C.playlists=secOn('music')?muPlHomeCard():'';
+ C.music=secOn('music')&&(muOnL()||muOnN())?muHomeCard():'';C.playlists=secOn('music')&&(muOnL()||muOnN())?muPlHomeCard():'';
  C.question=qBox();
  C.tasks=card(`Tasks · ${dueN} due`,'tasks',`<div class="row htadd" style="margin:0 0 8px"><input id="tt" placeholder="Add a task" aria-label="Add a task">${userLists().length?htListSel('tl',htDefList(),'class="htlsel" title="List for the new task"'):''}<button class="b tick" data-act="addT" aria-label="Add task" title="Add task">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div>${open.slice(0,6).map(taskRow).join('')||'<p class="empty">No open tasks.</p>'}${open.length>6?`<p class="meta" style="margin:8px 0 0">+${open.length-6} more</p>`:''}`);
  const hs=habits();
@@ -4387,7 +4394,7 @@ const setSearch=()=>{const w=hWords(setQ),has=t=>w.every(y=>t.includes(y)),inTit
    Sections are matched to a group by their heading (the Account section by its class); anything unknown goes to General. */
 let SETG=null;
 const SETGROUPS=[['look','Appearance','palette','🎨',['Appearance'],'Theme, colors, fonts, sidebar and page width'],['general','General','gear','⚙️',['General','Calendar and time'],'Name, language, weather, time format and calendar'],
- ['sections','Sections and Home','squares-four','▦',['Sections','Home cards'],'Turn sections on or off, icons and Home cards'],['content','Notes, journal and more','note','📝',['Notes','Journal','Reminders','Collections'],'Notes, journal, reminders and collections'],
+ ['sections','Sections and Home','squares-four','▦',['Sections','Home cards'],'Turn sections on or off, icons and Home cards'],['content','Notes, journal and more','note','📝',['Notes','Journal','Reminders','Collections','Music'],'Notes, journal, reminders, collections and music'],
  ['account','Account and data','user-circle','👤',['@acc','Prodify Cloud','Privacy','Users','Storage','Backups','Reset'],'Password, encryption, cloud sync, users, where your data lives and backups'],
  ['ai','AI','sparkle','✨',['AI'],'Use AI or not, AI questions and your API key'],['connections','Connections','link-simple','🔗',['Connections'],'Catalog keys, RetroAchievements and Steam'],['tools','Integrations and commands','plug','🔌',['Integrations','Commands'],'Reminders, calendar and custom commands']];
 function setSplit(){const t=document.createElement('template'),by={};t.innerHTML=V.settingsAll();
@@ -4475,6 +4482,7 @@ ${secOn('calendar')&&secOn('notes')?swRow('Calendar shows notes','calNotes',CFG.
 ${secOn('calendar')&&secOn('habits')?swRow('Calendar shows habits','calHabits',CFG.calHabits):''}
 ${secOn('calendar')&&secOn('projects')?swRow('Calendar shows projects','calProjects',CFG.calProjects):''}</section>
 <section ${secOn('tasks')?'':'hidden'}><h2>Reminders</h2>${TAURI?'<p class="meta" style="margin:0">Reminders appear as a banner and a desktop notification while Prodify is open. Ones you miss show up the next time you open it.</p>':`<p class="meta" style="margin:0 0 10px">Reminders appear as a banner while Prodify is open in a browser tab. Ones you miss show up the next time you open it. Desktop notifications are optional and may not be available in this view.</p><div class="row" style="margin:0"><button class="g" data-act="notif">${NS()==='granted'?'Desktop notifications are on':'Allow desktop notifications'}</button><span class="meta">Status: ${NS()}</span></div>`}</section>
+<section ${secOn('music')?'':'hidden'}><h2>Music</h2><p class="meta" style="margin:0 0 10px">The pages Music shows. Turned off, a page leaves Music and its Home cards; nothing you have is deleted.</p>${swRow('Radio and ambient sounds','muRadio',muOnR())}${swRow(TAURI?'This computer (your music folders)':'Your files','muLocal',muOnL())}${swRow('Navidrome','muNav',muOnN())}</section>
 <section ${secOn('collections')?'':'hidden'}><h2>Collections</h2><h3 class="ptitle" style="margin-top:0">Fields per type</h3>${colFieldSettings()}</section>
 <section ${secOn('collections')?'':'hidden'}><h2>Connections</h2>${colSettings()}</section>
 ${aiSection()}
@@ -5759,6 +5767,8 @@ else if(a==='kColAdd'){kColAdd(kKeyOf(b));return}
 else if(a==='kColMenu'){const r=b.getBoundingClientRect();openCtx('kc:'+kKeyOf(b)+'|'+b.dataset.val,r.left,r.bottom+4);return}
 else if(a==='delT'){if(CFG.confirmTask&&armed!=='task:'+i)armed='task:'+i;else{const ts=tasks();ts.splice(i,1);putTasks(ts);armed=null}}
 else if(a==='set'&&!ONB&&b.dataset.s==='homeLayout'){homeLayoutSet(b.dataset.val);return}
+// a Music page turned off stops what it was playing
+else if(a==='set'&&['muRadio','muLocal','muNav'].includes(b.dataset.s)&&b.dataset.val==='off'){CFG[b.dataset.s]=false;saveCfg();if(b.dataset.s==='muRadio'&&SND.on)sndPlay(false);const t=muCur();if(t&&(b.dataset.s==='muNav'&&t.src==='nv'||b.dataset.s==='muLocal'&&t.src!=='nv'))muClose();render();return}
 else if(a==='set'&&!ONB&&b.dataset.s==='homeShared'){CFG.homeShared=b.dataset.val==='on';saveCfg();render();if(CFG.homeShared)homeShareOn();return}
 else if(a==='set'&&!ONB&&b.dataset.s==='homeViews'){const v=b.dataset.val;CFG.homeViews=v;saveCfg();if(v!=='both'&&(v==='board')!==(CFG.homeLayout==='board'))homeLayoutSet(v);else render();return}
 else if(a==='set'&&ONB){const s2=b.dataset.s;let val=b.dataset.val;if(s2==='week'||s2==='size')val=+val;CFG[s2]=val;saveCfg();apply();render();onbShow();return}
@@ -5891,7 +5901,7 @@ else if(a==='evNew'){EV={i:null,date:b.dataset.d||sel,title:'',start:'',end:'',a
 else if(a==='evEdit'){if(i<0){bdOpen=true;window.scrollTo(0,0);return render()}const e=events()[i];if(e){EV={i:e.i,date:e.date,title:e.title,start:e.start,end:e.end,allDay:!e.start,rep:e.rep||'',every:e.every||1,days:(e.days||[]).slice()};sel=e.date;pendingFocus='#evt'}}
 else if(a==='hcColor'){const r=b.getBoundingClientRect(),id=b.dataset.id;setTimeout(()=>openCtx('hc:'+id,r.left,r.bottom+6),0);return}
 else if(a==='sndToggle'){sndPlay(!SND.on);if(view==='music')render();return}
-else if(a==='muTab'){MU.tab=b.dataset.val;MU.album=null}
+else if(a==='muTab'){MU.tab=b.dataset.val;MU.album=null;MU.artist=null;CFG.muTab=MU.tab;saveCfg();window.scrollTo(0,0)}
 else if(a==='muAddDir'){muAddDir();return}
 else if(a==='muDelDir'){muDelDir(b.dataset.val);return}
 else if(a==='muRescan'){MU.tracks=null;muScan();return}
