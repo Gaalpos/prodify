@@ -3440,27 +3440,63 @@ const bkText=b=>b.src==='se'?bkTextSE(b):bkTextIA(b);
 const bkFile=t=>{const base='books/'+safeName(t);let k=base+'.md',n=2;while(FS[k])k=`${base} ${n++}.md`;return k};
 // Books kept offline, by where they came from
 function bkSaved(){const m={};for(const k of keys('books/')){const s=(FS[k]||'').match(/^source: (https:\/\/\S+)\s*$/m);if(s)m[s[1]]=k}return m}
-function bkLib(){return keys('books/').map(k=>{const n=readNote(FS[k]);return {k,title:n.fm.title||k.slice(6,-3),author:n.fm.author||'',cover:n.fm.cover||'',from:n.fm.from||'',url:n.fm.source||'',saved:n.fm.saved||''}}).sort((a,b)=>String(b.saved).localeCompare(String(a.saved))||a.title.localeCompare(b.title))}
+function bkLib(){return keys('books/').map(k=>{const n=readNote(FS[k]);return {k,title:n.fm.title||k.slice(6,-3),author:n.fm.author||'',year:n.fm.year||'',cover:n.fm.cover||'',from:n.fm.from||'',url:n.fm.source||'',saved:n.fm.added||n.fm.saved||''}}).sort((a,b)=>String(b.saved).localeCompare(String(a.saved))||a.title.localeCompare(b.title))}
 async function bkRead(b){FB.read={b,text:null,err:'',k:''};bkRR();window.scrollTo(0,0);const k=b.k||bkSaved()[b.url];
- if(k&&FS[k]){FB.read.k=k;FB.read.text=readNote(FS[k]).body;bkRR();bkResume();return}
+ if(k&&FS[k]&&readNote(FS[k]).fm.saved&&!readNote(FS[k]).fm.added){FB.read.k=k;FB.read.text=readNote(FS[k]).body;bkRR();bkResume();return}
+ if(!b.src){b={...b,src:bkSrcOf(b),id:bkIdOf(b)};FB.read.b=b}
  try{FB.read.text=await bkText(b)}catch(e){FB.read.err=String(e&&e.message||e)}bkRR();bkResume()}
 // Where you stopped: a share of the page, per book, kept in settings so it follows you to your other devices.
 const bkPosKey=()=>FB.read&&(FB.read.b.url||FB.read.k);
 function bkResume(){const p=(CFG.bkPos||{})[bkPosKey()];if(p>0)setTimeout(()=>{const h=document.documentElement.scrollHeight-innerHeight;if(h>0)window.scrollTo(0,p*h)},60)}
 let bkPosT=0;addEventListener('scroll',()=>{if(view!=='files'||stTab!=='books'||!FB.read||FB.read.text==null)return;clearTimeout(bkPosT);bkPosT=setTimeout(()=>{const h=document.documentElement.scrollHeight-innerHeight,k=bkPosKey();if(h<=0||!k)return;CFG.bkPos={...(CFG.bkPos||{}),[k]:Math.round(scrollY/h*1000)/1000};saveCfg()},800)},{passive:true});
-function bkDel(k){const n=FS[k]&&readNote(FS[k]);if(!n)return;askConfirm({title:'Remove this book?',text:'It leaves your library. You can find it and keep it again any time.',ok:'Remove'}).then(ok=>{if(!ok)return;delete FS[k];save();if(FB.read&&FB.read.k===k)FB.read=null;render();toast('Removed from your library')})}
-const bkCover=(c,alt)=>c?(/^https:/.test(c)?`<img src="${esc(c)}" alt="${esc(alt||'')}" loading="lazy">`:`<img data-att="${esc(c)}" alt="${esc(alt||'')}" loading="lazy">`):`<span class="bkph">${uiIco('book-open','📖')}</span>`;
-function bkCard(b,saved){const k=b.k||saved[b.url],busy=FB.saving===bkKey(b);
- return `<article class="bkcard" data-act="bkOpen" data-val="${esc(b.k?'lib|'+b.k:bkKey(b))}" title="Read ${esc(b.title)}"><span class="bkcov">${bkCover(b.cover,'')}</span><div class="bktx"><b data-notr>${esc(b.title)}</b>${b.author?`<span class="meta" data-notr>${esc(b.author)}</span>`:''}<span class="bksrc meta">${b.k?(b.from?esc(b.from):''):b.src==='se'?'Standard Ebooks':'Project Gutenberg'}${(CFG.bkPos||{})[b.url||b.k]>0.01?` · ${Math.round(CFG.bkPos[b.url||b.k]*100)}%`:''}</span>
-<div class="bkacts">${bkDlBtns(b)}${b.k?`<button class="x" data-act="bkDel" data-val="${esc(b.k)}" title="Remove from your library">Remove</button>`:''}</div></div></article>`}
+function bkDel(k){const n=FS[k]&&readNote(FS[k]);if(!n)return;askConfirm({title:'Remove this book?',text:'It leaves Storage. You can find it and add it again any time.',ok:'Remove'}).then(ok=>{if(!ok)return;delete FS[k];save();if(FB.read&&FB.read.k===k)FB.read=null;if(FB.det&&FB.det.b.k===k){const {k:_,...rest}=FB.det.b;FB.det.b=rest;if(!rest.src&&!rest.url)FB.det=null}render();toast('Removed from Storage')})}
+const bkCover=(c,alt,eager)=>c?(/^https:/.test(c)?`<img src="${esc(c)}" alt="${esc(alt||'')}"${eager?'':' loading="lazy"'}>`:`<img data-att="${esc(c)}" alt="${esc(alt||'')}"${eager?'':' loading="lazy"'}>`):`<span class="bkph">${uiIco('book-open','📖')}</span>`;
+function bkCard(b,saved){const k=b.k||saved[b.url];
+ return `<article class="bkcard" data-act="bkOpen" data-val="${esc(b.k?'lib|'+b.k:bkKey(b))}" title="${esc(b.title)}"><span class="bkcov">${bkCover(b.cover,'')}</span><div class="bktx"><b data-notr>${esc(b.title)}</b>${b.author?`<span class="meta" data-notr>${esc(b.author)}${b.year?' · '+esc(String(b.year)):''}</span>`:''}<span class="bksrc meta">${b.k?(b.from?esc(b.from):''):bkSrcOf(b)==='se'?'Standard Ebooks':'Project Gutenberg'}${(CFG.bkPos||{})[b.url||b.k]>0.01?` · ${Math.round(CFG.bkPos[b.url||b.k]*100)}%`:''}</span>
+${k&&!b.k?`<div class="bkacts"><span class="meta">${uiIco('check','✓')} In Storage</span></div>`:''}</div></article>`}
 const bkSearchBox=()=>`<div class="row wksearch"><span class="sbox secsearch" style="flex:1 1 280px;margin:0"><input id="bks" value="${esc(FB.q)}" placeholder="${keys('books/').length?'Search your library, or free books with Enter':'Search free books by title or author'}" aria-label="Search books">${FB.q?`<button class="sclr" data-act="bkSClear" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span><button class="b" data-act="bkSearch">Search</button></div>`;
-function booksView(){if(FB.read)return bkReader();
+function booksView(){if(FB.read)return bkReader();if(FB.det)return bkDetails();
  const saved=bkSaved(),lib=bkLib(),q=fold(FB.q.trim()),mine=lib.filter(b=>!q||fold(b.title+' '+b.author).includes(q));
  let body;
  if(FB.sres||FB.sbusy)body=FB.sbusy&&!FB.sres?'<p class="meta">Searching…</p>':FB.serr?`<p class="meta mirerr">${esc(FB.serr)}</p>`:!FB.sres.length?`<p class="empty">No free books match “${esc(FB.sq)}”. Try the author’s last name or fewer words.</p>`:`<div class="bkgrid">${FB.sres.map(b=>bkCard(b,saved)).join('')}</div>`;
  else if(lib.length)body=`<h2 class="h2i" style="margin:4px 0 10px">Your library <span class="meta">${mine.length}</span></h2>${mine.length?`<div class="bkgrid">${mine.map(b=>bkCard(b,saved)).join('')}</div>${q?`<div class="wkmore"><button class="g" data-act="bkSearch">${lineIco('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4')}Search free books for “${esc(FB.q.trim())}”</button></div>`:''}`:`<p class="empty">Nothing in your library matches. Press Enter to search free books.</p>`}`;
  else body=`<p class="empty">Search above for a title or an author: classics, novels, poetry, philosophy, plays… Every book here is in the public domain, free to read here or download as EPUB or PDF.</p>`;
  return `<section class="wkhead"><h2 class="h2i" style="margin:0 0 6px">${uiIco('books','📚')}Free books</h2><p class="meta" style="margin:0 0 12px">Public-domain books from Standard Ebooks and Project Gutenberg, to read right here.</p>${bkSearchBox()}</section><section>${body}</section>`}
+/* A book's page: cover, title, author, first published, language, length, subjects and what it's about, with
+   Download and Add to Storage. Nothing of the book itself is loaded until you choose Read. Details come from the
+   edition's page (Standard Ebooks) or record (Internet Archive), and the year and pages from Open Library. Added to
+   Storage, a book is a small file in books/ with these details and its cover. */
+function bkFromLib(k){const n=FS[k]&&readNote(FS[k]);if(!n)return null;const f=n.fm;return {k,title:f.title||'',author:f.author||'',year:f.year||'',cover:f.cover||'',url:f.source||'',from:f.from||'',src:'',lang:f.language||'',subjects:f.subjects||[]}}
+async function bkShow(b){FB.det={b,d:null,err:''};FB.dl=null;bkRR();window.scrollTo(0,0);
+ const src=bkSrcOf(b),id=bkIdOf(b),d={subjects:[]};
+ const pageInfo=async()=>{if(src==='se'){const x=new DOMParser().parseFromString(await (await fetch(BK_SE+id)).text(),'text/html'),m=p=>(x.querySelector(`meta[property="${p}"]`)||{}).content||'';
+   d.abstract=m('schema:abstract');const de=x.querySelector('[property="schema:description"]');d.desc=de?[...de.querySelectorAll('p')].map(p=>p.textContent.replace(/\s+/g,' ').trim()).filter(t=>t&&!/support|donation/i.test(t)).slice(0,5).join('\n\n'):'';
+   d.words=+m('schema:wordCount')||0;d.lang=(x.querySelector('[property="schema:inLanguage"]')||{}).getAttribute?.('content')||'';d.subjects=[...new Set([...x.querySelectorAll('ul.tags a')].map(a=>a.textContent.trim()))].slice(0,8)}
+  else if(src==='ia'){const j=(await (await fetch(`${BK_IA}/metadata/${encodeURIComponent(id)}`)).json()).metadata||{},one=v=>Array.isArray(v)?v.join(' '):String(v||'');
+   d.desc=one(j.description).replace(/<[^>]+>/g,' ').replace(/^\s*Book from Project Gutenberg:[^\n]*\n*/i,'').replace(/Library of Congress Classification:.*$/is,'').replace(/[ \t]+/g,' ').trim().slice(0,1500);
+   d.subjects=[...new Set((Array.isArray(j.subject)?j.subject:String(j.subject||'').split(/;\s*/)).map(x=>String(x).replace(/\s*--.*$/,'').trim()).filter(x=>x.length>3&&!/^[A-Z]{1,3}\d*$/.test(x)))].slice(0,8);d.lang=one(j.language)}};
+ const olInfo=async()=>{const r=await getJSON(`https://openlibrary.org/search.json?title=${encodeURIComponent(b.title.replace(/[:;(].*$/,''))}${b.author?'&author='+encodeURIComponent(b.author.split(',')[0]):''}&limit=1&fields=first_publish_year,number_of_pages_median,subject`),x=(r.docs||[])[0];
+  if(x){d.year=x.first_publish_year||'';d.pages=x.number_of_pages_median||0;d.olSubjects=(x.subject||[]).filter(t=>t.length<28).slice(0,6)}};
+ await Promise.allSettled([pageInfo(),olInfo()]);if(d.subjects.length<3&&d.olSubjects)d.subjects=[...new Set([...d.subjects,...d.olSubjects])].slice(0,8);
+ if(FB.det&&FB.det.b===b){FB.det.d=d;bkRR()}}
+const bkLang=c=>{c=String(c||'').trim();if(!c)return '';const iso={eng:'en',spa:'es',fre:'fr',fra:'fr',ger:'de',deu:'de',ita:'it',por:'pt',lat:'la',rus:'ru',dut:'nl',nld:'nl',grc:'el',gre:'el'}[c.toLowerCase()]||c.slice(0,2).toLowerCase();try{const n=new Intl.DisplayNames([LOC()],{type:'language'}).of(iso);return n?n[0].toUpperCase()+n.slice(1):c}catch(e){return c}};
+function bkDetails(){const {b,d}=FB.det,k=b.k||bkSaved()[b.url],src=bkSrcOf(b),D=d||{},year=D.year||b.year||'',busy=FB.saving==='add';
+ const facts=[[ 'Author',b.author],['First published',year],['Language',bkLang(D.lang||b.lang)],['Length',D.pages?`${D.pages} pages`:D.words?`${Math.round(D.words/1000)}k words`:''],['Edition',src==='se'?'Standard Ebooks':src==='ia'?'Project Gutenberg':b.from]].filter(x=>x[1]);
+ const subj=(D.subjects&&D.subjects.length?D.subjects:b.subjects||[]);
+ return `<section class="bkdet"><div class="bkdcov">${bkCover(b.cover,b.title,true)}</div><div class="bkdtx"><h2 data-notr>${esc(b.title)}</h2>${b.author?`<p class="bkdau" data-notr>${esc(b.author)}${year?` · ${esc(String(year))}`:''}</p>`:''}
+<div class="row bkdacts">${bkDlBtns(b,true)}${k?`<span class="meta wkin">${uiIco('check','✓')} In Storage</span><button class="x" data-act="bkDel" data-val="${esc(k)}">Remove</button>`:`<button class="g" data-act="bkAdd" ${busy?'disabled':''}>${lineIco('M12 5v14M5 12h14')}${busy?'Adding…':'Add to Storage'}</button>`}<button class="x" data-act="bkReadD">${uiIco('book-open','📖')}Read here</button></div>
+<dl class="bkfacts">${facts.map(([l,v])=>`<dt>${l}</dt><dd data-notr>${esc(String(v))}</dd>`).join('')}</dl>
+${subj.length?`<div class="bksubj">${subj.map(t=>`<span class="chip" data-notr>${esc(t)}</span>`).join('')}</div>`:''}
+${d===null?'<p class="meta">Loading the details…</p>':D.abstract||D.desc?`<div class="bkabout">${D.abstract?`<p class="bkabs" data-notr>${esc(D.abstract)}</p>`:''}${(D.desc||'').split(/\n{2,}/).filter(Boolean).map(p=>`<p data-notr>${esc(p)}</p>`).join('')}</div>`:''}
+<p class="meta"><button class="x" data-act="olink" data-v="${esc(b.url||'')}">${src==='se'?'Standard Ebooks':'Internet Archive'} ${sym('arrow-square-out')}</button></p></div></section>`}
+async function bkAdd(b){if(!b)return;const old=bkSaved()[b.url];if(old){toast('It’s already in Storage');return}FB.saving='add';bkRR();
+ try{const D=(FB.det&&FB.det.b===b&&FB.det.d)||{},src=bkSrcOf(b);let cover=b.cover||'';
+  if(TAURI&&/^https:/.test(cover))try{const n=await saveCover(cover);if(n)cover=n}catch(e){}
+  const year=D.year||b.year||'',k=bkFile(b.title+(b.author?' – '+b.author:''));
+  FS[k]=writeNote({fm:{title:b.title,author:b.author||'',...(year?{year}:{}),source:b.url,from:src==='se'?'Standard Ebooks':'Project Gutenberg',...(cover?{cover}:{}),...(D.lang?{language:D.lang}:{}),...(D.subjects&&D.subjects.length?{subjects:D.subjects}:{}),added:TD()},
+   body:`# ${b.title}\n\n${b.author?`*${b.author}${year?' · '+year:''}*\n\n`:''}${D.abstract?D.abstract+'\n\n':''}${D.desc||''}\n`});save();
+  if(FB.det&&FB.det.b===b)FB.det.b={...b,k};toast(`“${b.title}” is in Storage`)}
+ catch(e){toast('Couldn’t add it: '+(e&&e.message||e))}finally{FB.saving='';bkRR()}}
 function bkReader(){const R=FB.read,b=R.b,k=R.k||bkSaved()[b.url],busy=FB.saving===bkKey(b),n=k&&FS[k]?readNote(FS[k]):null;
  return `<section class="wkreader bkreader"><div class="head" style="margin:0 0 6px;align-items:center;justify-content:flex-end"><span class="row" style="margin:0;gap:6px;align-items:center">${bkDlBtns(b,true)}${b.url||n?`<button class="x" data-act="olink" data-v="${esc(b.url||n.fm.source||'')}">${/standardebooks/.test(b.url||(n&&n.fm.source)||'')?'Standard Ebooks':'Internet Archive'} ${sym('arrow-square-out')}</button>`:''}</span></div>
 ${R.err?`<p class="meta mirerr">${esc(R.err)}</p>`:R.text===null?'<p class="meta">Loading the book…</p>':`<div class="md mdview wkread bkread">${md(R.text)}</div>`}</section>`}
@@ -5174,7 +5210,7 @@ if(!visTabs().some(t=>t[0]===view))view=visTabs()[0][0];if(view!=='settings'){se
  // going somewhere else starts at the top, as do actions that scroll there themselves first.
  const keepY=view===lastView?window.scrollY:null;
  if(view!==lastView){fromHome=lastView==='today'&&view!=='today'&&Date.now()-mainClickAt<1500;lastView=view}
-const pst=$('pgrid')&&$('pgrid').scrollTop;exsHide();navTrack();{const pg=V[view]();$('main').innerHTML=(view==='files'&&stTab==='wiki'&&WP.read?`<button class="backhome" data-act="wkBack" title="Back">${lineIco('M15 5l-7 7 7 7')}<span>${WP.from==='all'?'All':'Wikipedia'}</span></button>`:view==='files'&&stTab==='books'&&FB.read?`<button class="backhome" data-act="bkBack" title="Back to Books">${lineIco('M15 5l-7 7 7 7')}<span>Books</span></button>`:view!=='today'&&secRoot()?`<button class="backhome" data-act="nav" data-v="today" title="Home">${lineIco('M15 5l-7 7 7 7')}<span>Home</span></button>`:NAVH.length&&view!=='today'&&!/data-act="navBack"|class="circ backnote"/.test(pg)?`<button class="backhome" data-act="navBack" title="Back">${lineIco('M15 5l-7 7 7 7')}<span data-notr>${esc(navLabel(NAVH[NAVH.length-1]))}</span></button>`:'')+pg}if(pst&&$('pgrid'))$('pgrid').scrollTop=pst;$('main').style.setProperty('--pc',secColor(view));// Page width (Settings → Appearance): on big windows pages stop growing and are centered, with space on both sides.
+const pst=$('pgrid')&&$('pgrid').scrollTop;exsHide();navTrack();{const pg=V[view]();$('main').innerHTML=(view==='files'&&stTab==='wiki'&&WP.read?`<button class="backhome" data-act="wkBack" title="Back">${lineIco('M15 5l-7 7 7 7')}<span>${WP.from==='all'?'All':'Wikipedia'}</span></button>`:view==='files'&&stTab==='books'&&(FB.read||FB.det)?`<button class="backhome" data-act="bkBack" title="Back to Books">${lineIco('M15 5l-7 7 7 7')}<span>Books</span></button>`:view!=='today'&&secRoot()?`<button class="backhome" data-act="nav" data-v="today" title="Home">${lineIco('M15 5l-7 7 7 7')}<span>Home</span></button>`:NAVH.length&&view!=='today'&&!/data-act="navBack"|class="circ backnote"/.test(pg)?`<button class="backhome" data-act="navBack" title="Back">${lineIco('M15 5l-7 7 7 7')}<span data-notr>${esc(navLabel(NAVH[NAVH.length-1]))}</span></button>`:'')+pg}if(pst&&$('pgrid'))$('pgrid').scrollTop=pst;$('main').style.setProperty('--pc',secColor(view));// Page width (Settings → Appearance): on big windows pages stop growing and are centered, with space on both sides.
  const pw={comfortable:'1280px',wide:'1600px',full:'none'}[CFG.pageWidth]||'1600px';$('main').style.maxWidth=view==='settings'?'':pw;$('main').classList.toggle('mcenter',view==='settings'||pw!=='none');
  if(document.querySelectorAll)document.querySelectorAll('.ncard .md').forEach(e=>{if(e.scrollHeight>e.clientHeight+2)e.classList.add('clip')});stMasonry();colHeadFit();document.querySelectorAll('textarea.ctitle').forEach(ctitleFit);fmFit();if(view==='today'){if(boardMode())hbFit();else layoutHome(homeColsCfg())}if(view==='health'&&hv==='overview')layoutHome(+CFG.healthCols||2);if(view==='calendar')calScroll();if(view==='collections')setTimeout(gamesAuto,400);hydrateImgs();hydratePdf();qcButton();showRem();if(keepY&&Math.abs(window.scrollY-keepY)>1)window.scrollTo(0,keepY)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(b.tagName==='A')e.preventDefault();if(b.dataset.act!=='undoN'&&b.dataset.act!=='redoN')flushNote();const a=b.dataset.act,k=b.dataset.k,i=+b.dataset.i,j=+b.dataset.j,v=id=>$(id)?$(id).value.trim():'';
@@ -5241,8 +5277,10 @@ else if(a==='wkStopAll'){WP.bulk=null;return}
 else if(a==='wkMore'){wpfOff++}
 else if(a==='bkSearch'){bkSearch(FB.q||($('bks')||{}).value);return}
 else if(a==='bkSClear'){FB.q='';FB.sq='';FB.sres=null;FB.serr=''}
-else if(a==='bkBack'){FB.read=null}
-else if(a==='bkOpen'){const v=b.dataset.val;if(v.startsWith('lib|')){const k=v.slice(4),n=FS[k]&&readNote(FS[k]);if(n)bkRead({k,title:n.fm.title||'',author:n.fm.author||'',url:n.fm.source||'',cover:n.fm.cover||'',src:''})}else{const x=(FB.sres||[]).find(y=>bkKey(y)===v);if(x)bkRead(x)}return}
+else if(a==='bkBack'){if(FB.read)FB.read=null;else FB.det=null}
+else if(a==='bkOpen'){const v=b.dataset.val,x=v.startsWith('lib|')?bkFromLib(v.slice(4)):(FB.sres||[]).find(y=>bkKey(y)===v);if(x)bkShow(x);return}
+else if(a==='bkAdd'){if(FB.det)bkAdd(FB.det.b);return}
+else if(a==='bkReadD'){if(FB.det)bkRead(FB.det.b);return}
 else if(a==='bkDlOpen'){FB.dl=b.dataset.val||null}
 else if(a==='bkDl'){bkDownload(b.dataset.val,b.dataset.fmt);return}
 else if(a==='bkDel'){bkDel(b.dataset.val);return}

@@ -3145,3 +3145,13 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
  #bkprint :is(h2,h3,h4){break-before:page;text-align:center;margin:0 0 1.2em;color:#000}
  #bkprint p{margin:0 0 .6em;orphans:3;widows:3}
 }
+/* Storage → Books: a book's page */
+.bkdet{display:grid;grid-template-columns:200px minmax(0,1fr);gap:24px;align-items:start;max-width:900px}
+.bkdcov{border-radius:10px;overflow:hidden;aspect-ratio:2/3;background:color-mix(in srgb,var(--ink) 7%,transparent);display:grid;place-items:center;color:var(--mut)}
+.bkdcov img{width:100%;height:100%;object-fit:cover;display:block}.bkdcov .bkph .sym{width:40px;height:40px}
+.bkdtx h2{margin:0 0 4px;font-size:26px;line-height:1.2}.bkdau{margin:0 0 14px;color:var(--mut);font-size:15px}
+.bkdacts{flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px}.bkdacts .g,.bkdacts .x{display:inline-flex;align-items:center;gap:5px}.bkdacts .sym,.bkdacts svg{width:15px;height:15px}
+.bkfacts{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0 0 14px;font-size:14px}.bkfacts dt{color:var(--mut)}.bkfacts dd{margin:0}
+.bksubj{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}.bksubj .chip{font-size:12px;padding:3px 9px;border:1px solid var(--line);border-radius:999px}
+.bkabout p{margin:0 0 .8em;line-height:1.65;font-size:15px}.bkabout .bkabs{font-weight:600}
+@media (max-width:640px){.bkdet{grid-template-columns:1fr}.bkdcov{max-width:180px}}
