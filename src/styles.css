@@ -3234,3 +3234,21 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .mupinb{display:inline-flex;align-items:center;gap:6px}.mupinb .sym{width:15px;height:15px}.mupinb.on{color:var(--ac)}
 @media (hover:none){.mupin{opacity:1}}
 @media (prefers-reduced-motion:reduce){.musplay{transition:none;transform:none}}
+/* Home → Music: cover beside the title, controls and progress (no empty rows) */
+.muhome .head{margin:0 0 8px!important}
+.muhome .muhnow{display:flex;align-items:stretch;gap:14px;margin:0}
+.muhome .muhnow .mucov{width:96px;flex:none;align-self:flex-start}
+.muhr{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
+.muhome .mutx b{font-size:16px}
+.muhome .muhctl{justify-content:flex-start;gap:4px}.muhome .muhctl .sp{flex:1}
+.muhome .mpbtn{width:36px;height:36px}
+/* the progress bar (Home card and Music page) */
+.muprogw{display:flex;align-items:center;gap:10px;min-width:0}
+.muprog{flex:1;height:5px;border-radius:999px;background:color-mix(in srgb,var(--ink) 12%,transparent);cursor:pointer;position:relative}
+.muprog::before{content:'';position:absolute;inset:-7px 0}
+.muprog i{display:block;height:100%;border-radius:inherit;background:var(--ac);width:0}
+.mutime{font-size:11.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.muhero{flex-wrap:wrap}.muhero>.muprogw{flex-basis:100%}
+/* over a list of songs: Play all and Shuffle */
+.mulisth{display:flex;align-items:center;gap:8px;margin:0 0 10px}.mulisth .meta{margin-right:auto}
+.mulisth .b,.mulisth .g{display:inline-flex;align-items:center;gap:6px}.mulisth svg,.mulisth .sym{width:15px;height:15px}
