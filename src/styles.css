@@ -3155,3 +3155,12 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .bksubj{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}.bksubj .chip{font-size:12px;padding:3px 9px;border:1px solid var(--line);border-radius:999px}
 .bkabout p{margin:0 0 .8em;line-height:1.65;font-size:15px}.bkabout .bkabs{font-weight:600}
 @media (max-width:640px){.bkdet{grid-template-columns:1fr}.bkdcov{max-width:180px}}
+/* The back button that stays at the top, and the button back to the top */
+.backhome.floatback{position:fixed;z-index:14;margin:0;box-shadow:0 4px 14px rgba(0,0,0,.18);animation:fbIn .15s ease-out}
+.backhome.floatback[hidden]{display:none}
+@keyframes fbIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.totop{all:unset;box-sizing:border-box;cursor:pointer;position:fixed;right:37px;bottom:100px;z-index:15;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--sf);color:var(--mut);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.18);opacity:0;pointer-events:none;transform:translateY(8px);transition:opacity .2s,transform .2s,color .15s}
+.totop.on{opacity:1;pointer-events:auto;transform:none}
+.totop:hover,.totop:focus-visible{color:var(--ink);border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
+.totop svg{width:18px;height:18px}
+@media (prefers-reduced-motion:reduce){.totop,.backhome.floatback{transition:none;animation:none}}

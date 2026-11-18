@@ -1943,6 +1943,37 @@ function muSection(){const t=muCur();
 document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.mufiles!==undefined){muWebAdd(e.target.files);e.target.value=''}});
 document.addEventListener('input',e=>{if(e.target.id!=='muq')return;if(MU.tab==='nav'){if(!e.target.value.trim()&&MU.nv.res){MU.nv.res=null;MU.nv.sq='';render();const i=$('muq');if(i)i.focus()}return}MU.q=e.target.value;MU.album=null;const p=e.target.selectionStart;render();const i=$('muq');if(i){i.focus();i.setSelectionRange(p,p)}});
 document.addEventListener('keydown',e=>{if(e.target.id==='muq'&&e.key==='Enter'&&MU.tab==='nav'){e.preventDefault();MU.nv.album=null;nvSearch(e.target.value)}if(e.target.id==='nvpw'&&e.key==='Enter'){e.preventDefault();nvConnect()}});
+// The sidebar on the section you're in: back to its home, with nothing open
+function secHome(v){
+ if(v==='tasks'){curList=null;edL=false}
+ else if(v==='notes'){edN=null;nNew=false;ND=null}
+ else if(v==='journal')edJ=null;
+ else if(v==='projects'){curP=null;edP=false}
+ else if(v==='habits')edH=null;
+ else if(v==='hobbies'||v==='skills'){Object.assign(PU[v],{sel:null,add:false,ed:false,ico:false,del:false})}
+ else if(v==='collections'){colSel=null;colAdd=false;colStatsOn=false;colQuotes=false}
+ else if(v==='health'){wkSel=null;exSel=null}
+ else if(v==='files'){WP.read=null;FB.read=null;FB.det=null;FB.dl=null}
+ else if(v==='music'){MU.album=null;MU.nv.album=null}}
+/* Always within reach: when the page's back button scrolls out of sight, a copy of it stays at the top; and once
+   you're a screen or so down, a button to go back to the top sits above the + button. */
+let fuiRaf=0;
+function floatUI(){fuiRaf=0;const main=$('main');if(!main)return;
+ const orig=main.querySelector('.backhome,.circ.backnote');let fb=$('floatback'),tt=$('totop');
+ const navTop=CFG.navLayout==='top'&&$('nav')?Math.max(0,$('nav').getBoundingClientRect().bottom):0;
+ if(orig&&orig.offsetParent&&orig.getBoundingClientRect().bottom<navTop+4&&!ONB){
+  if(!fb){fb=document.createElement('button');fb.id='floatback';fb.className='backhome floatback';fb.addEventListener('click',()=>{const o=$('main').querySelector('.backhome,.circ.backnote');if(o)o.click()});document.body.appendChild(fb)}
+  const lab=orig.getAttribute('aria-label')||orig.title||'Back';if(fb._src!==orig.innerHTML){fb.innerHTML=orig.innerHTML;fb._src=orig.innerHTML;fb.setAttribute('aria-label',lab)}
+  fb.style.left=Math.max(8,orig.getBoundingClientRect().left)+'px';fb.style.top=(navTop+12)+'px';fb.hidden=false}
+ else if(fb)fb.hidden=true;
+ const show=scrollY>innerHeight*.8&&!ONB;
+ if(show&&!tt){tt=document.createElement('button');tt.id='totop';tt.className='totop';tt.title='Back to the top';tt.setAttribute('aria-label','Back to the top');tt.innerHTML=lineIco('M12 19V5M6 11l6-6 6 6');tt.addEventListener('click',()=>window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));document.body.appendChild(tt);if(CFG.lang==='es')i18nRun(tt)}
+ if(tt){tt.classList.toggle('on',show);// above the + button (and the page's own round button, if any), centered on it
+  const bs=[...document.querySelectorAll('.qcbtn,.fab')].filter(x=>!x.hidden&&getComputedStyle(x).display!=='none'&&getComputedStyle(x).visibility!=='hidden').map(x=>x.getBoundingClientRect()).filter(r=>r.width&&r.right>innerWidth-160);
+  if(bs.length){const top=Math.min(...bs.map(r=>r.top)),r=bs.find(r=>r.top===top);tt.style.bottom=(innerHeight-top+12)+'px';tt.style.right=(innerWidth-(r.left+r.right)/2-20)+'px'}}}
+const floatSoon=()=>{if(!fuiRaf)fuiRaf=requestAnimationFrame(floatUI)};
+addEventListener('scroll',floatSoon,{passive:true});addEventListener('resize',floatSoon);
+setTimeout(()=>{const m=$('main');if(m)new MutationObserver(floatSoon).observe(m,{childList:true})},0);
 /* Mini player: pinned to the bottom of the sidebar (or the bottom of the screen with the top bar or on phones) while a
    station or sound is chosen. Play/pause, what's playing, and a click on the title opens Music. */
 function mpPaint(){let m=$('mplayer');const n=mpNow(),show=!!n.title&&secOn('music')&&!PWLOCK&&!ONB;
@@ -3476,7 +3507,7 @@ async function bkShow(b){FB.det={b,d:null,err:''};FB.dl=null;bkRR();window.scrol
    d.desc=one(j.description).replace(/<[^>]+>/g,' ').replace(/^\s*Book from Project Gutenberg:[^\n]*\n*/i,'').replace(/Library of Congress Classification:.*$/is,'').replace(/[ \t]+/g,' ').trim().slice(0,1500);
    d.subjects=[...new Set((Array.isArray(j.subject)?j.subject:String(j.subject||'').split(/;\s*/)).map(x=>String(x).replace(/\s*--.*$/,'').trim()).filter(x=>x.length>3&&!/^[A-Z]{1,3}\d*$/.test(x)))].slice(0,8);d.lang=one(j.language)}};
  const olInfo=async()=>{const r=await getJSON(`https://openlibrary.org/search.json?title=${encodeURIComponent(b.title.replace(/[:;(].*$/,''))}${b.author?'&author='+encodeURIComponent(b.author.split(',')[0]):''}&limit=1&fields=first_publish_year,number_of_pages_median,subject`),x=(r.docs||[])[0];
-  if(x){d.year=x.first_publish_year||'';d.pages=x.number_of_pages_median||0;d.olSubjects=(x.subject||[]).filter(t=>t.length<28).slice(0,6)}};
+  if(x){d.year=x.first_publish_year||'';d.pages=x.number_of_pages_median||0;d.olSubjects=(x.subject||[]).filter(t=>t.length<28&&!/[_:=]|^nyt|^Fiction, general$/i.test(t)).slice(0,6)}};
  await Promise.allSettled([pageInfo(),olInfo()]);if(d.subjects.length<3&&d.olSubjects)d.subjects=[...new Set([...d.subjects,...d.olSubjects])].slice(0,8);
  if(FB.det&&FB.det.b===b){FB.det.d=d;bkRR()}}
 const bkLang=c=>{c=String(c||'').trim();if(!c)return '';const iso={eng:'en',spa:'es',fre:'fr',fra:'fr',ger:'de',deu:'de',ita:'it',por:'pt',lat:'la',rus:'ru',dut:'nl',nld:'nl',grc:'el',gre:'el'}[c.toLowerCase()]||c.slice(0,2).toLowerCase();try{const n=new Intl.DisplayNames([LOC()],{type:'language'}).of(iso);return n?n[0].toUpperCase()+n.slice(1):c}catch(e){return c}};
@@ -5234,7 +5265,7 @@ if(a==='navEditDone'){navEditSet(false);return}
 if(a==='nav'&&navEdit&&b.closest('#nav'))return;
 if(a==='nav'){wlFrom=null;mSheet=null;if(b.dataset.v==='settings')SETG=null;// The sidebar starts a fresh trail: back buttons then step within the section (a list goes back to Tasks), never to the section you left.
 if(b.closest('nav,#mtabs,#msheet')){NAVH=[];navSkip=true}
-if(b.dataset.v==='tasks'&&view==='tasks'){curList=null;edL=false}view=b.dataset.v;edT=null;addSubT=null;window.scrollTo(0,0)}
+if(b.dataset.v===view)secHome(view);view=b.dataset.v;edT=null;addSubT=null;window.scrollTo(0,0)}
 else if(a==='mirPick'){TAURI.invoke('pick_folder',{title:'Choose a backup folder'}).then(d=>{if(!d)return;if(d===BOOT.dir){toast('Pick a different folder from the one Prodify uses');return}CFG.mirDir=d;saveCfg();mirReset();render();toast('Backup folder set · copying your data')}).catch(e=>toast('Could not open the folder picker: '+e));return}
 else if(a==='mirNow'){mirReset();toast('Copying to the backup folder…');return}
 else if(a==='mirOff'){CFG.mirDir='';saveCfg();clearTimeout(mirTimer);mirErr='';toast('Backup folder turned off · its files are left as they are')}
@@ -5257,7 +5288,11 @@ else if(a==='ask')ansQ=k;
 else if(a==='saveQ'){const t=v(b.dataset.t);if(!t)return;addEntry(TD(),k,t);ansQ=null;toast('Saved to Questions');if(k===curQ){$(b.dataset.t).value='';curQ=null;save();newQ();return}}
 else if(a==='jtab')jtab=b.dataset.val;
 else if(a==='jer')jer=+b.dataset.val;
-else if(a==='stTab'){stTab=b.dataset.val;stQ='';stPrev=null;stRen=null}
+else if(a==='stTab'){const v=b.dataset.val,same=stTab===v;stTab=v;stQ='';stPrev=null;stRen=null;
+ // a tab always opens on its home: no article, book or details left open (and again on the tab you're on: no search either)
+ if(v==='wiki'){WP.read=null;WP.from='';if(same){WP.q='';WP.sq='';WP.sres=null;WP.serr=''}}
+ if(v==='books'){FB.read=null;FB.det=null;FB.dl=null;if(same){FB.q='';FB.sq='';FB.sres=null;FB.serr=''}}
+ window.scrollTo(0,0)}
 else if(a==='wkSignIn'){wikiSignIn();return}
 else if(a==='wkCancel'){WP.signing=false}
 else if(a==='wkToken'){const t=(($('wktok')||{}).value||'').trim();if(!t){toast('Paste the access token first');return}CFG.wikiToken=t;delete CFG.wikiRefresh;delete CFG.wikiExp;saveCfg();WP.lists=null;WP.err='';render();return}
