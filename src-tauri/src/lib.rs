@@ -1287,7 +1287,10 @@ async fn music_scan(app: AppHandle, dirs: Vec<String>) -> Result<Vec<MusicFile>,
 /// Prodify uses are allowed; the address carries the person's user and token, as the Subsonic API asks.
 #[tauri::command]
 async fn subsonic_call(url: String) -> Result<String, String> {
-    const ALLOWED: [&str; 6] = ["ping", "getAlbumList2", "getAlbum", "search3", "scrobble", "getRandomSongs"];
+    const ALLOWED: [&str; 13] = [
+        "ping", "getAlbumList2", "getAlbum", "search3", "scrobble", "getRandomSongs", "getStarred2", "star", "unstar",
+        "getPlaylists", "getPlaylist", "getArtists", "getArtist",
+    ];
     let ok_scheme = url.starts_with("https://") || url.starts_with("http://");
     let method = url.split('?').next().unwrap_or("").rsplit("/rest/").next().unwrap_or("");
     let ok_method = url.split('?').next().unwrap_or("").contains("/rest/")
