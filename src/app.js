@@ -992,7 +992,7 @@ const hcKey=()=>boardMode()?'boardColors':'homeColors',hcMap=()=>(boardMode()&&C
 const hcOwn=id=>hcMap()[id]||'',hcColor=id=>hcOwn(id)||secColor(hcSec(id));
 const homeCtx=()=>{const id=ctxK.slice(3),own=hcOwn(id),col=hcColor(id),spn=Math.max(1,+((CFG.homeSpan||{})[id])||1);
  const widthH=!boardMode()&&HOMEN>1?`<p class="ctxlab">Width</p>${Array.from({length:HOMEN},(_,i)=>i+1).map(v=>`<button role="menuitemradio" aria-checked="${Math.min(spn,HOMEN)===v}" data-ctx="hcspan" data-v="${v}"><span class="ctxchk">${Math.min(spn,HOMEN)===v?'✓':''}</span>${v===1?'1 column':v===HOMEN?'Full width':v+' columns'}</button>`).join('')}<hr class="ctxhr">`:'';
- return `${widthH}<p class="ctxlab">Card color</p><div class="ctxsw">${LCOLORS.map(c=>`<button class="lsw ${own===c?'on':''}" data-ctx="hccol" data-v="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${own===c}"></button>`).join('')}${swCustom(own&&!LCOLORS.includes(own)?own:'',`data-homecolor="${esc(id)}"`,'lsw')}</div>${own?'<button role="menuitem" data-ctx="hcreset">Default color</button>':''}<hr class="ctxhr">${id==='tasks'&&userLists().length?`<p class="ctxlab">New tasks go to</p>${[{id:'',name:'No list'},...userLists()].map(l=>`<button role="menuitemradio" aria-checked="${htDefList()===l.id}" data-ctx="hctl" data-v="${esc(l.id)}"><span class="ctxchk">${htDefList()===l.id?'✓':''}</span><span data-notr>${esc(l.name)}</span></button>`).join('')}<hr class="ctxhr">`:''}${id==='weather'?`<p class="ctxlab">Clock style</p>${CLOCKS.map(([v,l])=>`<button role="menuitemradio" aria-checked="${clockSt()===v}" data-ctx="hcclk" data-v="${v}"><span class="ctxchk">${clockSt()===v?'✓':''}</span>${l}</button>`).join('')}<hr class="ctxhr">`:''}${id==='weather'?`<button role="menuitemcheckbox" class="ctxtog" aria-checked="${CFG.wxShow!==false}" data-ctx="hcwx"><span>Show weather</span><span class="sw ${CFG.wxShow!==false?'on':''}" aria-hidden="true"><i></i></span></button><hr class="ctxhr">`:''}<button role="menuitem" class="danger" data-ctx="hchide">Hide this card</button>`};
+ return `${widthH}<p class="ctxlab">Card color</p><div class="ctxsw">${LCOLORS.map(c=>`<button class="lsw ${own===c?'on':''}" data-ctx="hccol" data-v="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${own===c}"></button>`).join('')}${swCustom(own&&!LCOLORS.includes(own)?own:'',`data-homecolor="${esc(id)}"`,'lsw')}</div>${own?'<button role="menuitem" data-ctx="hcreset">Default color</button>':''}<hr class="ctxhr">${id==='tasks'&&userLists().length?`<p class="ctxlab">New tasks go to</p>${[{id:'',name:'No list'},...userLists()].map(l=>`<button role="menuitemradio" aria-checked="${htDefList()===l.id}" data-ctx="hctl" data-v="${esc(l.id)}"><span class="ctxchk">${htDefList()===l.id?'✓':''}</span><span data-notr>${esc(l.name)}</span></button>`).join('')}<hr class="ctxhr">`:''}${id==='musug'?`<p class="ctxlab">Pin to this card</p>${[['artist','Artists…'],['album','Albums…'],['playlist','Playlists…']].map(([v,l])=>`<button role="menuitem" data-ctx="hcpin" data-v="${v}">${l}</button>`).join('')}<hr class="ctxhr">`:''}${id==='weather'?`<p class="ctxlab">Clock style</p>${CLOCKS.map(([v,l])=>`<button role="menuitemradio" aria-checked="${clockSt()===v}" data-ctx="hcclk" data-v="${v}"><span class="ctxchk">${clockSt()===v?'✓':''}</span>${l}</button>`).join('')}<hr class="ctxhr">`:''}${id==='weather'?`<button role="menuitemcheckbox" class="ctxtog" aria-checked="${CFG.wxShow!==false}" data-ctx="hcwx"><span>Show weather</span><span class="sw ${CFG.wxShow!==false?'on':''}" aria-hidden="true"><i></i></span></button><hr class="ctxhr">`:''}<button role="menuitem" class="danger" data-ctx="hchide">Hide this card</button>`};
 // A Home card's opening tag: its color (--cc) and classes added to whatever style/class it already has.
 const hcAttrs=(a,id)=>{const c=hcColor(id),cl=[homeEdit?'dragcard':'',hcOwn(id)?'hcolored':''].filter(Boolean).join(' ');
  a=/style="/.test(a)?a.replace('style="',`style="--cc:${c};`):a+` style="--cc:${c}"`;if(cl)a=/class="/.test(a)?a.replace('class="',`class="${cl} `):a+` class="${cl}"`;return a};
@@ -1822,7 +1822,7 @@ const muRadioHint=`
      server through its Rust side (subsonic_call), the web app directly.
    One queue for both, with previous and next; a track pauses the radio, ambient sounds keep playing. */
 const MUEXT=/\.(mp3|flac|ogg|oga|opus|m4a|aac|wav|webm)$/i;
-const nvFresh=()=>({albums:null,busy:false,err:'',album:null,res:null,sq:'',kind:'newest',star:new Set(),astar:new Set(),starred:null,starring:false,lists:null,pl:null,artists:null,artist:null,songs:null});
+const nvFresh=()=>({allAlbums:null,albums:null,busy:false,err:'',album:null,res:null,sq:'',kind:'newest',star:new Set(),astar:new Set(),starred:null,starring:false,lists:null,pl:null,artists:null,artist:null,songs:null});
 // Music's pages, each one can be turned off in Settings → Music
 const muOnR=()=>CFG.muRadio!==false,muOnL=()=>CFG.muLocal!==false,muOnN=()=>CFG.muNav!==false;
 const muPages=()=>[muOnR()&&['radio','Radio','radio','📻','#c9629b',''],muOnL()&&['local',TAURI?'This computer':'Your files','desktop','💻','#5b9bd5',''],muOnN()&&['nav','Navidrome','hard-drives','🗄️','#5fa57f','']].filter(Boolean);
@@ -1831,7 +1831,7 @@ const muKey=()=>'prodify.music'+(typeof USUF==='string'?USUF:'');
 const muStore=()=>{try{return JSON.parse(store.get(muKey())||'{}')||{}}catch(e){return {}}};
 const muSave=o=>store.set(muKey(),JSON.stringify(o));
 const muDirs=()=>muStore().dirs||[];
-const muRR=()=>{if(view==='music')rerenderKeep()};
+const muRR=()=>{if(view==='music')rerenderKeep();else if(view==='today'&&typeof muCardPaint==='function')muCardPaint()};
 // "Artist/Album/01 - Title.mp3" inside a chosen folder → a first guess, until the tags are read
 function muGuess(path,root){const rel=path.slice(root.length).replace(/^[\\/]+/,'').split(/[\\/]/),f=rel.pop().replace(MUEXT,'');
  let n='',t=f.replace(/^(\d{1,3})[\s.\-_]+/,(m,d)=>{n=+d;return ''}),artist=rel.length>=2?rel[rel.length-2]:'',album=rel.length?rel[rel.length-1]:'';
@@ -1911,7 +1911,7 @@ function muStart(){const t=muCur();if(!t)return;if(MU.a){MU.a.pause();MU.a.remov
  const a=new Audio(t.url);a.volume=Math.min(1,curve(CFG.radioVol==null?.6:+CFG.radioVol)*curve(sndMaster())*1.25);MU.a=a;
  a.addEventListener('ended',()=>{if(MU.a===a)muNext(true)});a.addEventListener('timeupdate',()=>{if(MU.a===a)muProg()});a.addEventListener('loadedmetadata',()=>{if(MU.a===a)muProg()});a.addEventListener('error',()=>{if(MU.a!==a)return;MU.playing=false;toast(`Couldn’t play “${t.title}”`);muPaint()});
  a.addEventListener('playing',()=>{if(MU.a===a){MU.playing=true;muPaint()}});a.addEventListener('pause',()=>{if(MU.a===a){MU.playing=false;muPaint()}});
- a.play().catch(()=>{});MU.playing=true;muPaint();if(view==='today')rerenderKeep();
+ a.play().catch(()=>{});MU.playing=true;muPaint();muCardPaint('music');
  if(t.src==='nv')nvCall('scrobble',{id:t.id,submission:'false'}).catch(()=>{})}
 function muToggle(){if(!MU.a){if(muCur())muStart();return}if(MU.a.paused)MU.a.play().catch(()=>{});else MU.a.pause()}
 function muNext(auto){if(MU.i<MU.queue.length-1){MU.i++;muStart();muRR()}else if(!auto){MU.i=0;muStart()}else{MU.playing=false;muPaint()}}
@@ -1933,7 +1933,7 @@ function muAlbLiked(src,id){return src==='nv'?MU.nv.astar.has(id):!!muLikes().a[
 async function muLike(t){if(!t)return;const on=!muLiked(t);
  if(t.src==='nv'){on?MU.nv.star.add(t.id):MU.nv.star.delete(t.id);muLikePaint();try{await nvCall(on?'star':'unstar',{id:t.id});MU.nv.starred=null}catch(e){on?MU.nv.star.delete(t.id):MU.nv.star.add(t.id);toast(String(e&&e.message||e))}}
  else{const o=muStore(),l=o.likes||(o.likes={s:{},a:{}});l.s=l.s||{};if(on)l.s[t.id]={t:t.title,a:t.artist,al:t.album,d:TD()};else delete l.s[t.id];muSave(o)}
- muLikePaint();if(MU.nav==='likedSongs'&&view==='music')rerenderKeep();if(view==='today')rerenderKeep()}
+ muLikePaint();if(MU.nav==='likedSongs'&&view==='music')rerenderKeep();muCardPaint('music')}
 async function muAlbLike(src,id){const on=!muAlbLiked(src,id);
  if(src==='nv'){on?MU.nv.astar.add(id):MU.nv.astar.delete(id);try{await nvCall(on?'star':'unstar',{albumId:id});MU.nv.starred=null}catch(e){on?MU.nv.astar.delete(id):MU.nv.astar.add(id);toast(String(e&&e.message||e))}}
  else{const o=muStore(),l=o.likes||(o.likes={s:{},a:{}});l.a=l.a||{};if(on)l.a[id]=TD();else delete l.a[id];muSave(o)}
@@ -1979,8 +1979,8 @@ const MUNAVL=()=>(MUNAV.find(x=>x[0]===MU.nav)||MUNAV[0])[1];
 /* Navidrome */
 async function nvStarLoad(){if(MU.nv.starring)return;MU.nv.starring=true;
  try{const r=(await nvCall('getStarred2')).starred2||{};MU.nv.starred={albums:r.album||[],songs:(r.song||[]).map(nvTrack)};MU.nv.star=new Set((r.song||[]).map(s=>s.id));MU.nv.astar=new Set((r.album||[]).map(a=>a.id))}
- catch(e){MU.nv.err=String(e&&e.message||e)}finally{MU.nv.starring=false;muRR();if(view==='today')rerenderKeep()}}
-async function nvLists(){try{MU.nv.lists=((await nvCall('getPlaylists')).playlists||{}).playlist||[]}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.lists=[]}muRR();if(view==='today')rerenderKeep()}
+ catch(e){MU.nv.err=String(e&&e.message||e)}finally{MU.nv.starring=false;muRR();muCardPaint('music')}}
+async function nvLists(){try{MU.nv.lists=((await nvCall('getPlaylists')).playlists||{}).playlist||[]}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.lists=[]}muRR();muCardPaint()}
 async function nvPlaylist(id,play){MU.nv.pl={id,songs:null};if(!play){muRR();window.scrollTo(0,0)}
  try{const p=(await nvCall('getPlaylist',{id})).playlist||{};MU.nv.pl={id,info:p,songs:(p.entry||[]).map(nvTrack)};if(play&&MU.nv.pl.songs.length)muPlayList(MU.nv.pl.songs,0)}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.pl=null}muRR()}
 async function nvArtists(){try{const ix=((await nvCall('getArtists')).artists||{}).index||[];MU.nv.artists=ix.flatMap(i=>i.artist||[])}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.artists=[]}muRR()}
@@ -2019,12 +2019,12 @@ function muSection(){const t=muCur();
  const showSide=MU.tab==='local'||nvOn();
  return `<section class="musec">${now}<div class="mulib">${showSide?muSide(search):''}<div class="mumain">${MU.tab==='nav'?muNavView():muLocalView()}</div></div>${MU.tab==='nav'&&nvOn()?`<p class="meta musfoot" data-notr>${esc(CFG.navUser)} · ${esc(nvBase().replace(/^https?:\/\//,''))} · <button class="x" data-act="nvOut">Disconnect</button></p>`:''}</section>`}
 // a random order of the list on screen
-function muShuffle(){if(!MUROWS.length)return;const l=MUROWS.slice();for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}muPlayList(l,0);rerenderKeep()}
+function muShuffle(){if(!MUROWS.length)return;const l=MUROWS.slice();for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}muPlayList(l,0);muHomeRR()}
 /* Home → Music: what's playing, with previous, play/pause, next and like; with nothing playing, your liked songs or a
    shuffle of your music in one tap. Home → Playlists: your Navidrome playlists and liked songs, played in one tap. */
 async function muQuick(kind){
- if(kind==='liked'){if(MU.tab==='nav'||nvOn()&&!(MU.tracks||[]).length){if(!MU.nv.starred)await nvStarLoad();const l=(MU.nv.starred||{songs:[]}).songs.filter(t=>MU.nv.star.has(t.id));if(l.length){muPlayList(l,0);return rerenderKeep()}}
-  const lk=muLikes(),l=[...(MU.tracks||[]),...MU.web].filter(t=>lk.s[t.id]);if(l.length){muPlayList(l,0);return rerenderKeep()}toast('No liked songs yet');return}
+ if(kind==='liked'){if(MU.tab==='nav'||nvOn()&&!(MU.tracks||[]).length){if(!MU.nv.starred)await nvStarLoad();const l=(MU.nv.starred||{songs:[]}).songs.filter(t=>MU.nv.star.has(t.id));if(l.length){muPlayList(l,0);return muHomeRR()}}
+  const lk=muLikes(),l=[...(MU.tracks||[]),...MU.web].filter(t=>lk.s[t.id]);if(l.length){muPlayList(l,0);return muHomeRR()}toast('No liked songs yet');return}
  // shuffle
  let l=[...(MU.tracks||[]),...MU.web];
  if(!l.length&&nvOn()){try{l=(((await nvCall('getRandomSongs',{size:50})).randomSongs||{}).song||[]).map(nvTrack)}catch(e){toast(String(e&&e.message||e));return}}
@@ -2043,7 +2043,7 @@ let MSUG=null,msugBusy=false;
 const muPins=()=>Array.isArray(CFG.muPins)?CFG.muPins:[];
 const muPinKey=p=>p.src+'|'+p.kind+'|'+p.id;
 const muPinned=(src,kind,id)=>muPins().some(p=>p.src===src&&p.kind===kind&&p.id===id);
-function muPinT(it){const k=muPinKey(it),l=muPins();CFG.muPins=l.some(p=>muPinKey(p)===k)?l.filter(p=>muPinKey(p)!==k):[...l,{src:it.src,kind:it.kind,id:it.id,name:it.name||'',artist:it.artist||'',cover:it.cover||''}].slice(-12);saveCfg();rerenderKeep()}
+function muPinT(it){const k=muPinKey(it),l=muPins();CFG.muPins=l.some(p=>muPinKey(p)===k)?l.filter(p=>muPinKey(p)!==k):[...l,{src:it.src,kind:it.kind,id:it.id,name:it.name||'',artist:it.artist||'',cover:it.cover||''}].slice(-12);saveCfg();muHomeRR()}
 function muLocalAlbums(){const all=[...(MU.tracks||[]),...MU.web],m={};for(const t of all){const k=muAlbKey(t);if(!m[k])m[k]={src:'local',kind:'album',id:k,name:t.album||'Other songs',artist:t.artist||'',cover:''}}return Object.values(m)}
 async function muSugLoad(){if(msugBusy)return;msugBusy=true;const out=[];
  try{if(nvOn()&&muOnN()){const [al,pl]=await Promise.allSettled([nvCall('getAlbumList2',{type:'random',size:8}),MU.nv.lists?Promise.resolve(null):nvCall('getPlaylists')]);
@@ -2052,14 +2052,18 @@ async function muSugLoad(){if(msugBusy)return;msugBusy=true;const out=[];
    if(al.status==='fulfilled')for(const a of ((al.value.albumList2||{}).album||[]))out.push({src:'nv',kind:'album',id:a.id,name:/^\[unknown album\]$/i.test(a.name||'')?'Unknown album':a.name||'',artist:a.artist||'',cover:a.coverArt||''})}
   if(muOnL()){const l=muLocalAlbums().sort(()=>Math.random()-.5).slice(0,8);out.push(...l)}}
  catch(e){}finally{msugBusy=false}
- MSUG=out.sort(()=>Math.random()-.5);if(view==='today')rerenderKeep()}
-const muSugCov=it=>it.kind==='liked'?`<span class="mulikedcov mulkfill">${heartIco(true)}</span>`:it.src==='nv'&&it.cover?`<img src="${esc(nvCover(it.cover,240))}" alt="" loading="lazy">`:it.kind==='playlist'?uiIco('playlist','📃'):uiIco('vinyl-record','💿');
+ MSUG=out.sort(()=>Math.random()-.5);muCardPaint('musug')}
+const muSugCov=it=>it.kind==='artist'&&!(it.src==='nv'&&it.cover)?`<span class="muav mukav">${esc((it.name||'?').trim()[0]||'?').toUpperCase()}</span>`:it.kind==='liked'?`<span class="mulikedcov mulkfill">${heartIco(true)}</span>`:it.src==='nv'&&it.cover?`<img src="${esc(nvCover(it.cover,240))}" alt="" loading="lazy">`:it.kind==='playlist'?uiIco('playlist','📃'):uiIco('vinyl-record','💿');
 async function muSugPlay(it){try{
  if(it.kind==='liked'){await muQuick('liked');return}
+ if(it.kind==='artist'){let l=[];// an artist: a shuffle of their songs (on Navidrome, from up to 6 of their albums)
+  if(it.src==='nv'){const als=((await nvCall('getArtist',{id:it.id})).artist||{}).album||[];for(const a of als.slice(0,6)){try{l.push(...(((await nvCall('getAlbum',{id:a.id})).album||{}).song||[]).map(nvTrack))}catch(e){}}}
+  else l=muPkLib().filter(t=>t.artist===it.id);
+  if(!l.length){toast(it.src==='nv'?'No songs from this artist':'This artist isn’t on this device');return}MUROWS=l;muShuffle();return}
  if(it.src==='nv'&&it.kind==='playlist'){await nvPlaylist(it.id,true)}
  else if(it.src==='nv'){const j=await nvCall('getAlbum',{id:it.id});const l=((j.album||{}).song||[]).map(nvTrack);if(l.length)muPlayList(l,0)}
  else{const l=[...(MU.tracks||[]),...MU.web].filter(t=>muAlbKey(t)===it.id).sort((a,b)=>(a.n||999)-(b.n||999)||a.title.localeCompare(b.title));if(l.length)muPlayList(l,0);else toast('This album isn’t on this device')}
- rerenderKeep()}catch(e){toast(String(e&&e.message||e))}}
+ muHomeRR()}catch(e){toast(String(e&&e.message||e))}}
 function muSugCard(){if(TAURI&&MU.tracks===null&&!MU.scanning&&muDirs().length)setTimeout(muScan,0);
  if(MSUG===null&&!msugBusy)setTimeout(muSugLoad,0);
  const pins=muPins().filter(p=>p.kind==='liked'||(p.src==='nv'?nvOn()&&muOnN():muOnL())),pk=new Set(pins.map(muPinKey)),rest=(MSUG||[]).filter(x=>!pk.has(muPinKey(x)));
@@ -2067,14 +2071,33 @@ function muSugCard(){if(TAURI&&MU.tracks===null&&!MU.scanning&&muDirs().length)s
  const head=`<div class="head" style="margin:0 0 10px"><h2 class="h2i" style="margin:0">${uiIco('vinyl-record','💿')}Music for you</h2><span class="row" style="margin:0;gap:4px"><button class="cx musarr" data-act="muSugScroll" data-val="-1" aria-label="Back" title="Back" disabled>${lineIco('M15 5l-7 7 7 7')}</button><button class="cx musarr" data-act="muSugScroll" data-val="1" aria-label="More" title="More">${lineIco('M9 5l7 7-7 7')}</button><button class="cx musarr${MSPICK?' on':''}" data-act="muSugPick" aria-pressed="${MSPICK}" aria-label="Pin playlists" title="Pin playlists">${uiIco('push-pin','📌')}</button><button class="cx rbtn${msugBusy?' spin':''}" data-act="muSugNew" aria-label="Other suggestions" title="Other suggestions" ${msugBusy?'disabled':''}>${uiIco('shuffle','🔀')}</button></span></div>`;
  if(!items.length)return `<section>${head}${MSPICK?muPickList():''}<p class="meta" style="margin:0">${MSUG===null||msugBusy?'Finding something to play…':nvOn()||muDirs().length||MU.web.length?'Nothing to suggest yet.':'Add your music folders or connect Navidrome in Music, and suggestions show up here.'}</p></section>`;
  MSUGROWS=items;
- return `<section class="musug">${head}${MSPICK?muPickList():''}<div class="musgrid">${items.map((it,i)=>`<div class="musit${it.pin?' pinned':''}" role="button" tabindex="0" data-act="muSugPlay" data-i="${i}" title="Play ${esc(it.name)}"><span class="mucov">${muSugCov(it)}<span class="musplay" aria-hidden="true">${lineIco('M8 5.5v13l10.5-6.5z')}</span></span><b data-notr>${esc(it.name)}</b><span class="meta" data-notr>${esc(it.kind==='playlist'?'Playlist · '+it.artist:it.artist)}</span><button class="mupin${it.pin?' on':''}" data-act="muSugPin" data-i="${i}" aria-pressed="${!!it.pin}" aria-label="${it.pin?'Unpin':'Pin to this card'}" title="${it.pin?'Unpin':'Pin to this card'}">${uiIco('push-pin','📌')}</button></div>`).join('')}</div></section>`}
+ return `<section class="musug">${head}${MSPICK?muPickList():''}<div class="musgrid">${items.map((it,i)=>`<div class="musit${it.pin?' pinned':''}${it.kind==='artist'?' isart':''}" role="button" tabindex="0" data-act="muSugPlay" data-i="${i}" title="Play ${esc(it.name)}"><span class="mucov">${muSugCov(it)}<span class="musplay" aria-hidden="true">${lineIco('M8 5.5v13l10.5-6.5z')}</span></span><b data-notr>${esc(it.name)}</b><span class="meta" data-notr>${esc(it.kind==='playlist'?'Playlist · '+it.artist:it.kind==='artist'?'Artist':it.artist)}</span><button class="mupin${it.pin?' on':''}" data-act="muSugPin" data-i="${i}" aria-pressed="${!!it.pin}" aria-label="${it.pin?'Unpin':'Pin to this card'}" title="${it.pin?'Unpin':'Pin to this card'}">${uiIco('push-pin','📌')}</button></div>`).join('')}</div></section>`}
+const muHomeRR=()=>view==='today'?muCardPaint():rerenderKeep();
 let MSUGROWS=[];
+/* Song changes, likes, picks and plays redraw only the Music card they affect: redrawing all of Home made other
+   cards (the collection covers) lay themselves out again for a moment. Elsewhere, or while arranging Home, the page
+   redraws as before. */
+function muCardPaint(...ids){if(view!=='today')return;if(homeEdit){rerenderKeep();return}
+ for(const id of ids.length?ids:['music','musug']){const el=document.querySelector(`#main section[data-id="${id}"]`);if(!el)continue;
+  const html=id==='music'?muHomeCard():muSugCard(),m=html.match(/^<section([^>]*)>([\s\S]*)<\/section>$/);if(!m){rerenderKeep();return}
+  const cls=(m[1].match(/class="([^"]*)"/)||[])[1]||'',keep=[...el.classList].filter(c=>c==='dragcard'||c==='hcolored');el.className=[cls,...keep].filter(Boolean).join(' ');el.innerHTML=m[2];
+  if(CFG.lang==='es')i18nRun(el);hydrateImgs();if(id==='musug')el.querySelectorAll('.musgrid').forEach(muSugArr)}}
 /* The pin picker (📌 on the card): your playlists and Liked songs, each with a pin, so the ones you play most stay on
    the card. */
-let MSPICK=false,MSPICKROWS=[];
-function muPickList(){if(nvOn()&&muOnN()&&!MU.nv.lists)setTimeout(nvLists,0);
- const rows=[{src:'liked',kind:'liked',id:'liked',name:'Liked songs',artist:'',cover:''},...(nvOn()&&muOnN()?(MU.nv.lists||[]).map(p=>({src:'nv',kind:'playlist',id:p.id,name:p.name||'',artist:`${p.songCount||0} songs`,cover:p.coverArt||''})):[])];MSPICKROWS=rows;
- return `<div class="mupkbox"><p class="meta" style="margin:0 0 6px">Pin playlists to this card.${nvOn()&&muOnN()?'':' Connect Navidrome in Music to see yours.'}</p>${nvOn()&&muOnN()&&!MU.nv.lists?'<p class="meta">Loading…</p>':''}<div class="mupickl">${rows.map((r,i)=>{const on=muPinned(r.src,r.kind,r.id);return `<button class="mupickr${on?' on':''}" data-act="muPickPin" data-i="${i}" aria-pressed="${on}"><span class="mucov">${muSugCov(r)}</span><span class="mutx"><b data-notr>${esc(r.name)}</b>${r.artist?`<span class="meta">${esc(r.artist)}</span>`:''}</span>${uiIco('push-pin','📌')}</button>`}).join('')}</div></div>`}
+let MSPICK=false,MSPICKROWS=[],MSPQ='';// false, or which kind the picker shows: 'playlist', 'album' or 'artist'
+const muPkLib=()=>[...(MU.tracks||[]),...MU.web];
+async function nvAllAlbums(){try{MU.nv.allAlbums=((await nvCall('getAlbumList2',{type:'alphabeticalByName',size:500})).albumList2||{}).album||[]}catch(e){MU.nv.allAlbums=[]}muHomeRR()}
+function muPickRows(kind){const nv=nvOn()&&muOnN(),loc=muOnL(),out=[];
+ if(kind==='playlist'){out.push({src:'liked',kind:'liked',id:'liked',name:'Liked songs',artist:'',cover:''});if(nv){if(!MU.nv.lists)setTimeout(nvLists,0);(MU.nv.lists||[]).forEach(p=>out.push({src:'nv',kind:'playlist',id:p.id,name:p.name||'',artist:`${p.songCount||0} songs`,cover:p.coverArt||''}))}}
+ if(kind==='album'){if(loc)out.push(...muLocalAlbums());if(nv){if(!MU.nv.allAlbums)setTimeout(nvAllAlbums,0);(MU.nv.allAlbums||[]).forEach(a=>out.push({src:'nv',kind:'album',id:a.id,name:/^\[unknown album\]$/i.test(a.name||'')?'Unknown album':a.name||'',artist:a.artist||'',cover:a.coverArt||''}))}}
+ if(kind==='artist'){if(loc){const m={};muPkLib().forEach(t=>{if(t.artist)m[t.artist]=(m[t.artist]||0)+1});Object.keys(m).sort((a,b)=>a.localeCompare(b)).forEach(a=>out.push({src:'local',kind:'artist',id:a,name:a,artist:`${m[a]} songs`,cover:''}))}
+  if(nv){if(!MU.nv.artists)setTimeout(nvArtists,0);(MU.nv.artists||[]).forEach(a=>out.push({src:'nv',kind:'artist',id:a.id,name:a.name||'',artist:`${a.albumCount||0} albums`,cover:a.coverArt||''}))}}
+ return out}
+function muPickList(){const kind=MSPICK===true?'playlist':MSPICK,q=fold(MSPQ.trim()),all=muPickRows(kind),rows=all.filter(r=>!q||fold(r.name+' '+r.artist).includes(q)).slice(0,80);MSPICKROWS=rows;
+ const loading=kind==='playlist'?nvOn()&&muOnN()&&!MU.nv.lists:kind==='album'?nvOn()&&muOnN()&&!MU.nv.allAlbums:nvOn()&&muOnN()&&!MU.nv.artists;
+ const kinds=[['artist','Artists'],['album','Albums'],['playlist','Playlists']];
+ return `<div class="mupkbox"><div class="mupkhead"><div class="moods seg" role="group" aria-label="What to pin">${kinds.map(([v,l])=>`<button class="${kind===v?'on':''}" aria-pressed="${kind===v}" data-act="muPickKind" data-val="${v}">${l}</button>`).join('')}</div><span class="sbox" style="flex:1 1 160px;margin:0"><input id="mupkq" value="${esc(MSPQ)}" placeholder="Search" aria-label="Search what to pin"></span><button class="x" data-act="muSugPick" aria-label="Close" title="Close">${lineIco('M6 6l12 12M18 6L6 18')}</button></div>
+${loading?'<p class="meta">Loading…</p>':''}${!rows.length&&!loading?`<p class="meta" style="margin:4px 0 0">${q?'Nothing matches.':kind==='playlist'?'No playlists yet.':'Nothing here yet. Add your music in Music.'}</p>`:''}<div class="mupickl">${rows.map((r,i)=>{const on=muPinned(r.src,r.kind,r.id);return `<button class="mupickr${on?' on':''}" data-act="muPickPin" data-i="${i}" aria-pressed="${on}"><span class="mucov${r.kind==='artist'?' round':''}">${muSugCov(r)}</span><span class="mutx"><b data-notr>${esc(r.name)}</b>${r.artist?`<span class="meta" data-notr>${esc(r.artist)}</span>`:''}</span>${uiIco('push-pin','📌')}</button>`}).join('')}</div>${all.length>rows.length&&!q?`<p class="meta" style="margin:6px 0 0">Search to find more.</p>`:''}</div>`}
 // the arrows turn off at each end of the row
 function muSugArr(g){const sec=g.closest('section');if(!sec)return;const [l,r]=sec.querySelectorAll('.musarr'),end=g.scrollWidth-g.clientWidth-2;if(l)l.disabled=g.scrollLeft<=2;if(r)r.disabled=g.scrollLeft>=end;sec.classList.toggle('musfits',end<=0)}
 document.addEventListener('scroll',e=>{if(e.target.classList&&e.target.classList.contains('musgrid'))muSugArr(e.target)},true);
@@ -2086,6 +2109,7 @@ function muPlHomeCard(){const head=`<div class="head" style="margin:0 0 10px"><h
  return `<section>${head}<div class="mupls">${liked}${MU.nv.lists.slice(0,6).map(p=>`<button class="muplrow" data-act="nvPlPlay" data-val="${esc(p.id)}" title="Play ${esc(p.name||'')}"><span class="mucov">${p.coverArt?`<img src="${esc(nvCover(p.coverArt,120))}" alt="" loading="lazy">`:uiIco('playlist','📃')}</span><span class="mutx"><b data-notr>${esc(p.name||'')}</b><span class="meta">${p.songCount||0} songs</span></span>${lineIco('M8 5.5v13l10.5-6.5z')}</button>`).join('')}</div></section>`}
 // song rows are role=button: Enter and Space play them
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList&&(e.target.classList.contains('murow')||e.target.classList.contains('musit')||e.target.matches('.mucard[role=button]'))){e.preventDefault();e.target.click()}});
+document.addEventListener('input',e=>{if(e.target.id!=='mupkq')return;MSPQ=e.target.value;const p=e.target.selectionStart;muHomeRR();const i=$('mupkq');if(i){i.focus();i.setSelectionRange(p,p)}});
 document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.mufiles!==undefined){muWebAdd(e.target.files);e.target.value=''}});
 document.addEventListener('input',e=>{if(e.target.id!=='muq')return;if(MU.tab==='nav'){if(!e.target.value.trim()&&MU.nv.res){MU.nv.res=null;MU.nv.sq='';render();const i=$('muq');if(i)i.focus()}return}MU.q=e.target.value;MU.album=null;const p=e.target.selectionStart;render();const i=$('muq');if(i){i.focus();i.setSelectionRange(p,p)}});
 document.addEventListener('keydown',e=>{if(e.target.id==='muq'&&e.key==='Enter'&&MU.tab==='nav'){e.preventDefault();MU.nv.album=null;nvSearch(e.target.value)}if(e.target.id==='nvpw'&&e.key==='Enter'){e.preventDefault();nvConnect()}});
@@ -5977,13 +6001,14 @@ else if(a==='muNav'){MU.nav=b.dataset.val;MU.album=null;MU.artist=null;MU.q='';O
 else if(a==='muArtist'){MU.artist=b.dataset.val||null;MU.album=null;window.scrollTo(0,0)}
 else if(a==='nvArtist'){if(b.dataset.val)nvArtist(b.dataset.val);else{MU.nv.artist=null;render()}return}
 else if(a==='nvPl'){if(b.dataset.val)nvPlaylist(b.dataset.val);else{MU.nv.pl=null;render()}return}
-else if(a==='nvPlPlay'){nvPlaylist(b.dataset.val,true).then(()=>{if(view==='today')rerenderKeep()});return}
+else if(a==='nvPlPlay'){nvPlaylist(b.dataset.val,true).then(()=>muCardPaint('music'));return}
 else if(a==='muLikeI'){const v=b.dataset.mulike;muLike(v==='cur'?muCur():MUROWS[+v]);return}
 else if(a==='muAlbLike'){muAlbLike(b.dataset.src,b.dataset.val);return}
 else if(a==='muShuffle'){muShuffle();return}
 else if(a==='muQuick'){muQuick(b.dataset.val);return}
 else if(a==='muSugScroll'){const g=b.closest('section')&&b.closest('section').querySelector('.musgrid');if(g)g.scrollBy({left:+b.dataset.val*Math.max(120,g.clientWidth-40),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});return}
-else if(a==='muSugPick'){MSPICK=!MSPICK;rerenderKeep();return}
+else if(a==='muSugPick'){MSPICK=MSPICK?false:'playlist';MSPQ='';muHomeRR();return}
+else if(a==='muPickKind'){MSPICK=b.dataset.val;MSPQ='';muHomeRR();setTimeout(()=>{const i=$('mupkq');if(i)i.focus()},30);return}
 else if(a==='muPickPin'){const it=MSPICKROWS[+b.dataset.i];if(it)muPinT(it);return}
 else if(a==='muPlPin'){const p=(MU.nv.lists||[]).find(x=>x.id===b.dataset.val);if(p)muPinT({src:'nv',kind:'playlist',id:p.id,name:p.name||'',artist:`${p.songCount||0} songs`,cover:p.coverArt||''});return}
 else if(a==='muSugNew'){/* the current picks stay until the new ones arrive, so the card (and Home's layout) doesn't jump */muSugLoad();const bt=b;bt.classList.add('spin');bt.disabled=true;return}
@@ -6203,6 +6228,7 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
   render();return}
  if(k&&k.startsWith('bi:')){hbCtxAct(k.slice(3),c.dataset.ctx,c.dataset.v);return}
  if(k&&k.startsWith('hc:')){const id=k.slice(3),a=c.dataset.ctx;closeCtx();const o={...hcMap()};
+  if(a==='hcpin'){MSPICK=c.dataset.v;MSPQ='';muHomeRR();setTimeout(()=>{const i=$('mupkq');if(i)i.focus()},50);return}
   if(a==='hcspan'){const v=+c.dataset.v,m={...(CFG.homeSpan||{})};if(v>1)m[id]=v;else delete m[id];CFG.homeSpan=m;saveCfg();render();return}
   if(a==='hccol')o[id]=c.dataset.v;else if(a==='hcreset')delete o[id];
   else if(a==='hchide'){const hk=homeOffKey();CFG[hk]=[...new Set([...homeOff(),id])];saveCfg();render();toast(boardMode()?'Card hidden on the board. Bring it back from Customize Home':'Card hidden. Bring it back from Customize Home');return}

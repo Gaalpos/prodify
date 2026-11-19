@@ -3265,3 +3265,9 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .mulkfill{width:100%;height:100%;display:grid;place-items:center}.mulkfill .sym{width:36%;height:36%}
 .musec .mucard[role=button]{position:relative}.musec .mucard:hover .mupin,.musec .mucard .mupin.on,.musec .mucard .mupin:focus-visible{opacity:1}
 .musec .mucard .mupin{top:12px;right:12px}
+
+/* the pin picker: what to pin, a search, then the list */
+.mupkhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}.mupkhead .moods.seg{margin:0}
+.mupkbox .sbox input{padding:6px 10px}
+.mucov.round,.isart .mucov{border-radius:50%}
+.mukav{width:100%;height:100%;font-size:22px}
