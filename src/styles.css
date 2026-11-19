@@ -3298,3 +3298,14 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .muhome.mutint .mpbtn{background:#fff;color:color-mix(in srgb,var(--mucc) 70%,#000)}.muhome.mutint .mpbtn.mpghost{background:none;color:#fff}.muhome.mutint .mpbtn.mpghost:hover{background:rgba(255,255,255,.14)}
 .muhome.mutint .muprog{background:rgba(255,255,255,.25)}.muhome.mutint .muprog i{background:#fff}
 .muhome.mutint .mulk{color:rgba(255,255,255,.8)}.muhome.mutint .mulk.on{color:#fff}
+
+/* covers: shuffle beside play, both shown when the pointer is over the cover */
+.muplays{position:absolute;right:8px;bottom:8px;display:flex;align-items:center;gap:6px;opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s}
+.musit:hover .muplays,.musit:focus-within .muplays,.musec .mucard:hover .muplays,.musec .mucard:focus-within .muplays,.musec .muart:hover .muplays,.musec .muart:focus-within .muplays{opacity:1;transform:none}
+.muplays .musplay,.musec .muplays .musplay,.musit .muplays .musplay{position:static;opacity:1;transform:none}
+.musshuf{all:unset;box-sizing:border-box;cursor:pointer;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.55);color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.3);transition:background .15s}
+.musshuf:hover{background:rgba(0,0,0,.75)}.musshuf .sym,.musshuf svg{width:15px;height:15px}
+.musec .muart .muplays{right:-4px;bottom:-2px}
+@media (hover:none){.muplays{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.muplays{transition:none;transform:none}}
+.mupkdone{display:inline-flex;align-items:center;gap:6px;padding:7px 14px}.mupkdone svg{width:15px;height:15px}
