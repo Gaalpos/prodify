@@ -3253,3 +3253,15 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 /* over a list of songs: Play all and Shuffle */
 .mulisth{display:flex;align-items:center;gap:8px;margin:0 0 10px}.mulisth .meta{margin-right:auto}
 .mulisth .b,.mulisth .g{display:inline-flex;align-items:center;gap:6px}.mulisth svg,.mulisth .sym{width:15px;height:15px}
+
+/* Pinning playlists: the picker on Music for you, and a pin on each playlist in Music */
+.musarr.on{color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent)}
+.mupkbox{margin:0 0 12px;padding:10px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.mupickl{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px;max-height:240px;overflow-y:auto}
+.mupickr{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;padding:6px;border-radius:10px;min-width:0}
+.mupickr:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.mupickr .mucov{width:38px;flex:none;margin:0;border-radius:7px}.mupickr .mutx{flex:1;min-width:0}.mupickr .mutx b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.mupickr>.sym{width:16px;height:16px;color:var(--mut);opacity:.5;flex:none}.mupickr.on>.sym{color:var(--ac);opacity:1}
+.mulkfill{width:100%;height:100%;display:grid;place-items:center}.mulkfill .sym{width:36%;height:36%}
+.musec .mucard[role=button]{position:relative}.musec .mucard:hover .mupin,.musec .mucard .mupin.on,.musec .mucard .mupin:focus-visible{opacity:1}
+.musec .mucard .mupin{top:12px;right:12px}
