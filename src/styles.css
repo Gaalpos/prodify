@@ -3324,3 +3324,10 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .muqt{all:unset;cursor:pointer;flex:1;min-width:0;display:flex;flex-direction:column}.muqt b{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.muqt .meta{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .muqnow{font-size:11.5px;color:var(--ac)!important;flex:none}.muqdel{padding:2px 6px;opacity:.6}.muqrow:hover .muqdel{opacity:1}.muqdel svg{width:13px;height:13px}
 .muhome.mutint .muqueue{border-color:rgba(255,255,255,.25);background:rgba(0,0,0,.18)}.muhome.mutint .muqrow.on b,.muhome.mutint .muqnow{color:#fff!important}
+
+/* Music: the size slider scales albums, playlists and artists */
+.musec .mugrid{grid-template-columns:repeat(auto-fill,minmax(calc(140px * var(--csz,100) / 100),1fr))}
+.musec .muarts{grid-template-columns:repeat(auto-fill,minmax(calc(130px * var(--csz,100) / 100),1fr))}
+.musec .muav{width:calc(84px * var(--csz,100) / 100);height:calc(84px * var(--csz,100) / 100);font-size:calc(28px * var(--csz,100) / 100)}
+.mubar .cardsz{margin-left:0;flex:none}
+@media (max-width:760px){.musec .mugrid{grid-template-columns:repeat(auto-fill,minmax(calc(110px * var(--csz,100) / 100),1fr))}}
