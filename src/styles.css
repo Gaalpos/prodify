@@ -3309,3 +3309,18 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 @media (hover:none){.muplays{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.muplays{transition:none;transform:none}}
 .mupkdone{display:inline-flex;align-items:center;gap:6px;padding:7px 14px}.mupkdone svg{width:15px;height:15px}
+
+/* the player's shuffle and queue buttons, and the queue */
+.mumode .sym{width:17px;height:17px}.mumode.on{color:var(--ac)!important;background:color-mix(in srgb,var(--ac) 15%,transparent)!important}
+.muhome.mutint .mumode.on{color:#fff!important;background:rgba(255,255,255,.2)!important}
+.muqueue{margin:12px 0 0;padding:10px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--ink) 3%,transparent);flex-basis:100%}
+.muqh{display:flex;align-items:baseline;gap:10px;margin:0 0 6px}.muqh .meta{font-size:12px}
+.muql{list-style:none;margin:0;padding:0;max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:1px}
+.muqrow{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:9px;border:1px solid transparent;cursor:grab}
+.muqrow:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.muqrow.on{background:color-mix(in srgb,var(--ac) 14%,transparent)}.muqrow.on b{color:var(--ac)}
+.muqrow.past{opacity:.55}.muqrow.dragging{opacity:.4}.muqrow.over{border-color:var(--ac)}
+.mugrip{color:var(--mut);font-size:14px;line-height:1;cursor:grab;user-select:none}
+.muqt{all:unset;cursor:pointer;flex:1;min-width:0;display:flex;flex-direction:column}.muqt b{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.muqt .meta{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.muqnow{font-size:11.5px;color:var(--ac)!important;flex:none}.muqdel{padding:2px 6px;opacity:.6}.muqrow:hover .muqdel{opacity:1}.muqdel svg{width:13px;height:13px}
+.muhome.mutint .muqueue{border-color:rgba(255,255,255,.25);background:rgba(0,0,0,.18)}.muhome.mutint .muqrow.on b,.muhome.mutint .muqnow{color:#fff!important}

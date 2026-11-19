@@ -1940,7 +1940,33 @@ function muProg(){const a=MU.a;if(!a)return;const d=isFinite(a.duration)?a.durat
 document.addEventListener('click',e=>{const p=e.target.closest&&e.target.closest('.muprog');if(!p||!MU.a||!isFinite(MU.a.duration))return;const r=p.getBoundingClientRect();MU.a.currentTime=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*MU.a.duration;muProg()});
 /* The player */
 const muCur=()=>MU.queue[MU.i]||null;
-function muPlayList(list,i){MU.queue=list.slice();MU.i=i;muStart()}
+/* Shuffle or in order (MU.shuffle): shuffled, the song you picked plays first and the rest of the list follows in a
+   random order; back to in order, the list's own order returns, carrying on from the song playing. MU.orig keeps
+   the list in its own order. The queue can be reordered by hand (drag and drop) in either mode. */
+const muMix=l=>{l=l.slice();for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}return l};
+const muSame=(a,b)=>a&&b&&a.src===b.src&&a.id===b.id;
+function muPlayList(list,i,shuf){if(shuf!=null)MU.shuffle=!!shuf;MU.orig=list.slice();
+ if(MU.shuffle){const first=list[i];MU.queue=[first,...muMix(list.filter((_,k)=>k!==i))];MU.i=0}else{MU.queue=list.slice();MU.i=i}muStart()}
+function muShufT(){const cur=muCur();MU.shuffle=!MU.shuffle;
+ if(cur){if(MU.shuffle){MU.orig=MU.orig&&MU.orig.length?MU.orig:MU.queue.slice();MU.queue=[cur,...muMix(MU.queue.filter((t,k)=>k!==MU.i))];MU.i=0}
+  else if(MU.orig&&MU.orig.length){const j=MU.orig.findIndex(t=>muSame(t,cur));MU.queue=MU.orig.slice();MU.i=j<0?0:j}}
+ toast(MU.shuffle?'Shuffle on':'In order');muQRepaint()}
+// the queue: jump to a song, remove one, or drag one to a new place
+function muQMove(from,to){if(from===to||from<0||to<0||from>=MU.queue.length||to>=MU.queue.length)return;const cur=muCur(),l=MU.queue.slice(),[x]=l.splice(from,1);l.splice(to,0,x);MU.queue=l;MU.i=l.findIndex(t=>muSame(t,cur));if(!MU.shuffle)MU.orig=l.slice();muQRepaint()}
+function muQDel(i){if(i===MU.i||i<0||i>=MU.queue.length)return;const cur=muCur();MU.queue.splice(i,1);MU.i=MU.queue.findIndex(t=>muSame(t,cur));if(MU.orig){const t=MU.orig.findIndex(x=>!MU.queue.some(q=>muSame(q,x)));if(t>=0)MU.orig.splice(t,1)}muQRepaint()}
+function muQGo(i){if(i<0||i>=MU.queue.length)return;MU.i=i;muStart();muQRepaint()}
+const muQRepaint=()=>{if(view==='today')muCardPaint('music');else if(view==='music')rerenderKeep();mpPaint()};
+function muQueueHTML(){const q=MU.queue,i=MU.i;if(!q.length)return '';
+ const rows=q.map((t,k)=>`<li class="muqrow${k===i?' on':''}${k<i?' past':''}" draggable="true" data-qi="${k}"><span class="mugrip" aria-hidden="true">⠿</span><button class="muqt" data-act="muQGo" data-i="${k}" title="Play this one"><b data-notr>${esc(t.title)}</b><span class="meta" data-notr>${esc([t.artist,t.album].filter(Boolean).join(' · '))}</span></button>${k===i?`<span class="meta muqnow">${MU.playing?'Playing':'Paused'}</span>`:`<button class="x muqdel" data-act="muQDel" data-i="${k}" aria-label="Remove from the queue" title="Remove from the queue">${lineIco('M6 6l12 12M18 6L6 18')}</button>`}</li>`).join('');
+ return `<div class="muqueue"><div class="muqh"><b>Queue</b><span class="meta">${q.length} song${q.length===1?'':'s'} · ${MU.shuffle?'shuffled':'in order'} · drag to reorder</span></div><ol class="muql">${rows}</ol></div>`}
+// drag and drop in the queue
+let muDragI=-1;
+document.addEventListener('dragstart',e=>{const r=e.target.closest&&e.target.closest('.muqrow');if(!r)return;muDragI=+r.dataset.qi;r.classList.add('dragging');try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(muDragI))}catch(err){}});
+document.addEventListener('dragover',e=>{const r=e.target.closest&&e.target.closest('.muqrow');if(!r||muDragI<0)return;e.preventDefault();document.querySelectorAll('.muqrow.over').forEach(x=>x!==r&&x.classList.remove('over'));r.classList.add('over')});
+document.addEventListener('drop',e=>{const r=e.target.closest&&e.target.closest('.muqrow');if(!r||muDragI<0)return;e.preventDefault();const to=+r.dataset.qi,from=muDragI;muDragI=-1;muQMove(from,to)});
+document.addEventListener('dragend',()=>{muDragI=-1;document.querySelectorAll('.muqrow.over,.muqrow.dragging').forEach(x=>x.classList.remove('over','dragging'))});
+// the shuffle and queue buttons beside the player's controls
+const muModeBtns=()=>`<button class="mpbtn mpghost mumode${MU.shuffle?' on':''}" data-act="muShufT" aria-pressed="${!!MU.shuffle}" aria-label="Shuffle" title="${MU.shuffle?'Shuffle is on · click for in order':'In order · click to shuffle'}">${uiIco('shuffle','🔀')}</button><button class="mpbtn mpghost mumode${MU.qOpen?' on':''}" data-act="muQT" aria-pressed="${!!MU.qOpen}" aria-label="Queue" title="Queue">${uiIco('queue','📃')}</button>`;
 function muStart(){const t=muCur();if(!t)return;if(MU.a){MU.a.pause();MU.a.removeAttribute('src');MU.a.load()}
  if(CFG.radio&&SND.radio)radioStop(true);
  const a=new Audio(t.url);a.volume=Math.min(1,curve(CFG.radioVol==null?.6:+CFG.radioVol)*curve(sndMaster())*1.25);MU.a=a;
@@ -1951,7 +1977,7 @@ function muStart(){const t=muCur();if(!t)return;if(MU.a){MU.a.pause();MU.a.remov
 function muToggle(){if(!MU.a){if(muCur())muStart();return}if(MU.a.paused)MU.a.play().catch(()=>{});else MU.a.pause()}
 function muNext(auto){if(MU.i<MU.queue.length-1){MU.i++;muStart();muRR()}else if(!auto){MU.i=0;muStart()}else{MU.playing=false;muPaint()}}
 function muPrev(){if(MU.a&&MU.a.currentTime>4){MU.a.currentTime=0;return}if(MU.i>0){MU.i--;muStart();muRR()}}
-function muClose(){if(MU.a){MU.a.pause();MU.a.removeAttribute('src');MU.a.load()}MU.a=null;MU.queue=[];MU.i=-1;MU.playing=false;muPaint();if(view==='music')render()}
+function muClose(){if(MU.a){MU.a.pause();MU.a.removeAttribute('src');MU.a.load()}MU.a=null;MU.queue=[];MU.orig=null;MU.i=-1;MU.qOpen=false;MU.playing=false;muPaint();if(view==='music')render()}
 function muPaint(){sndPaint();document.querySelectorAll('[data-mutrk]').forEach(r=>{const t=muCur(),on=!!t&&r.dataset.mutrk===t.src+'|'+t.id;r.classList.toggle('on',on);r.classList.toggle('playing',on&&MU.playing)});
  document.querySelectorAll('.muhero,.muhome').forEach(h=>{const t=muCur();if(!t)return;const b=h.querySelector('[data-act="muToggle"]');if(b)b.innerHTML=lineIco(MU.playing?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z');const x=h.querySelector('.mutt');if(x)x.textContent=t.title;const y=h.querySelector('.muta');if(y)y.textContent=[t.artist,t.album].filter(Boolean).join(' · ')})}
 const muArt=t=>t&&t.src==='nv'&&t.cover?`<img src="${esc(nvCover(t.cover,120))}" alt="">`:uiIco('music-notes','🎵');
@@ -2063,11 +2089,11 @@ function muSide(search){const nv=MU.tab==='nav'&&nvOn();
  return `<div class="mubar"><div class="moods seg mutabs" role="group" aria-label="Your music">${MUNAV.map(([v,l,ic,em])=>{const on=MU.nav===v;return `<button class="${on?'on':''}" data-act="muNav" data-val="${v}" aria-pressed="${on}">${v.startsWith('liked')?heartIco(true):uiIco(ic,em)}<span>${l}</span></button>`}).join('')}</div>${search}</div>${nv&&MU.nav==='albums'&&!MU.nv.album&&!MU.nv.res?`<div class="musub" role="group" aria-label="Which albums">${NVKINDS.map(([k,kl])=>`<button class="chip ${MU.nv.kind===k?'on':''}" data-act="nvKind" data-val="${k}" aria-pressed="${MU.nv.kind===k}">${kl}</button>`).join('')}</div>`:''}`}
 function muSection(){const t=muCur();
  const search=MU.tab==='local'||nvOn()?`<span class="sbox secsearch musearch"><input id="muq" value="${esc(MU.tab==='nav'?MU.nv.sq||'':MU.q)}" placeholder="${MU.tab==='nav'?'Search your server (Enter)':'Search your songs'}" aria-label="Search your music">${(MU.tab==='nav'?MU.nv.sq:MU.q)?`<button class="sclr" data-act="muSClear" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span>`:'';
- const now=t?`<div class="muhero"><span class="mucov">${muArt(t)}</span><div class="mutx"><b class="mutt" data-notr>${esc(t.title)}</b><span class="meta muta" data-notr>${esc([t.artist,t.album].filter(Boolean).join(' · '))}</span></div><div class="muctl">${muHeart('cur',t)}<button class="mpbtn" data-act="muPrev" aria-label="Previous" title="Previous">${lineIco('M18 6l-8 6 8 6zM6 6v12')}</button><button class="sndplay" data-act="muToggle" aria-label="Play or pause" title="Play or pause">${lineIco(MU.playing?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button><button class="mpbtn" data-act="muNext" aria-label="Next" title="Next">${lineIco('M6 6l8 6-8 6zM18 6v12')}</button><button class="x" data-act="muClose" aria-label="Stop" title="Stop">${lineIco('M6 6l12 12M18 6L6 18')}</button></div>${muProgHTML()}</div>`:'';
+ const now=t?`<div class="muhero"><span class="mucov">${muArt(t)}</span><div class="mutx"><b class="mutt" data-notr>${esc(t.title)}</b><span class="meta muta" data-notr>${esc([t.artist,t.album].filter(Boolean).join(' · '))}</span></div><div class="muctl">${muHeart('cur',t)}<button class="mpbtn" data-act="muPrev" aria-label="Previous" title="Previous">${lineIco('M18 6l-8 6 8 6zM6 6v12')}</button><button class="sndplay" data-act="muToggle" aria-label="Play or pause" title="Play or pause">${lineIco(MU.playing?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button><button class="mpbtn" data-act="muNext" aria-label="Next" title="Next">${lineIco('M6 6l8 6-8 6zM18 6v12')}</button>${muModeBtns()}<button class="x" data-act="muClose" aria-label="Stop" title="Stop">${lineIco('M6 6l12 12M18 6L6 18')}</button></div>${muProgHTML()}</div>${MU.qOpen?muQueueHTML():''}`:'';
  const showSide=MU.tab==='local'||nvOn();
  return `<section class="musec">${now}<div class="mulib">${showSide?muSide(search):''}<div class="mumain">${MU.tab==='nav'?muNavView():muLocalView()}</div></div>${MU.tab==='nav'&&nvOn()?`<p class="meta musfoot" data-notr>${esc(CFG.navUser)} · ${esc(nvBase().replace(/^https?:\/\//,''))} · <button class="x" data-act="nvOut">Disconnect</button></p>`:''}</section>`}
 // a random order of the list on screen
-function muShuffle(){if(!MUROWS.length)return;const l=MUROWS.slice();for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}muPlayList(l,0);muHomeRR()}
+function muShuffle(){if(!MUROWS.length)return;muPlayList(MUROWS,Math.floor(Math.random()*MUROWS.length),true);muHomeRR()}
 /* Home → Music: what's playing, with previous, play/pause, next and like; with nothing playing, your liked songs or a
    shuffle of your music in one tap. Home → Playlists: your Navidrome playlists and liked songs, played in one tap. */
 async function muQuick(kind){
@@ -2091,7 +2117,7 @@ function muHomeCard(){const t=muCur();if(TAURI&&MU.tracks===null&&!MU.scanning&&
  if(!t)return `<section class="muhome">${head}<p class="meta" style="margin:0 0 10px">Nothing playing.</p><div class="row" style="margin:0;gap:6px;flex-wrap:wrap"><button class="g" data-act="muQuick" data-val="liked">${heartIco(true)}Liked songs</button><button class="g" data-act="muQuick" data-val="shuffle">${uiIco('shuffle','🔀')}Shuffle my music</button></div></section>`;
  const tint=muTint(t);
  return `<section class="muhome${tint?' mutint':''}"${tint?` style="--mucc:${tint}"`:''}>${head}<div class="muhnow"><span class="mucov">${muArt(t)}</span><div class="muhr"><div class="mutx"><b class="mutt" data-notr>${esc(t.title)}</b><span class="meta muta" data-notr>${esc([t.artist,t.album].filter(Boolean).join(' · '))}</span></div>
-<div class="muhctl"><button class="mpbtn mpghost" data-act="muPrev" aria-label="Previous" title="Previous">${lineIco('M18 6l-8 6 8 6zM6 6v12')}</button><button class="mpbtn" data-act="muToggle" aria-label="Play or pause" title="Play or pause">${lineIco(MU.playing?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button><button class="mpbtn mpghost" data-act="muNext" aria-label="Next" title="Next">${lineIco('M6 6l8 6-8 6zM18 6v12')}</button><span class="sp"></span>${muHeart('cur',t,'big')}</div>${muProgHTML()}</div></div></section>`}
+<div class="muhctl"><button class="mpbtn mpghost" data-act="muPrev" aria-label="Previous" title="Previous">${lineIco('M18 6l-8 6 8 6zM6 6v12')}</button><button class="mpbtn" data-act="muToggle" aria-label="Play or pause" title="Play or pause">${lineIco(MU.playing?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button><button class="mpbtn mpghost" data-act="muNext" aria-label="Next" title="Next">${lineIco('M6 6l8 6-8 6zM18 6v12')}</button>${muModeBtns()}<span class="sp"></span>${muHeart('cur',t,'big')}</div>${muProgHTML()}</div></div>${MU.qOpen?muQueueHTML():''}</section>`}
 /* Home → Music suggestions: what you pinned first, then albums picked at random from your music (Navidrome's
    random albums and your playlists, or albums from your music folders). The dice button picks other ones; a tap
    plays one; the pin keeps it on the card (CFG.muPins, synced with your settings). Albums can be pinned from their
@@ -6076,6 +6102,10 @@ else if(a==='muRescan'){MU.tracks=null;muScan();return}
 else if(a==='muAlbum'){MU.album=b.dataset.val||null;window.scrollTo(0,0)}
 else if(a==='muPlay'){const i=+b.dataset.i;if(MUROWS[i])muPlayList(MUROWS,i);rerenderKeep();return}
 else if(a==='muToggle'){muToggle();return}
+else if(a==='muShufT'){muShufT();return}
+else if(a==='muQT'){MU.qOpen=!MU.qOpen;muQRepaint();return}
+else if(a==='muQGo'){muQGo(+b.dataset.i);return}
+else if(a==='muQDel'){muQDel(+b.dataset.i);return}
 else if(a==='muNext'){muNext();return}
 else if(a==='muPrev'){muPrev();return}
 else if(a==='muClose'){muClose();return}
