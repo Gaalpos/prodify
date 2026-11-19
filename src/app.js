@@ -1822,7 +1822,7 @@ const muRadioHint=`
      server through its Rust side (subsonic_call), the web app directly.
    One queue for both, with previous and next; a track pauses the radio, ambient sounds keep playing. */
 const MUEXT=/\.(mp3|flac|ogg|oga|opus|m4a|aac|wav|webm)$/i;
-const nvFresh=()=>({allAlbums:null,albums:null,busy:false,err:'',album:null,res:null,sq:'',kind:'newest',star:new Set(),astar:new Set(),starred:null,starring:false,lists:null,pl:null,artists:null,artist:null,songs:null});
+const nvFresh=()=>({allAlbums:null,rstar:new Set(),albums:null,busy:false,err:'',album:null,res:null,sq:'',kind:'newest',star:new Set(),astar:new Set(),starred:null,starring:false,lists:null,pl:null,artists:null,artist:null,songs:null});
 // Music's pages, each one can be turned off in Settings → Music
 const muOnR=()=>CFG.muRadio!==false,muOnL=()=>CFG.muLocal!==false,muOnN=()=>CFG.muNav!==false;
 const muPages=()=>[muOnR()&&['radio','Radio','radio','📻','#c9629b',''],muOnL()&&['local',TAURI?'This computer':'Your files','desktop','💻','#5b9bd5',''],muOnN()&&['nav','Navidrome','hard-drives','🗄️','#5fa57f','']].filter(Boolean);
@@ -1924,18 +1924,25 @@ const muFmt=s=>s?`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')
 /* The library: a sidebar picks what to show (albums, with Navidrome's lists under it; artists; songs; playlists;
    liked albums; liked songs), for the source chosen above it. Likes: on Navidrome they're its stars (star/unstar),
    shared with its other apps; for files on this device they're kept with the music folders (`store`). */
-const MUNAV=[['albums','Albums','vinyl-record','💿'],['artists','Artists','microphone-stage','🎤'],['songs','Songs','music-note','🎵'],['playlists','Playlists','playlist','📃'],['likedAlbums','Liked albums','heart','❤️'],['likedSongs','Liked songs','heart','❤️']];
+const MUNAV=[['albums','Albums','vinyl-record','💿'],['artists','Artists','microphone-stage','🎤'],['songs','Songs','music-note','🎵'],['playlists','Playlists','playlist','📃'],['likedArtists','Liked artists','heart','❤️'],['likedAlbums','Liked albums','heart','❤️'],['likedSongs','Liked songs','heart','❤️']];
 const NVKINDS=[['alphabeticalByName','All'],['random','Random'],['newest','Recently added'],['recent','Recently played'],['frequent','Most played']];
-const muLikes=()=>{const l=muStore().likes||{};return {s:l.s||{},a:l.a||{}}};
+const muLikes=()=>{const l=muStore().likes||{};return {s:l.s||{},a:l.a||{},r:l.r||{}}};
 const muAlbKey=t=>(t.album||'')+'\u0001'+(t.artist||'');
 function muLiked(t){if(!t)return false;return t.src==='nv'?MU.nv.star.has(t.id):!!muLikes().s[t.id]}
+function muArtLiked(src,id){return src==='nv'?MU.nv.rstar.has(id):!!muLikes().r[id]}
+async function muArtLike(src,id){const on=!muArtLiked(src,id);
+ if(src==='nv'){on?MU.nv.rstar.add(id):MU.nv.rstar.delete(id);rerenderKeep();try{await nvCall(on?'star':'unstar',{artistId:id});nvStarLoad(true)}catch(e){on?MU.nv.rstar.delete(id):MU.nv.rstar.add(id);toast(String(e&&e.message||e))}}
+ else{const o=muStore(),l=o.likes||(o.likes={s:{},a:{}});l.r=l.r||{};if(on)l.r[id]=TD();else delete l.r[id];muSave(o)}
+ rerenderKeep()}
+const muArtLikeBtn=(src,id)=>`<button class="g mualk ${muArtLiked(src,id)?'on':''}" data-act="muArtLike" data-src="${src}" data-val="${esc(id)}" aria-pressed="${muArtLiked(src,id)}">${heartIco(muArtLiked(src,id))}${muArtLiked(src,id)?'Liked':'Like'}</button>`;
+const muArtHead=(name,sub,src,id)=>`<div class="muarth"><div><h2 data-notr>${esc(name)}</h2><p class="meta">${sub}</p></div>${muArtLikeBtn(src,id)}</div>`;
 function muAlbLiked(src,id){return src==='nv'?MU.nv.astar.has(id):!!muLikes().a[id]}
 async function muLike(t){if(!t)return;const on=!muLiked(t);
- if(t.src==='nv'){on?MU.nv.star.add(t.id):MU.nv.star.delete(t.id);muLikePaint();try{await nvCall(on?'star':'unstar',{id:t.id});MU.nv.starred=null}catch(e){on?MU.nv.star.delete(t.id):MU.nv.star.add(t.id);toast(String(e&&e.message||e))}}
+ if(t.src==='nv'){on?MU.nv.star.add(t.id):MU.nv.star.delete(t.id);muLikePaint();try{await nvCall(on?'star':'unstar',{id:t.id});nvStarLoad(true)}catch(e){on?MU.nv.star.delete(t.id):MU.nv.star.add(t.id);toast(String(e&&e.message||e))}}
  else{const o=muStore(),l=o.likes||(o.likes={s:{},a:{}});l.s=l.s||{};if(on)l.s[t.id]={t:t.title,a:t.artist,al:t.album,d:TD()};else delete l.s[t.id];muSave(o)}
  muLikePaint();if(MU.nav==='likedSongs'&&view==='music')rerenderKeep();muCardPaint('music')}
 async function muAlbLike(src,id){const on=!muAlbLiked(src,id);
- if(src==='nv'){on?MU.nv.astar.add(id):MU.nv.astar.delete(id);try{await nvCall(on?'star':'unstar',{albumId:id});MU.nv.starred=null}catch(e){on?MU.nv.astar.delete(id):MU.nv.astar.add(id);toast(String(e&&e.message||e))}}
+ if(src==='nv'){on?MU.nv.astar.add(id):MU.nv.astar.delete(id);try{await nvCall(on?'star':'unstar',{albumId:id});nvStarLoad(true)}catch(e){on?MU.nv.astar.delete(id):MU.nv.astar.add(id);toast(String(e&&e.message||e))}}
  else{const o=muStore(),l=o.likes||(o.likes={s:{},a:{}});l.a=l.a||{};if(on)l.a[id]=TD();else delete l.a[id];muSave(o)}
  rerenderKeep()}
 // hearts on screen follow without a re-render
@@ -1943,7 +1950,9 @@ function muLikePaint(){document.querySelectorAll('[data-mulike]').forEach(b=>{co
 const muHeart=(i,t,cls='')=>`<button class="mulk ${cls} ${muLiked(t)?'on':''}" data-act="muLikeI" data-mulike="${i}" aria-pressed="${muLiked(t)}" aria-label="Like" title="Like">${heartIco(muLiked(t))}</button>`;
 function muRows(list){const t=muCur();MUROWS=list;return `<div class="murows">${list.map((x,i)=>`<div class="murow ${t&&t.src===x.src&&t.id===x.id?'on'+(MU.playing?' playing':''):''}" role="button" tabindex="0" data-act="muPlay" data-i="${i}" data-mutrk="${esc(x.src+'|'+x.id)}"><span class="mun">${x.n||''}</span><span class="mut"><b data-notr>${esc(x.title)}</b><span class="meta" data-notr>${esc([x.artist,x.album].filter(Boolean).join(' · '))}</span></span><span class="meta mud">${muFmt(x.dur)}</span>${muHeart(i,x)}</div>`).join('')}</div>`}
 let MUROWS=[];// the list on screen, for muPlay and the hearts
-const muAlbCard=(k,al,ar,n,cov)=>`<button class="mucard" data-act="muAlbum" data-val="${esc(k)}"><span class="mucov">${cov||uiIco('vinyl-record','💿')}</span><b data-notr>${esc(al||'Other songs')}</b><span class="meta" data-notr>${esc(ar||'')}${n!=null?(ar?' · ':'')+n:''}</span></button>`;
+// a round play button shows on a cover when the pointer is over it (albums and artists, as on Home)
+const muCovPlay=(src,kind,id,name)=>`<button class="musplay" data-act="muCardPlay" data-src="${src}" data-kind="${kind}" data-val="${esc(id)}" aria-label="Play ${esc(name||'')}" title="Play">${lineIco('M8 5.5v13l10.5-6.5z')}</button>`;
+const muAlbCard=(k,al,ar,n,cov)=>`<div class="mucard" role="button" tabindex="0" data-act="muAlbum" data-val="${esc(k)}"><span class="mucov">${cov||uiIco('vinyl-record','💿')}${muCovPlay('local','album',k,al)}</span><b data-notr>${esc(al||'Other songs')}</b><span class="meta" data-notr>${esc(ar||'')}${n!=null?(ar?' · ':'')+n:''}</span></div>`;
 const muAlbHead=(title,sub,cov,src,id,kind='album')=>`<div class="mualb"><span class="mucov big">${cov||uiIco('vinyl-record','💿')}</span><div><h2 style="margin:0" data-notr>${esc(title)}</h2><p class="meta" data-notr>${esc(sub)}</p><div class="row" style="margin:10px 0 0;gap:6px"><button class="b" data-act="muPlay" data-i="0">${lineIco('M8 5.5v13l10.5-6.5z')}Play</button><button class="g" data-act="muShuffle">${uiIco('shuffle','🔀')}Shuffle</button>${id&&kind==='album'?`<button class="g mualk ${muAlbLiked(src,id)?'on':''}" data-act="muAlbLike" data-src="${src}" data-val="${esc(id)}" aria-pressed="${muAlbLiked(src,id)}">${heartIco(muAlbLiked(src,id))}${muAlbLiked(src,id)?'Liked':'Like'}</button>`:''}${id?`<button class="g mupinb ${muPinned(src,kind,id)?'on':''}" data-act="muPinPage" data-src="${src}" data-kind="${kind}" data-val="${esc(id)}" data-name="${esc(title)}" data-artist="${esc(String(sub).split(' · ')[0])}" aria-pressed="${muPinned(src,kind,id)}">${uiIco('push-pin','📌')}${muPinned(src,kind,id)?'Pinned to Home':'Pin to Home'}</button>`:''}</div></div></div>`;
 // over a list of songs: how many, Play all and Shuffle
 const muListHead=n=>n?`<div class="mulisth"><span class="meta">${n} song${n===1?'':'s'}</span><button class="b" data-act="muPlay" data-i="0">${lineIco('M8 5.5v13l10.5-6.5z')}Play all</button><button class="g" data-act="muShuffle">${uiIco('shuffle','🔀')}Shuffle</button></div>`:'';
@@ -1964,11 +1973,12 @@ function muLocalView(){const all=[...(MU.tracks||[]),...MU.web],q=fold(MU.q.trim
  if(MU.album&&albs[MU.album]){const l=albs[MU.album].slice().sort(trackSort),f=l[0]||{};
   return head+muBack('muAlbum',MU.artist?esc(MU.artist):MUNAVL())+muAlbHead(f.album||'Other songs',`${f.artist||''} · ${l.length} song${l.length===1?'':'s'}`,'','local',MU.album)+muRows(l)}
  const lk=muLikes();
- if(MU.nav==='artists'){
+ if(MU.nav==='artists'||MU.nav==='likedArtists'){
   if(MU.artist){const ks=sortAlb(Object.keys(albs).filter(k=>k.split('\u0001')[1]===MU.artist)),songs=all.filter(t=>t.artist===MU.artist);
-   return head+muBack('muArtist','Artists')+`<h2 data-notr>${esc(MU.artist)}</h2><p class="meta" style="margin:-6px 0 12px">${ks.length} album${ks.length===1?'':'s'} · ${songs.length} song${songs.length===1?'':'s'}</p>${grid(ks)}`}
-  const ar={};for(const t of all){const a=t.artist||'';ar[a]=(ar[a]||0)+1}
-  return head+`<div class="muarts">${Object.keys(ar).sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'})).map(a=>`<button class="muart" data-act="muArtist" data-val="${esc(a)}"><span class="muav">${esc((a||'?').trim()[0]||'?').toUpperCase()}</span><b data-notr>${esc(a||'Unknown artist')}</b><span class="meta">${ar[a]}</span></button>`).join('')}</div>`}
+   return head+muBack('muArtist',MUNAVL())+muArtHead(MU.artist,`${ks.length} album${ks.length===1?'':'s'} · ${songs.length} song${songs.length===1?'':'s'}`,'local',MU.artist)+grid(ks)}
+  const ar={};for(const t of all){const a=t.artist||'';if(MU.nav==='likedArtists'&&!lk.r[a])continue;ar[a]=(ar[a]||0)+1}
+  if(MU.nav==='likedArtists'&&!Object.keys(ar).length)return head+muEmpty('Artists you like show here. Open an artist and tap Like.');
+  return head+`<div class="muarts">${Object.keys(ar).sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'})).map(a=>`<div class="muart" role="button" tabindex="0" data-act="muArtist" data-val="${esc(a)}"><span class="muav">${esc((a||'?').trim()[0]||'?').toUpperCase()}${muCovPlay('local','artist',a,a)}</span><b data-notr>${esc(a||'Unknown artist')}</b><span class="meta">${ar[a]}</span></div>`).join('')}</div>`}
  if(MU.nav==='songs')return head+muListHead(Math.min(all.length,1500))+muRows(all.slice().sort((a,b)=>(a.artist||'').localeCompare(b.artist||'')||(a.album||'').localeCompare(b.album||'')||trackSort(a,b)).slice(0,1500));
  if(MU.nav==='likedSongs'){const l=all.filter(t=>lk.s[t.id]);return head+(l.length?muListHead(l.length)+muRows(l):muEmpty('Songs you like show here. Tap the heart next to a song.'))}
  if(MU.nav==='likedAlbums'){const ks=sortAlb(Object.keys(albs).filter(k=>lk.a[k]));return head+(ks.length?grid(ks):muEmpty('Albums you like show here. Open an album and tap Like.'))}
@@ -1977,16 +1987,17 @@ function muLocalView(){const all=[...(MU.tracks||[]),...MU.web],q=fold(MU.q.trim
  return head+`<p class="meta" style="margin:0 0 10px">${all.length} song${all.length===1?'':'s'} · ${ks.length} album${ks.length===1?'':'s'}</p>${grid(ks)}`}
 const MUNAVL=()=>(MUNAV.find(x=>x[0]===MU.nav)||MUNAV[0])[1];
 /* Navidrome */
-async function nvStarLoad(){if(MU.nv.starring)return;MU.nv.starring=true;
- try{const r=(await nvCall('getStarred2')).starred2||{};MU.nv.starred={albums:r.album||[],songs:(r.song||[]).map(nvTrack)};MU.nv.star=new Set((r.song||[]).map(s=>s.id));MU.nv.astar=new Set((r.album||[]).map(a=>a.id))}
- catch(e){MU.nv.err=String(e&&e.message||e)}finally{MU.nv.starring=false;muRR();muCardPaint('music')}}
-async function nvLists(){try{MU.nv.lists=((await nvCall('getPlaylists')).playlists||{}).playlist||[]}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.lists=[]}muRR();muCardPaint()}
+async function nvStarLoad(quiet){if(MU.nv.starring)return;MU.nv.starring=true;const was=MU.nv.starred?JSON.stringify([[...MU.nv.star],[...MU.nv.astar],[...MU.nv.rstar]]):'';let changed=false;
+ try{const r=(await nvCall('getStarred2')).starred2||{};MU.nv.starred={albums:r.album||[],songs:(r.song||[]).map(nvTrack),artists:r.artist||[]};MU.nv.star=new Set((r.song||[]).map(s=>s.id));MU.nv.astar=new Set((r.album||[]).map(a=>a.id));MU.nv.rstar=new Set((r.artist||[]).map(a=>a.id));
+  changed=JSON.stringify([[...MU.nv.star],[...MU.nv.astar],[...MU.nv.rstar]])!==was}
+ catch(e){if(!quiet)MU.nv.err=String(e&&e.message||e)}finally{MU.nv.starring=false;if(changed||!quiet){muRR();muLikePaint()}}}
+async function nvLists(quiet){const was=JSON.stringify(MU.nv.lists||null);try{MU.nv.lists=((await nvCall('getPlaylists')).playlists||{}).playlist||[]}catch(e){if(!quiet){MU.nv.err=String(e&&e.message||e);MU.nv.lists=[]}}if(!quiet||JSON.stringify(MU.nv.lists)!==was)muRR()}
 async function nvPlaylist(id,play){MU.nv.pl={id,songs:null};if(!play){muRR();window.scrollTo(0,0)}
  try{const p=(await nvCall('getPlaylist',{id})).playlist||{};MU.nv.pl={id,info:p,songs:(p.entry||[]).map(nvTrack)};if(play&&MU.nv.pl.songs.length)muPlayList(MU.nv.pl.songs,0)}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.pl=null}muRR()}
 async function nvArtists(){try{const ix=((await nvCall('getArtists')).artists||{}).index||[];MU.nv.artists=ix.flatMap(i=>i.artist||[])}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.artists=[]}muRR()}
 async function nvArtist(id){MU.nv.artist={id,albums:null};muRR();window.scrollTo(0,0);try{const a=(await nvCall('getArtist',{id})).artist||{};MU.nv.artist={id,info:a,albums:a.album||[]}}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.artist=null}muRR()}
 async function nvSongs(){try{const r=(await nvCall('search3',{query:'',songCount:500,albumCount:0,artistCount:0})).searchResult3||{};MU.nv.songs=(r.song||[]).map(nvTrack)}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.songs=[]}muRR()}
-const nvAlbCard=a=>`<button class="mucard" data-act="nvAlbum" data-val="${esc(a.id)}"><span class="mucov">${a.coverArt?`<img src="${esc(nvCover(a.coverArt))}" alt="" loading="lazy">`:uiIco('vinyl-record','💿')}</span><b data-notr>${esc(/^\[unknown album\]$/i.test(a.name||'')?'Unknown album':a.name||'')}</b><span class="meta" data-notr>${esc([a.artist,a.year].filter(Boolean).join(' · '))}</span></button>`;
+const nvAlbCard=a=>`<div class="mucard" role="button" tabindex="0" data-act="nvAlbum" data-val="${esc(a.id)}"><span class="mucov">${a.coverArt?`<img src="${esc(nvCover(a.coverArt))}" alt="" loading="lazy">`:uiIco('vinyl-record','💿')}${muCovPlay('nv','album',a.id,a.name)}</span><b data-notr>${esc(/^\[unknown album\]$/i.test(a.name||'')?'Unknown album':a.name||'')}</b><span class="meta" data-notr>${esc([a.artist,a.year].filter(Boolean).join(' · '))}</span></div>`;
 const nvPlCard=p=>`<div class="mucard" role="button" tabindex="0" data-act="nvPl" data-val="${esc(p.id)}"><button class="mupin${muPinned('nv','playlist',p.id)?' on':''}" data-act="muPlPin" data-val="${esc(p.id)}" aria-pressed="${muPinned('nv','playlist',p.id)}" aria-label="Pin to Home" title="${muPinned('nv','playlist',p.id)?'Pinned to Home':'Pin to Home'}">${uiIco('push-pin','📌')}</button><span class="mucov">${p.coverArt?`<img src="${esc(nvCover(p.coverArt))}" alt="" loading="lazy">`:uiIco('playlist','📃')}</span><b data-notr>${esc(p.name||'')}</b><span class="meta">${p.songCount||0} song${p.songCount===1?'':'s'}</span></div>`;
 function muNavView(){
  if(!nvOn())return `<div class="nvcon"><p class="meta" style="margin:0 0 10px">Play the music on your Navidrome server (other Subsonic servers work too). Your password isn’t kept: this device keeps a token made from it.</p>
@@ -1998,10 +2009,12 @@ function muNavView(){
  if(MU.nv.res){const al=MU.nv.res.albums,sg=MU.nv.res.songs;
   return err+(al.length?`<h2>Albums</h2><div class="mugrid">${al.map(nvAlbCard).join('')}</div>`:'')+(sg.length?`<h2>Songs</h2>${muRows(sg)}`:'')+(!al.length&&!sg.length?muEmpty(`Nothing on your server matches “${esc(MU.nv.sq)}”.`):'')}
  const v=MU.nav;
- if(v==='artists'){
-  if(MU.nv.artist){const A=MU.nv.artist;return muBack('nvArtist','Artists')+(A.albums===null?load:`<h2 data-notr>${esc(A.info.name||'')}</h2><p class="meta" style="margin:-6px 0 12px">${A.albums.length} album${A.albums.length===1?'':'s'}</p><div class="mugrid">${A.albums.map(nvAlbCard).join('')}</div>`)+err}
-  if(!MU.nv.artists){setTimeout(nvArtists,0);return load}
-  return err+(MU.nv.artists.length?`<div class="muarts">${MU.nv.artists.map(a=>`<button class="muart" data-act="nvArtist" data-val="${esc(a.id)}"><span class="muav">${a.coverArt?`<img src="${esc(nvCover(a.coverArt,120))}" alt="" loading="lazy">`:esc((a.name||'?').trim()[0]||'?').toUpperCase()}</span><b data-notr>${esc(a.name||'')}</b><span class="meta">${a.albumCount||0}</span></button>`).join('')}</div>`:muEmpty('No artists here yet.'))}
+ if(v==='artists'||v==='likedArtists'){
+  if(MU.nv.artist){const A=MU.nv.artist;return muBack('nvArtist',MUNAVL())+(A.albums===null?load:muArtHead(A.info.name||'',`${A.albums.length} album${A.albums.length===1?'':'s'}`,'nv',A.id)+`<div class="mugrid">${A.albums.map(nvAlbCard).join('')}</div>`)+err}
+  const arl=v==='likedArtists'?(MU.nv.starred?MU.nv.starred.artists.filter(a=>MU.nv.rstar.has(a.id)):null):MU.nv.artists;
+  if(!arl){if(v==='artists')setTimeout(nvArtists,0);return load}
+  if(v==='likedArtists'&&!arl.length)return err+muEmpty('Artists you like show here. Open an artist and tap Like.');
+  return err+(arl.length?`<div class="muarts">${arl.map(a=>`<div class="muart" role="button" tabindex="0" data-act="nvArtist" data-val="${esc(a.id)}"><span class="muav">${a.coverArt?`<img src="${esc(nvCover(a.coverArt,120))}" alt="" loading="lazy">`:esc((a.name||'?').trim()[0]||'?').toUpperCase()}${muCovPlay('nv','artist',a.id,a.name)}</span><b data-notr>${esc(a.name||'')}</b><span class="meta">${a.albumCount||0}</span></div>`).join('')}</div>`:muEmpty('No artists here yet.'))}
  if(v==='songs'){if(!MU.nv.songs){setTimeout(nvSongs,0);return load}return err+(MU.nv.songs.length?muListHead(MU.nv.songs.length)+muRows(MU.nv.songs):muEmpty('No songs here yet.'))}
  if(v==='playlists'){
   if(MU.nv.pl){const P=MU.nv.pl,inf=P.info||{};return muBack('nvPl','Playlists')+(P.songs===null?load:muAlbHead(inf.name||'',`${P.songs.length} song${P.songs.length===1?'':'s'}${inf.comment?' · '+inf.comment:''}`,inf.coverArt?`<img src="${esc(nvCover(inf.coverArt,400))}" alt="">`:uiIco('playlist','📃'),'nv',P.id,'playlist')+muRows(P.songs))+err}
@@ -2012,7 +2025,7 @@ function muNavView(){
  if(MU.nv.albums===null&&!MU.nv.busy)setTimeout(nvLoad,0);
  return err+(MU.nv.albums===null||MU.nv.busy&&!MU.nv.albums.length?load:MU.nv.albums.length?`<div class="mugrid">${MU.nv.albums.map(nvAlbCard).join('')}</div>`:muEmpty('No albums here yet.'))}
 function muSide(search){const nv=MU.tab==='nav'&&nvOn();
- return `<div class="mubar"><div class="moods seg mutabs" role="group" aria-label="Your music">${MUNAV.map(([v,l,ic,em])=>{const on=MU.nav===v;return `<button class="${on?'on':''}" data-act="muNav" data-val="${v}" aria-pressed="${on}">${v==='likedAlbums'||v==='likedSongs'?heartIco(true):uiIco(ic,em)}<span>${l}</span></button>`}).join('')}</div>${search}</div>${nv&&MU.nav==='albums'&&!MU.nv.album&&!MU.nv.res?`<div class="musub" role="group" aria-label="Which albums">${NVKINDS.map(([k,kl])=>`<button class="chip ${MU.nv.kind===k?'on':''}" data-act="nvKind" data-val="${k}" aria-pressed="${MU.nv.kind===k}">${kl}</button>`).join('')}</div>`:''}`}
+ return `<div class="mubar"><div class="moods seg mutabs" role="group" aria-label="Your music">${MUNAV.map(([v,l,ic,em])=>{const on=MU.nav===v;return `<button class="${on?'on':''}" data-act="muNav" data-val="${v}" aria-pressed="${on}">${v.startsWith('liked')?heartIco(true):uiIco(ic,em)}<span>${l}</span></button>`}).join('')}</div>${search}</div>${nv&&MU.nav==='albums'&&!MU.nv.album&&!MU.nv.res?`<div class="musub" role="group" aria-label="Which albums">${NVKINDS.map(([k,kl])=>`<button class="chip ${MU.nv.kind===k?'on':''}" data-act="nvKind" data-val="${k}" aria-pressed="${MU.nv.kind===k}">${kl}</button>`).join('')}</div>`:''}`}
 function muSection(){const t=muCur();
  const search=MU.tab==='local'||nvOn()?`<span class="sbox secsearch musearch"><input id="muq" value="${esc(MU.tab==='nav'?MU.nv.sq||'':MU.q)}" placeholder="${MU.tab==='nav'?'Search your server (Enter)':'Search your songs'}" aria-label="Search your music">${(MU.tab==='nav'?MU.nv.sq:MU.q)?`<button class="sclr" data-act="muSClear" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span>`:'';
  const now=t?`<div class="muhero"><span class="mucov">${muArt(t)}</span><div class="mutx"><b class="mutt" data-notr>${esc(t.title)}</b><span class="meta muta" data-notr>${esc([t.artist,t.album].filter(Boolean).join(' · '))}</span></div><div class="muctl">${muHeart('cur',t)}<button class="mpbtn" data-act="muPrev" aria-label="Previous" title="Previous">${lineIco('M18 6l-8 6 8 6zM6 6v12')}</button><button class="sndplay" data-act="muToggle" aria-label="Play or pause" title="Play or pause">${lineIco(MU.playing?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button><button class="mpbtn" data-act="muNext" aria-label="Next" title="Next">${lineIco('M6 6l8 6-8 6zM18 6v12')}</button><button class="x" data-act="muClose" aria-label="Stop" title="Stop">${lineIco('M6 6l12 12M18 6L6 18')}</button></div>${muProgHTML()}</div>`:'';
@@ -2074,6 +2087,13 @@ function muSugCard(){if(TAURI&&MU.tracks===null&&!MU.scanning&&muDirs().length)s
  return `<section class="musug">${head}${MSPICK?muPickList():''}<div class="musgrid">${items.map((it,i)=>`<div class="musit${it.pin?' pinned':''}${it.kind==='artist'?' isart':''}" role="button" tabindex="0" data-act="muSugPlay" data-i="${i}" title="Play ${esc(it.name)}"><span class="mucov">${muSugCov(it)}<span class="musplay" aria-hidden="true">${lineIco('M8 5.5v13l10.5-6.5z')}</span></span><b data-notr>${esc(it.name)}</b><span class="meta" data-notr>${esc(it.kind==='playlist'?'Playlist · '+it.artist:it.kind==='artist'?'Artist':it.artist)}</span><button class="mupin${it.pin?' on':''}" data-act="muSugPin" data-i="${i}" aria-pressed="${!!it.pin}" aria-label="${it.pin?'Unpin':'Pin to this card'}" title="${it.pin?'Unpin':'Pin to this card'}">${uiIco('push-pin','📌')}</button></div>`).join('')}</div></section>`}
 const muHomeRR=()=>view==='today'?muCardPaint():rerenderKeep();
 let MSUGROWS=[];
+/* In step with Navidrome: likes and playlists changed in its other apps show up here. While Music (on Navidrome) or
+   Home is on screen and Prodify is in front, they're asked again every 45 seconds and when the window comes back;
+   the page redraws only if something changed. An open playlist is refreshed too. */
+async function nvSyncNow(){if(!nvOn()||!muOnN()||document.hidden)return;if(!(view==='today'||view==='music'&&MU.tab==='nav'))return;
+ nvStarLoad(true);if(MU.nv.lists||view==='today')nvLists(true);
+ if(view==='music'&&MU.nv.pl&&MU.nv.pl.songs){try{const p=(await nvCall('getPlaylist',{id:MU.nv.pl.id})).playlist||{},songs=(p.entry||[]).map(nvTrack);if(MU.nv.pl&&MU.nv.pl.id===p.id&&JSON.stringify(songs.map(x=>x.id))!==JSON.stringify(MU.nv.pl.songs.map(x=>x.id))){MU.nv.pl={id:p.id,info:p,songs};muRR()}}catch(e){}}}
+setInterval(()=>{if(document.hasFocus())nvSyncNow()},45000);addEventListener('focus',()=>setTimeout(nvSyncNow,400));
 /* Song changes, likes, picks and plays redraw only the Music card they affect: redrawing all of Home made other
    cards (the collection covers) lay themselves out again for a moment. Elsewhere, or while arranging Home, the page
    redraws as before. */
@@ -2108,7 +2128,7 @@ function muPlHomeCard(){const head=`<div class="head" style="margin:0 0 10px"><h
  if(!MU.nv.lists){setTimeout(nvLists,0);return `<section>${head}<p class="meta">Loading…</p></section>`}
  return `<section>${head}<div class="mupls">${liked}${MU.nv.lists.slice(0,6).map(p=>`<button class="muplrow" data-act="nvPlPlay" data-val="${esc(p.id)}" title="Play ${esc(p.name||'')}"><span class="mucov">${p.coverArt?`<img src="${esc(nvCover(p.coverArt,120))}" alt="" loading="lazy">`:uiIco('playlist','📃')}</span><span class="mutx"><b data-notr>${esc(p.name||'')}</b><span class="meta">${p.songCount||0} songs</span></span>${lineIco('M8 5.5v13l10.5-6.5z')}</button>`).join('')}</div></section>`}
 // song rows are role=button: Enter and Space play them
-document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList&&(e.target.classList.contains('murow')||e.target.classList.contains('musit')||e.target.matches('.mucard[role=button]'))){e.preventDefault();e.target.click()}});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList&&(e.target.classList.contains('murow')||e.target.classList.contains('musit')||e.target.matches('.mucard[role=button],.muart[role=button]'))){e.preventDefault();e.target.click()}});
 document.addEventListener('input',e=>{if(e.target.id!=='mupkq')return;MSPQ=e.target.value;const p=e.target.selectionStart;muHomeRR();const i=$('mupkq');if(i){i.focus();i.setSelectionRange(p,p)}});
 document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.mufiles!==undefined){muWebAdd(e.target.files);e.target.value=''}});
 document.addEventListener('input',e=>{if(e.target.id!=='muq')return;if(MU.tab==='nav'){if(!e.target.value.trim()&&MU.nv.res){MU.nv.res=null;MU.nv.sq='';render();const i=$('muq');if(i)i.focus()}return}MU.q=e.target.value;MU.album=null;const p=e.target.selectionStart;render();const i=$('muq');if(i){i.focus();i.setSelectionRange(p,p)}});
@@ -5997,12 +6017,14 @@ else if(a==='nvConnect'){nvConnect();return}
 else if(a==='nvOut'){nvOut();return}
 else if(a==='nvAlbum'){if(b.dataset.val)nvAlbum(b.dataset.val);else{MU.nv.album=null;render()}return}
 else if(a==='nvKind'){MU.nv.kind=b.dataset.val;MU.nv.albums=null;MU.nav='albums';MU.nv.album=null;MU.nv.res=null;nvLoad();return}
-else if(a==='muNav'){MU.nav=b.dataset.val;MU.album=null;MU.artist=null;MU.q='';Object.assign(MU.nv,{album:null,artist:null,pl:null,res:null,sq:''});if(MU.nav==='likedSongs'||MU.nav==='likedAlbums')MU.nv.starred=nvOn()?null:MU.nv.starred;window.scrollTo(0,0)}
+else if(a==='muNav'){MU.nav=b.dataset.val;MU.album=null;MU.artist=null;MU.q='';Object.assign(MU.nv,{album:null,artist:null,pl:null,res:null,sq:''});if(nvOn()&&MU.nav.startsWith('liked'))nvStarLoad(!!MU.nv.starred);if(nvOn()&&MU.nav==='playlists'&&MU.nv.lists)nvLists(true);window.scrollTo(0,0)}
 else if(a==='muArtist'){MU.artist=b.dataset.val||null;MU.album=null;window.scrollTo(0,0)}
 else if(a==='nvArtist'){if(b.dataset.val)nvArtist(b.dataset.val);else{MU.nv.artist=null;render()}return}
 else if(a==='nvPl'){if(b.dataset.val)nvPlaylist(b.dataset.val);else{MU.nv.pl=null;render()}return}
 else if(a==='nvPlPlay'){nvPlaylist(b.dataset.val,true).then(()=>muCardPaint('music'));return}
 else if(a==='muLikeI'){const v=b.dataset.mulike;muLike(v==='cur'?muCur():MUROWS[+v]);return}
+else if(a==='muCardPlay'){const d=b.dataset;muSugPlay({src:d.src,kind:d.kind,id:d.val});return}
+else if(a==='muArtLike'){muArtLike(b.dataset.src,b.dataset.val);return}
 else if(a==='muAlbLike'){muAlbLike(b.dataset.src,b.dataset.val);return}
 else if(a==='muShuffle'){muShuffle();return}
 else if(a==='muQuick'){muQuick(b.dataset.val);return}

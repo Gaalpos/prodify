@@ -3271,3 +3271,15 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .mupkbox .sbox input{padding:6px 10px}
 .mucov.round,.isart .mucov{border-radius:50%}
 .mukav{width:100%;height:100%;font-size:22px}
+
+/* an artist's page: name, counts and Like */
+.muarth{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}.muarth h2{margin:0}.muarth .meta{margin:2px 0 0}.muarth .mualk{display:inline-flex;align-items:center;gap:6px}
+
+/* Music: the play button on album covers and artists */
+.musec .mucard .mucov,.musec .muart .muav{position:relative}
+.musec .mucard:hover .musplay,.musec .mucard:focus-within .musplay,.musec .muart:hover .musplay,.musec .muart:focus-within .musplay{opacity:1;transform:none}
+.musec .musplay{all:unset;cursor:pointer;position:absolute;right:8px;bottom:8px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--ac);color:var(--onac);opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s,filter .15s;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.musec .musplay:hover{filter:brightness(1.1)}.musec .musplay svg{width:17px;height:17px}
+.musec .muart .musplay{right:0;bottom:0;width:32px;height:32px}
+@media (hover:none){.musec .musplay{opacity:1;transform:none}}
+.musec .muart .muav{overflow:visible}.musec .muart .muav img{border-radius:50%}
