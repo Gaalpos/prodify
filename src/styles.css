@@ -3331,3 +3331,6 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .musec .muav{width:calc(84px * var(--csz,100) / 100);height:calc(84px * var(--csz,100) / 100);font-size:calc(28px * var(--csz,100) / 100)}
 .mubar .cardsz{margin-left:0;flex:none}
 @media (max-width:760px){.musec .mugrid{grid-template-columns:repeat(auto-fill,minmax(calc(110px * var(--csz,100) / 100),1fr))}}
+
+/* Home's clock title */
+.hclock{font-variant-numeric:tabular-nums;letter-spacing:.01em}
