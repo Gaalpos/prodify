@@ -2062,12 +2062,16 @@ async function muSugPlay(it){try{
 function muSugCard(){if(TAURI&&MU.tracks===null&&!MU.scanning&&muDirs().length)setTimeout(muScan,0);
  if(MSUG===null&&!msugBusy)setTimeout(muSugLoad,0);
  const pins=muPins().filter(p=>p.src==='nv'?nvOn()&&muOnN():muOnL()),pk=new Set(pins.map(muPinKey)),rest=(MSUG||[]).filter(x=>!pk.has(muPinKey(x)));
- const items=[...pins.map(p=>({...p,pin:true})),...rest].slice(0,Math.max(10,pins.length));
- const head=`<div class="head" style="margin:0 0 10px"><h2 class="h2i" style="margin:0">${uiIco('vinyl-record','💿')}Music for you</h2><span class="row" style="margin:0;gap:4px"><button class="cx rbtn${msugBusy?' spin':''}" data-act="muSugNew" aria-label="Other suggestions" title="Other suggestions" ${msugBusy?'disabled':''}>${uiIco('shuffle','🔀')}</button></span></div>`;
+ const items=[...pins.map(p=>({...p,pin:true})),...rest].slice(0,Math.max(16,pins.length));
+ const head=`<div class="head" style="margin:0 0 10px"><h2 class="h2i" style="margin:0">${uiIco('vinyl-record','💿')}Music for you</h2><span class="row" style="margin:0;gap:4px"><button class="cx musarr" data-act="muSugScroll" data-val="-1" aria-label="Back" title="Back" disabled>${lineIco('M15 5l-7 7 7 7')}</button><button class="cx musarr" data-act="muSugScroll" data-val="1" aria-label="More" title="More">${lineIco('M9 5l7 7-7 7')}</button><button class="cx rbtn${msugBusy?' spin':''}" data-act="muSugNew" aria-label="Other suggestions" title="Other suggestions" ${msugBusy?'disabled':''}>${uiIco('shuffle','🔀')}</button></span></div>`;
  if(!items.length)return `<section>${head}<p class="meta" style="margin:0">${MSUG===null||msugBusy?'Finding something to play…':nvOn()||muDirs().length||MU.web.length?'Nothing to suggest yet.':'Add your music folders or connect Navidrome in Music, and suggestions show up here.'}</p></section>`;
  MSUGROWS=items;
  return `<section class="musug">${head}<div class="musgrid">${items.map((it,i)=>`<div class="musit${it.pin?' pinned':''}" role="button" tabindex="0" data-act="muSugPlay" data-i="${i}" title="Play ${esc(it.name)}"><span class="mucov">${muSugCov(it)}<span class="musplay" aria-hidden="true">${lineIco('M8 5.5v13l10.5-6.5z')}</span></span><b data-notr>${esc(it.name)}</b><span class="meta" data-notr>${esc(it.kind==='playlist'?'Playlist · '+it.artist:it.artist)}</span><button class="mupin${it.pin?' on':''}" data-act="muSugPin" data-i="${i}" aria-pressed="${!!it.pin}" aria-label="${it.pin?'Unpin':'Pin to this card'}" title="${it.pin?'Unpin':'Pin to this card'}">${uiIco('push-pin','📌')}</button></div>`).join('')}</div></section>`}
 let MSUGROWS=[];
+// the arrows turn off at each end of the row
+function muSugArr(g){const sec=g.closest('section');if(!sec)return;const [l,r]=sec.querySelectorAll('.musarr'),end=g.scrollWidth-g.clientWidth-2;if(l)l.disabled=g.scrollLeft<=2;if(r)r.disabled=g.scrollLeft>=end;sec.classList.toggle('musfits',end<=0)}
+document.addEventListener('scroll',e=>{if(e.target.classList&&e.target.classList.contains('musgrid'))muSugArr(e.target)},true);
+let msArrF=0;setTimeout(()=>{const m=$('main');if(m)new MutationObserver(()=>{if(!msArrF)msArrF=requestAnimationFrame(()=>{msArrF=0;document.querySelectorAll('.musgrid').forEach(muSugArr)})}).observe(m,{childList:true,subtree:true})},0);addEventListener('resize',()=>document.querySelectorAll('.musgrid').forEach(muSugArr));
 function muPlHomeCard(){const head=`<div class="head" style="margin:0 0 10px"><h2 class="h2i" style="margin:0">${uiIco('playlist','📃')}Playlists</h2><button class="x" data-act="muPlOpen">All</button></div>`;
  const liked=`<button class="muplrow" data-act="muQuick" data-val="liked"><span class="mucov mulikedcov">${heartIco(true)}</span><span class="mutx"><b>Liked songs</b><span class="meta">${nvOn()&&MU.nv.starred?MU.nv.starred.songs.length+' songs':Object.keys(muLikes().s).length+' songs'}</span></span>${lineIco('M8 5.5v13l10.5-6.5z')}</button>`;
  if(!nvOn())return `<section>${head}<div class="mupls">${liked}</div><p class="meta" style="margin:10px 0 0">Connect your Navidrome server in Music to see its playlists here.</p></section>`;
@@ -5971,6 +5975,7 @@ else if(a==='muLikeI'){const v=b.dataset.mulike;muLike(v==='cur'?muCur():MUROWS[
 else if(a==='muAlbLike'){muAlbLike(b.dataset.src,b.dataset.val);return}
 else if(a==='muShuffle'){muShuffle();return}
 else if(a==='muQuick'){muQuick(b.dataset.val);return}
+else if(a==='muSugScroll'){const g=b.closest('section')&&b.closest('section').querySelector('.musgrid');if(g)g.scrollBy({left:+b.dataset.val*Math.max(120,g.clientWidth-40),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});return}
 else if(a==='muSugNew'){MSUG=null;muSugLoad();rerenderKeep();return}
 else if(a==='muSugPlay'){const it=MSUGROWS[+b.dataset.i];if(it)muSugPlay(it);return}
 else if(a==='muSugPin'){const it=MSUGROWS[+b.dataset.i];if(it)muPinT(it);return}
