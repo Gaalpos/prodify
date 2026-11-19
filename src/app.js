@@ -1381,6 +1381,7 @@ const SETS=()=>[
  ['Music: this computer','music local files folders songs page off',()=>tog('muLocal',muOnL(),'Your files')],
  ['Player card in the cover’s colors','music player card cover color colour art tint background home',()=>tog('muCoverTint',!!CFG.muCoverTint,'Player card in the cover’s colors')],
  ['Music: Navidrome','music navidrome subsonic server page off',()=>tog('muNav',muOnN(),'Navidrome')],
+ ['Import from StoryGraph','storygraph import books csv goodreads reading export library',()=>sgImportBtn()],
  ['Same Home on all devices','home sync synced share layout cards same phone computer devices cloud',()=>tog('homeShared',!!CFG.homeShared,'Same Home on all devices')],
  ['Home views','home views layout switch toggle board columns only',()=>seg('homeViews',[['both','Columns and Board'],['columns','Columns only'],['board','Board only']],homeViews())],
  ['Home layout','home layout board whiteboard free floating canvas columns sticky notes pinned messages images',()=>seg('homeLayout',[['columns','Columns'],['board','Board']],CFG.homeLayout==='board'?'board':'columns')],
@@ -4660,7 +4661,7 @@ ${secOn('calendar')&&secOn('habits')?swRow('Calendar shows habits','calHabits',C
 ${secOn('calendar')&&secOn('projects')?swRow('Calendar shows projects','calProjects',CFG.calProjects):''}</section>
 <section ${secOn('tasks')?'':'hidden'}><h2>Reminders</h2>${TAURI?'<p class="meta" style="margin:0">Reminders appear as a banner and a desktop notification while Prodify is open. Ones you miss show up the next time you open it.</p>':`<p class="meta" style="margin:0 0 10px">Reminders appear as a banner while Prodify is open in a browser tab. Ones you miss show up the next time you open it. Desktop notifications are optional and may not be available in this view.</p><div class="row" style="margin:0"><button class="g" data-act="notif">${NS()==='granted'?'Desktop notifications are on':'Allow desktop notifications'}</button><span class="meta">Status: ${NS()}</span></div>`}</section>
 <section ${secOn('music')?'':'hidden'}><h2>Music</h2><p class="meta" style="margin:0 0 10px">The pages Music shows. Turned off, a page leaves Music and its Home cards; nothing you have is deleted.</p>${swRow('Radio and ambient sounds','muRadio',muOnR())}${swRow(TAURI?'This computer (your music folders)':'Your files','muLocal',muOnL())}${swRow('Navidrome','muNav',muOnN())}${swRow('Player card in the cover’s colors','muCoverTint',!!CFG.muCoverTint)}<p class="meta" style="margin:6px 0 0">The Music card on Home takes the colors of the song’s cover (Navidrome covers).</p></section>
-<section ${secOn('collections')?'':'hidden'}><h2>Collections</h2><h3 class="ptitle" style="margin-top:0">Fields per type</h3>${colFieldSettings()}</section>
+<section ${secOn('collections')?'':'hidden'}><h2>Collections</h2><h3 class="ptitle" style="margin-top:0">Fields per type</h3>${colFieldSettings()}<h3 class="ptitle">Import</h3><div class="row" style="margin:0">${sgImportBtn()}</div><p class="meta" style="margin:6px 0 0">On StoryGraph, open Manage account → Export StoryGraph library and pick the .csv here. Books already in Collections are updated, not doubled; covers come from Open Library.</p></section>
 <section ${secOn('collections')?'':'hidden'}><h2>Connections</h2>${colSettings()}</section>
 ${aiSection()}
 <section><h2>Commands</h2>${cmdSettings()}</section>
@@ -4687,7 +4688,12 @@ const CFIELDS=[{id:'creator',label:'Creator'},{id:'year',label:'Year'},{id:'leng
  {id:'platform',label:'Platform',types:['movie','series','anime'],def:['movie'],sugg:['Netflix','Disney+','Prime Video','Max','Movistar+','SkyShowtime','Filmin','Crunchyroll','YouTube','Cinema','Blu-ray / DVD']},
  {id:'downloaded',label:'Downloaded',types:['movie','series','anime'],def:['movie'],yesno:1},
  {id:'store',label:'Store',types:['game'],sugg:['Steam','Epic Games','GOG','PlayStation Store','Xbox / Microsoft Store','Nintendo eShop','itch.io','Physical copy']},
- {id:'device',label:'Device',types:['game'],sugg:['PC','Steam Deck','PS5','PS4','Xbox Series','Nintendo Switch','Mobile']}];
+ {id:'device',label:'Device',types:['game'],sugg:['PC','Steam Deck','PS5','PS4','Xbox Series','Nintendo Switch','Mobile']},
+ {id:'isbn',label:'ISBN',types:['book']},
+ {id:'format',label:'Format',types:['book'],sugg:['Paperback','Hardcover','Ebook','Audiobook']},
+ {id:'contributors',label:'Translators and contributors',types:['book']},
+ {id:'owned',label:'Owned',types:['book'],yesno:1},
+ {id:'reading',label:'Moods, pace and characters',types:['book']}];
 const fieldsFor=type=>CFIELDS.filter(f=>(f.types||ALLT).includes(type));
 const fieldOn=(type,id)=>{const c=(CFG.colFields||{})[type];if(Array.isArray(c))return c.includes(id);const f=CFIELDS.find(x=>x.id===id);return !!f&&(f.def||f.types||ALLT).includes(type)};
 const fieldLabel=(type,f)=>f.id==='creator'?ctype(type).by:f.label;
@@ -4700,15 +4706,17 @@ let colFav=false,colTok=0,colType='all',colStat='',colSort=CFG.colSort||'added',
 const colKeys=()=>Object.keys(FS).filter(k=>k.startsWith('collections/')&&k.endsWith('.md'));
 function colRead(k){const n=readNote(FS[k]),f=n.fm,g=f.genres;
  return{k,type:CTYPES.some(t=>t.id===f.type)?f.type:(k.split('/')[1]||'book'),title:String(f.title||noteTitle(k)),creator:String(f.creator||''),year:String(f.year||''),
-  status:CSTAT.includes(f.status)?f.status:'want',rating:/^[1-5]$/.test(String(f.rating))?+f.rating:0,genres:Array.isArray(g)?g.map(String):g?[String(g)]:[],
-  cover:String(f.cover||'').replace(/^\[\[|\]\]$/g,''),length:String(f.length||''),source:String(f.source||''),added:String(f.added||''),started:String(f.started||''),finished:String(f.finished||''),order:+f.order||0,platform:String(f.platform||''),downloaded:/^(yes|no)$/.test(f.downloaded)?f.downloaded:'',store:String(f.store||''),device:String(f.device||''),fav:String(f.favorite)==='true',raId:String(f.ra_id||''),raGot:+f.ra_got||0,raHard:+f.ra_hardcore||0,raTotal:+f.ra_total||0,raAward:String(f.ra_award||''),raPlayed:String(f.ra_played||''),smId:String(f.steam_id||''),smGot:+f.steam_got||0,smTotal:f.steam_total!=null&&String(f.steam_total)!==''?+f.steam_total:-1,smMin:+f.steam_minutes||0,sTot:+f.seasons_total||0,sw:String(f.seasons_watched||'').split(/[\s,]+/).map(Number).filter(n=>n>0).sort((a,b)=>a-b),smPlayed:String(f.steam_played||''),body:n.body}}
+  status:CSTAT.includes(f.status)?f.status:'want',rating:/^(0\.5|[1-4](\.5)?|5)$/.test(String(f.rating))?+f.rating:0,genres:Array.isArray(g)?g.map(String):g?[String(g)]:[],
+  cover:String(f.cover||'').replace(/^\[\[|\]\]$/g,''),length:String(f.length||''),source:String(f.source||''),added:String(f.added||''),started:String(f.started||''),finished:String(f.finished||''),order:+f.order||0,platform:String(f.platform||''),downloaded:/^(yes|no)$/.test(f.downloaded)?f.downloaded:'',store:String(f.store||''),device:String(f.device||''),fav:String(f.favorite)==='true',raId:String(f.ra_id||''),raGot:+f.ra_got||0,raHard:+f.ra_hardcore||0,raTotal:+f.ra_total||0,raAward:String(f.ra_award||''),raPlayed:String(f.ra_played||''),smId:String(f.steam_id||''),smGot:+f.steam_got||0,smTotal:f.steam_total!=null&&String(f.steam_total)!==''?+f.steam_total:-1,smMin:+f.steam_minutes||0,sTot:+f.seasons_total||0,sw:String(f.seasons_watched||'').split(/[\s,]+/).map(Number).filter(n=>n>0).sort((a,b)=>a-b),smPlayed:String(f.steam_played||''),...(ls=>({isbn:String(f.isbn||''),format:String(f.format||''),contributors:String(f.contributors||''),owned:/^(yes|no)$/.test(f.owned)?f.owned:'',paused:String(f.paused)==='true',reads:+f.read_count||0,readDates:String(f.read_dates||''),moods:ls(f.moods),pace:String(f.pace||''),driven:String(f.driven||''),charDev:String(f.character_development||''),lovable:String(f.loveable_characters||''),diverse:String(f.diverse_characters||''),flawed:String(f.flawed_characters||''),warnings:ls(f.content_warnings),warnDesc:String(f.content_warning_notes||''),tags:ls(f.tags)}))(v=>Array.isArray(v)?v.map(String):v?String(v).split(/,\s*/).filter(Boolean):[]),body:n.body}}
 const colWrite=it=>writeNote({fm:{type:it.type,title:it.title,creator:it.creator,year:it.year,status:it.status,rating:it.rating?String(it.rating):'',genres:it.genres,
- cover:it.cover?(/^https?:/.test(it.cover)?it.cover:`[[${it.cover}]]`):'',length:it.length,source:it.source,added:it.added,started:it.started,finished:it.finished,...(it.order?{order:String(it.order)}:{}),...Object.fromEntries(['platform','downloaded','store','device'].filter(x=>it[x]).map(x=>[x,it[x]])),...(it.fav?{favorite:'true'}:{}),...(it.type==='series'&&(it.sTot||(it.sw||[]).length)?{seasons_total:String(it.sTot||0),seasons_watched:(it.sw||[]).join(', ')}:{}),...(it.raId?{ra_id:it.raId,ra_got:String(it.raGot||0),ra_hardcore:String(it.raHard||0),ra_total:String(it.raTotal||0),...(it.raAward?{ra_award:it.raAward}:{}),...(it.raPlayed?{ra_played:it.raPlayed}:{})}:{}),...(it.smId?{steam_id:it.smId,steam_minutes:String(it.smMin||0),...(it.smTotal>=0?{steam_got:String(it.smGot||0),steam_total:String(it.smTotal)}:{}),...(it.smPlayed?{steam_played:it.smPlayed}:{})}:{})},body:it.body||''});
+ cover:it.cover?(/^https?:/.test(it.cover)?it.cover:`[[${it.cover}]]`):'',length:it.length,source:it.source,added:it.added,started:it.started,finished:it.finished,...(it.order?{order:String(it.order)}:{}),...Object.fromEntries(['platform','downloaded','store','device'].filter(x=>it[x]).map(x=>[x,it[x]])),...(it.fav?{favorite:'true'}:{}),...Object.fromEntries([['isbn','isbn'],['format','format'],['contributors','contributors'],['owned','owned'],['readDates','read_dates'],['pace','pace'],['driven','driven'],['charDev','character_development'],['lovable','loveable_characters'],['diverse','diverse_characters'],['flawed','flawed_characters'],['warnDesc','content_warning_notes']].filter(([x])=>it[x]).map(([x,y])=>[y,it[x]])),...(it.paused?{paused:'true'}:{}),...(it.reads?{read_count:String(it.reads)}:{}),...Object.fromEntries([['moods','moods'],['warnings','content_warnings'],['tags','tags']].filter(([x])=>(it[x]||[]).length).map(([x,y])=>[y,it[x]])),...(it.type==='series'&&(it.sTot||(it.sw||[]).length)?{seasons_total:String(it.sTot||0),seasons_watched:(it.sw||[]).join(', ')}:{}),...(it.raId?{ra_id:it.raId,ra_got:String(it.raGot||0),ra_hardcore:String(it.raHard||0),ra_total:String(it.raTotal||0),...(it.raAward?{ra_award:it.raAward}:{}),...(it.raPlayed?{ra_played:it.raPlayed}:{})}:{}),...(it.smId?{steam_id:it.smId,steam_minutes:String(it.smMin||0),...(it.smTotal>=0?{steam_got:String(it.smGot||0),steam_total:String(it.smTotal)}:{}),...(it.smPlayed?{steam_played:it.smPlayed}:{})}:{})},body:it.body||''});
 function colKeyFor(it,cur){const base=`collections/${it.type}/${safeName(it.title||'Untitled')}${it.year?` (${it.year})`:''}`;let k=base+'.md',n=2;while(FS[k]&&k!==cur)k=`${base} ${n++}.md`;return k}
 // Writes an item, renaming its file when the title, year or type changed. Returns the (new) key.
 function colPut(it){const k=colKeyFor(it,it.k);if(it.k&&it.k!==k)delete FS[it.k];FS[k]=colWrite(it)+(it.body&&!it.body.endsWith('\n')?'\n':'');if(colSel===it.k)colSel=k;it.k=k;return k}
 const cimg=(it,big)=>it.cover&&fieldOn(it.type,'cover')?`<img ${/^https?:/.test(it.cover)?`src="${esc(it.cover)}"`:`data-att="${esc(it.cover)}"`} alt="" loading="lazy">`:`<span class="cph">${symbols()?sym(ctype(it.type).sym):ctype(it.type).emoji}</span>`;
-const stars=(n,act)=>`<span class="stars" ${act?'role="group" aria-label="Rating"':`aria-label="${n?n+' of 5 stars':'Not rated'}"`}>${[1,2,3,4,5].map(i=>act?`<button class="star ${i<=n?'on':''}" data-act="col:rate" data-val="${i}" aria-label="${i} star${i>1?'s':''}" aria-pressed="${i<=n}">★</button>`:`<span class="star ${i<=n?'on':''}">★</span>`).join('')}</span>`;
+// half stars: a star is full, half (3.5 → the 4th) or empty; tapping a full star again makes it half
+const starC=(i,n)=>i<=n?'on':i-.5===n?'half':'';
+const stars=(n,act)=>`<span class="stars" ${act?'role="group" aria-label="Rating"':`aria-label="${n?n+' of 5 stars':'Not rated'}"`}>${[1,2,3,4,5].map(i=>act?`<button class="star ${starC(i,n)}" data-act="col:rate" data-val="${i}" aria-label="${i} star${i>1?'s':''}" aria-pressed="${i<=n}">★</button>`:`<span class="star ${starC(i,n)}">★</span>`).join('')}</span>`;
 const hostOf=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return 'source'}};
 const openLink=u=>/^https?:\/\//.test(u)?(TAURI?TAURI.invoke('open_link',{url:u}).catch(e=>toast('Could not open the link: '+e)):window.open(u,'_blank','noopener')):null;
 
@@ -4923,6 +4931,8 @@ ${on('platform')?text('platform','e.g. Netflix',' list="dl-platform"')+sugg('pla
 ${on('store')?text('store','e.g. Steam',' list="dl-store"')+sugg('store'):''}
 ${on('device')?text('device','e.g. PC',' list="dl-device"')+sugg('device'):''}
 ${on('downloaded')?`<div class="meta cfseg"><span>Downloaded</span><div class="moods seg">${[['yes','Yes'],['no','No']].map(([v,l])=>`<button data-act="col:dl" data-val="${v}" class="${it.downloaded===v?'on':''}" aria-pressed="${it.downloaded===v}">${l}</button>`).join('')}</div></div>`:''}
+${on('isbn')?text('isbn','e.g. 9780441013593',' inputmode="numeric"'):''}${on('format')?text('format','e.g. Paperback',' list="dl-format"')+sugg('format'):''}${on('contributors')?text('contributors','e.g. a translator or illustrator'):''}
+${on('owned')?`<div class="meta cfseg"><span>Owned</span><div class="moods seg">${[['yes','Yes'],['no','No']].map(([v,l])=>`<button data-act="col:owned" data-val="${v}" class="${it.owned===v?'on':''}" aria-pressed="${it.owned===v}">${l}</button>`).join('')}</div></div>`:''}
 ${on('source')?`<label class="meta cwide">Link <input data-colf="source" value="${esc(it.source)}" placeholder="https://…" inputmode="url"></label>`:''}
 ${on('genres')?`<div class="meta cwide">Genres<div class="pval" style="margin-top:4px">${it.genres.map((g,i)=>`<span class="chip">${esc(g)}<button class="cx" data-act="col:gdel" data-i="${i}" aria-label="Remove ${esc(g)}">×</button></span>`).join('')}<input class="pinp" id="colgen" placeholder="${it.genres.length?'Add genre':'Add genres (Enter or comma)'}" aria-label="Add a genre"></div></div>`:''}
 </div>`;
@@ -4930,13 +4940,72 @@ ${on('genres')?`<div class="meta cwide">Genres<div class="pval" style="margin-to
 ${coverPanel()}<div class="cdetail cd-${esc(it.type)}${wide?' cside':''}" style="--tc:${t.color}"><div><div class="cbig${it.cover&&on('cover')?' hasc':''}">${cimg(it,1)}</div>${on('cover')?`<div class="row" style="justify-content:center"><button class="g" data-act="col:alts">${CALT&&CALT.k===it.k?'Hide covers':it.cover?'Change cover':'Add cover'}</button>${it.cover?'<button class="x" data-act="col:nocover">Remove</button>':''}</div>`:''}${wide?fieldsH:''}</div><div class="cinfo">
 <textarea class="ntitle ctitle" data-colf="title" rows="1" aria-label="Title" spellcheck="false">${esc(it.title)}</textarea><button class="cfavbig ${it.fav?'on':''}" data-act="col:fav" data-k="${esc(it.k)}" aria-pressed="${it.fav}" title="${it.fav?'Remove from favorites':'Add to favorites'}">${heartIco(it.fav)}${it.fav?'Favorite':'Add to favorites'}</button>
 ${wide?'':fieldsH}
-${L('Status')}<div class="moods seg">${CSTAT.map((s,i)=>`<button data-act="col:status" data-val="${s}" class="${it.status===s?'on':''}">${t.st[i]}</button>`).join('')}</div>
+${L('Status')}<div class="row cstrow" style="margin:0;gap:8px;flex-wrap:wrap"><div class="moods seg">${CSTAT.map((s,i)=>`<button data-act="col:status" data-val="${s}" class="${it.status===s?'on':''}">${t.st[i]}</button>`).join('')}</div>${it.status==='doing'?`<button class="g cpause${it.paused?' on':''}" data-act="col:paused" aria-pressed="${it.paused}" title="Paused: started but put aside for now">${lineIco('M8 5v14M16 5v14')}${it.paused?'Paused':'Pause'}</button>`:''}</div>
 ${on('rating')?L('Your rating')+stars(it.rating,1):''}
 ${on('dates')?`<div class="row"><label class="meta lab">Started <input type="date" data-colf="started" value="${esc(it.started)}"></label><label class="meta lab">Finished <input type="date" data-colf="finished" value="${esc(it.finished)}"></label></div>`:''}
-${it.type==='series'?szDetail(it):''}${it.type==='game'&&it.raId?raDetail(it):''}${it.type==='game'&&it.smId?smDetail(it):''}
+${it.type==='book'&&on('reading')?bookReading(it):''}${it.type==='series'?szDetail(it):''}${it.type==='game'&&it.raId?raDetail(it):''}${it.type==='game'&&it.smId?smDetail(it):''}
 ${on('notes')?L('Notes')+`<textarea data-colf="body" class="cnotes" placeholder="Your thoughts, quotes, where you left off…">${esc(it.body)}</textarea>`:''}
 ${(qs=>`${L('Quotes and highlights')}${qs.map(x=>quoteCard(x,0)).join('')}<div class="qadd"><textarea id="qnew" placeholder="Add a quote or a moment you want to remember…" rows="2"></textarea><div class="row" style="margin:6px 0 0"><input id="qat" placeholder="${it.type==='book'?'Page (e.g. p. 42)':'Time or episode (e.g. 1:12:05)'}" style="flex:0 0 220px"><button class="g" data-act="col:quoteAdd">${lineIco('M12 5v14M5 12h14')}Add quote</button></div></div>`)(quotesRead().filter(x=>x.k===it.k))}
 <p class="meta">Added ${it.added?fmt(it.added):''}${on('source')&&/^https?:\/\//.test(it.source)?` · <button class="x" data-act="col:link" data-val="${esc(it.source)}" style="margin-left:-6px">Open on ${esc(hostOf(it.source))} ${sym('arrow-square-out')}</button>`:''}</p></div></div>`}
+/* A book's reading details (as StoryGraph keeps them): moods, pace, plot or character driven, the characters, content
+   warnings, tags, and each time it was read. Shown when the book has any of them. */
+const bkYN=v=>({yes:'Yes',no:'No','n/a':'Not sure','a mix':'A mix',plot:'Plot',character:'Character'})[String(v).toLowerCase()]||v;
+function bookReading(it){const rows=[['Moods',(it.moods||[]).map(m=>`<span class="chip" data-notr>${esc(m)}</span>`).join('')],['Pace',esc(it.pace)],['Plot or character driven',esc(bkYN(it.driven))],['Strong character development',esc(bkYN(it.charDev))],['Loveable characters',esc(bkYN(it.lovable))],['Diverse cast of characters',esc(bkYN(it.diverse))],['Flawed main characters',esc(bkYN(it.flawed))],
+  ['Content warnings',(it.warnings||[]).map(m=>`<span class="chip" data-notr>${esc(m)}</span>`).join('')+(it.warnDesc?`<span class="meta" data-notr>${esc(it.warnDesc)}</span>`:'')],['Tags',(it.tags||[]).map(m=>`<span class="chip" data-notr>${esc(m)}</span>`).join('')],
+  ['Times read',it.reads?String(it.reads):''],['When',esc(String(it.readDates||'').split(/,\s*/).filter(Boolean).map(r=>r.split('-').map(x=>x.replace(/\//g,'-')).filter((x,i,a)=>i===0||x!==a[0]).join(' → ')).join(' · '))]].filter(r=>r[1]);
+ if(!rows.length)return '';
+ return `${L('Reading')}<dl class="bkread2">${rows.map(([l,v])=>`<dt>${l}</dt><dd>${v}</dd>`).join('')}</dl>`}
+/* Import from StoryGraph: its "Export your data" .csv (Manage account → Export StoryGraph library). Every row becomes a
+   book in Collections, or updates the same book (same ISBN, or same title and author) if it's already there: status
+   (Paused is kept as In progress + paused), half-star ratings, the dates of each read, how many times, format,
+   ISBN, translators, owned, moods, pace, the character questions, content warnings, tags, and the review as the
+   book's notes. Afterwards covers, years, genres and page counts are filled in from Open Library. */
+function csvRows(t){const rows=[];let row=[],f='',q=false;t=t.replace(/^﻿/,'');
+ for(let i=0;i<t.length;i++){const c=t[i];
+  if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);f='';if(row.some(x=>x!==''))rows.push(row);row=[]}else f+=c}
+ row.push(f);if(row.some(x=>x!==''))rows.push(row);return rows}
+const sgDate=d=>String(d||'').trim().replace(/\//g,'-');
+const sgText=h=>{const d=document.createElement('div');d.innerHTML=String(h||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(p|div)>/gi,'\n');return d.textContent.replace(/ /g,' ').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim()};
+const sgList=v=>String(v||'').split(/,\s*/).map(x=>x.trim()).filter(x=>x&&x!=='""');
+const sgYN=v=>{v=String(v||'').trim();return /^(yes|no)$/i.test(v)?v.toLowerCase():/^n\/a$/i.test(v)?'n/a':v.toLowerCase()==='a mix'?'a mix':/^(plot|character)$/i.test(v)?v.toLowerCase():''};
+function sgImport(text){const rows=csvRows(text);if(rows.length<2){toast('That file has no books in it');return}
+ const H=rows[0].map(h=>h.trim()),col=n=>H.indexOf(n);if(col('Title')<0||col('Read Status')<0){toast('That doesn’t look like a StoryGraph export');return}
+ const g=(r,n)=>{const i=col(n);return i<0?'':String(r[i]||'').trim()};
+ const books=colKeys().map(colRead).filter(x=>x.type==='book'),byIsbn={},byTitle={};books.forEach(b=>{if(b.isbn)byIsbn[b.isbn.replace(/\D/g,'')]=b;byTitle[fold(b.title)+'|'+fold(b.creator.split(',')[0]||'')]=b});
+ let added=0,updated=0;const done=[];
+ for(const r of rows.slice(1)){const title=g(r,'Title').replace(/\s+/g,' ').trim();if(!title)continue;
+  const authors=g(r,'Authors'),isbn=g(r,'ISBN/UID').replace(/[^\dXx]/g,'').length>=10?g(r,'ISBN/UID').trim():'',st=g(r,'Read Status').toLowerCase();
+  const status={'to-read':'want','currently-reading':'doing','read':'done','did-not-finish':'dropped','paused':'doing'}[st]||'want';
+  // the most recent read: its start and end
+  const reads=g(r,'Dates Read').split(/,\s*/).filter(Boolean).map(x=>x.split('-').map(sgDate)).sort((a,b)=>(a[a.length-1]||'').localeCompare(b[b.length-1]||''));const last=reads[reads.length-1]||[];
+  const rate=parseFloat(g(r,'Star Rating'));
+  const it=byIsbn[isbn.replace(/\D/g,'')]||byTitle[fold(title)+'|'+fold(authors.split(',')[0]||'')]||null,base=it||{type:'book',title,creator:'',year:'',genres:[],cover:'',length:'',source:'',added:sgDate(g(r,'Date Added'))||TD(),started:'',finished:'',body:'',order:0};
+  const n={...base,title:it?base.title:title,creator:base.creator||authors,status,paused:st==='paused',
+   rating:rate>0?Math.round(rate*2)/2:base.rating||0,started:last.length>1?last[0]:status==='done'?(last[0]||base.started):base.started,finished:status==='done'?(last[last.length-1]||sgDate(g(r,'Last Date Read'))||base.finished):base.finished,
+   isbn:isbn||base.isbn||'',format:({hardcover:'Hardcover',paperback:'Paperback',digital:'Ebook',audio:'Audiobook'})[g(r,'Format').toLowerCase()]||g(r,'Format')||base.format||'',
+   contributors:g(r,'Contributors')||base.contributors||'',owned:/^yes$/i.test(g(r,'Owned?'))?'yes':/^no$/i.test(g(r,'Owned?'))?'no':base.owned||'',
+   reads:+g(r,'Read Count')||base.reads||0,readDates:g(r,'Dates Read')||base.readDates||'',moods:sgList(g(r,'Moods')),pace:g(r,'Pace'),driven:sgYN(g(r,'Character- or Plot-Driven?')),
+   charDev:sgYN(g(r,'Strong Character Development?')),lovable:sgYN(g(r,'Loveable Characters?')),diverse:sgYN(g(r,'Diverse Characters?')),flawed:sgYN(g(r,'Flawed Characters?')),
+   warnings:sgList(g(r,'Content Warnings')),warnDesc:sgText(g(r,'Content Warning Description')),tags:sgList(g(r,'Tags'))};
+  const rev=sgText(g(r,'Review'));if(rev&&!String(n.body||'').includes(rev))n.body=(n.body?n.body.replace(/\s+$/,'')+'\n\n':'')+rev;
+  if(it){n.k=it.k;updated++}else{delete n.k;added++}
+  colPut(n);done.push(n)}
+ save();render();toast(`StoryGraph: ${added} book${added===1?'':'s'} added, ${updated} updated`);sgEnrich(done.filter(b=>!b.cover||!b.year))}
+// covers, years, genres and pages from Open Library, a few at a time
+let sgQ=[],sgRun=0,sgTot=0,sgDone=0;
+function sgEnrich(list){const add=list.map(b=>b.k).filter(k=>!sgQ.includes(k));sgQ.push(...add);sgTot+=add.length;for(let i=sgRun;i<3;i++)sgOne()}
+async function sgOne(){const k=sgQ.shift();if(!k){if(!sgRun&&sgTot){toast(`Covers and details added for ${sgDone} book${sgDone===1?'':'s'}`);sgTot=0;sgDone=0}return}sgRun++;
+ try{const b=FS[k]&&colRead(k);if(!b)return;const isb=b.isbn.replace(/[^\dXx]/g,'');
+  const q=isb.length>=10?`isbn=${isb}`:`title=${encodeURIComponent(b.title.replace(/[:(].*$/,''))}${b.creator?'&author='+encodeURIComponent(b.creator.split(',')[0]):''}`;
+  const d=(await getJSON(`https://openlibrary.org/search.json?${q}&limit=1&fields=key,first_publish_year,subject,number_of_pages_median,cover_i`)).docs[0];if(!d)return;
+  const cur=colRead(k);if(!cur.year&&d.first_publish_year)cur.year=String(d.first_publish_year);if(!cur.genres.length&&d.subject)cur.genres=d.subject.filter(x=>x.length<26&&!/[()\d:]|review|nyt|best|award|series|translation|lending|protected|accessible|large type|library|syllabus|reading level|juvenile|general|readers/i.test(x)&&!/^[a-z]/.test(x)).slice(0,3);
+  if(!cur.length&&d.number_of_pages_median)cur.length=d.number_of_pages_median+' pages';if(!cur.source&&d.key)cur.source='https://openlibrary.org'+d.key;
+  if(!cur.cover&&d.cover_i){const u=`https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg`;let c=u;if(TAURI)try{const nm=await saveCover(u);if(nm)c=nm}catch(e){}cur.cover=c}
+  colPut(cur);save();sgDone++;if(view==='collections')rerenderKeep()}
+ catch(e){}finally{sgRun--;sgOne()}}
+document.addEventListener('change',e=>{if(!e.target.dataset||e.target.dataset.sgfile===undefined)return;const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;f.text().then(sgImport).catch(err=>toast('Couldn’t read that file: '+err))});
+const sgImportBtn=()=>`<label class="g sgimp">${lineIco('M12 4v11M7 10l5 5 5-5M5 20h14')}Import from StoryGraph<input type="file" accept=".csv,text/csv" hidden data-sgfile></label>`;
 // Wide enough for the details to go under the cover (Collections item page)
 const colWide=()=>innerWidth>=1100;let colWideWas=colWide();
 window.addEventListener('resize',()=>{const w=colWide();if(w===colWideWas)return;colWideWas=w;if(view==='collections'&&colSel){colFlush();rerenderKeep()}});
@@ -4969,7 +5038,7 @@ function colAct(a,b){colFlush();const v=b.dataset.val;if(a==='back'||a==='open'|
  else if(a==='sugNext'){colSug++}
  else if(a==='sugStart'){const it=FS[b.dataset.k]&&colRead(b.dataset.k);if(it){colSetStatus(it,'doing');colPut(it);toast(`${it.title} · ${statLabel(it.type,'doing')}`)}}
  else if(a==='status'&&CD){colSetStatus(CD,v);colPut(CD)}
- else if(a==='rate'&&CD){CD.rating=CD.rating===+v?0:+v;rateDone(CD);colPut(CD)}
+ else if(a==='rate'&&CD){const r=+v;CD.rating=CD.rating===r?r-.5:CD.rating===r-.5?0:r;rateDone(CD);colPut(CD)}
  else if(a==='del'&&CD){colConfirmDel(CD.k);return}
  else if(a==='link'){openLink(v);return}
  else if(a==='cover'&&CD){pickCover(CD);return}
@@ -4982,6 +5051,8 @@ function colAct(a,b){colFlush();const v=b.dataset.val;if(a==='back'||a==='open'|
  else if(a==='szAll'&&CD){const {t,w}=szProg(CD);if(w===t){CD.sw=[]}else{CD.sw=[...Array(t)].map((_,i)=>i+1);if(CD.status!=='done'){colSetStatus(CD,'done');toast(statLabel(CD.type,'done'))}}colPut(CD)}
  else if(a==='szN'&&CD){CD.sTot=Math.max(0,Math.min(99,(CD.sTot||0)+(+v)));CD.sw=(CD.sw||[]).filter(n=>n<=CD.sTot);colPut(CD)}
  else if(a==='dl'&&CD){CD.downloaded=CD.downloaded===v?'':v;colPut(CD)}
+ else if(a==='owned'&&CD){CD.owned=CD.owned===v?'':v;colPut(CD)}
+ else if(a==='paused'&&CD){CD.paused=!CD.paused;colPut(CD)}
  else if(a==='fld'){const tp=b.dataset.type,id=b.dataset.id,cur=fieldsFor(tp).filter(f=>fieldOn(tp,f.id)).map(f=>f.id);CFG.colFields={...CFG.colFields,[tp]:cur.includes(id)?cur.filter(x=>x!==id):[...cur,id]};saveCfg()}
  else if(a==='fldReset'){CFG.colFields={};saveCfg()}
  else if(a==='gdel'&&CD){CD.genres.splice(+b.dataset.i,1);colPut(CD)}

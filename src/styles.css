@@ -3334,3 +3334,12 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 
 /* Home's clock title */
 .hclock{font-variant-numeric:tabular-nums;letter-spacing:.01em}
+
+/* Collections → a book: half stars, Paused, and the reading details */
+.star.half{background:linear-gradient(90deg,#e3b341 50%,color-mix(in srgb,var(--mut) 45%,transparent) 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.cpause{display:inline-flex;align-items:center;gap:6px}.cpause svg{width:14px;height:14px}.cpause.on{color:var(--ac);border-color:var(--ac)}
+.bkread2{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:4px 0 14px;font-size:14px}
+.bkread2 dt{color:var(--mut)}.bkread2 dd{margin:0;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.bkread2 .chip{font-size:12px;padding:2px 9px;border:1px solid var(--line);border-radius:999px}
+.sgimp{cursor:pointer;display:inline-flex;align-items:center;gap:6px}.sgimp svg{width:15px;height:15px}
+@media (max-width:560px){.bkread2{grid-template-columns:1fr}.bkread2 dt{margin-top:6px}}
