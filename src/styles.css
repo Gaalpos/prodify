@@ -3283,3 +3283,18 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .musec .muart .musplay{right:0;bottom:0;width:32px;height:32px}
 @media (hover:none){.musec .musplay{opacity:1;transform:none}}
 .musec .muart .muav{overflow:visible}.musec .muart .muav img{border-radius:50%}
+
+/* Home → music cards: 6 covers, 3 by 2 */
+.mcgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,150px));gap:12px 10px}
+.mccard .musit .mucov{position:relative}
+.musit .musplay{all:unset;box-sizing:border-box;cursor:pointer;position:absolute;right:8px;bottom:8px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--ac);color:var(--onac);opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s,filter .15s;box-shadow:0 4px 12px rgba(0,0,0,.3)}.musit .musplay:hover{filter:brightness(1.1)}.musit:hover .musplay,.musit:focus-within .musplay{opacity:1;transform:none}
+@media (hover:none){.musit .musplay{opacity:1;transform:none}}
+
+/* Home → Music in the cover's colors: a deep shade of the cover's main color, white text and controls */
+.muhome.mutint{background:linear-gradient(135deg,color-mix(in srgb,var(--mucc) 72%,#000),color-mix(in srgb,var(--mucc) 38%,#000))!important;border-color:color-mix(in srgb,var(--mucc) 45%,#000)!important;color:#fff;transition:background .4s}
+.muhome.mutint h2,.muhome.mutint .mutx b{color:#fff}.muhome.mutint .meta,.muhome.mutint .mutime{color:rgba(255,255,255,.78)}
+.muhome.mutint .h2i .sym{color:#fff}
+.muhome.mutint .x{color:#fff;border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.08)}
+.muhome.mutint .mpbtn{background:#fff;color:color-mix(in srgb,var(--mucc) 70%,#000)}.muhome.mutint .mpbtn.mpghost{background:none;color:#fff}.muhome.mutint .mpbtn.mpghost:hover{background:rgba(255,255,255,.14)}
+.muhome.mutint .muprog{background:rgba(255,255,255,.25)}.muhome.mutint .muprog i{background:#fff}
+.muhome.mutint .mulk{color:rgba(255,255,255,.8)}.muhome.mutint .mulk.on{color:#fff}
