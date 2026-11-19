@@ -5986,7 +5986,7 @@ else if(a==='muSugScroll'){const g=b.closest('section')&&b.closest('section').qu
 else if(a==='muSugPick'){MSPICK=!MSPICK;rerenderKeep();return}
 else if(a==='muPickPin'){const it=MSPICKROWS[+b.dataset.i];if(it)muPinT(it);return}
 else if(a==='muPlPin'){const p=(MU.nv.lists||[]).find(x=>x.id===b.dataset.val);if(p)muPinT({src:'nv',kind:'playlist',id:p.id,name:p.name||'',artist:`${p.songCount||0} songs`,cover:p.coverArt||''});return}
-else if(a==='muSugNew'){MSUG=null;muSugLoad();rerenderKeep();return}
+else if(a==='muSugNew'){/* the current picks stay until the new ones arrive, so the card (and Home's layout) doesn't jump */muSugLoad();const bt=b;bt.classList.add('spin');bt.disabled=true;return}
 else if(a==='muSugPlay'){const it=MSUGROWS[+b.dataset.i];if(it)muSugPlay(it);return}
 else if(a==='muSugPin'){const it=MSUGROWS[+b.dataset.i];if(it)muPinT(it);return}
 else if(a==='muPinPage'){const d=b.dataset,cov=d.src==='nv'?(MU.nv.album&&MU.nv.album.info&&MU.nv.album.info.coverArt)||(MU.nv.pl&&MU.nv.pl.info&&MU.nv.pl.info.coverArt)||'':'';muPinT({src:d.src,kind:d.kind,id:d.val,name:d.name,artist:d.artist,cover:cov});return}
