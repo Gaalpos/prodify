@@ -999,12 +999,38 @@ const hcAttrs=(a,id)=>{const c=hcColor(id),cl=[homeEdit?'dragcard':'',hcOwn(id)?
 // Shortcuts card (Home): the sections as square tiles, like the Grid sidebar. Edit picks which ones show (CFG.homeShort)
 // and lets you drag them into order.
 let shEdit=false;
-const shAll=()=>visTabs().map(t=>t[0]).filter(id=>id!=='today');
-const shPicks=()=>{const ok=shAll();return CFG.homeShort?CFG.homeShort.filter(id=>ok.includes(id)):ok};
-function shortCard(){const pk=shPicks(),ids=shEdit?[...pk,...shAll().filter(id=>!pk.includes(id))]:pk,cnt=CFG.navCounts!==false;
- return `<section class="shcard"><div class="head" style="margin:0 0 10px"><h2 class="h2i" style="margin:0">${uiIco('squares-four','▦')}Shortcuts</h2><button class="${shEdit?'b':'x'}" data-act="shEdit" aria-pressed="${shEdit}">${shEdit?'Done':'Edit'}</button></div>
-${shEdit?'<p class="meta" style="margin:-4px 0 10px">Tap to show or hide a section. Drag to change the order.</p>':''}${ids.length?`<div class="shgrid">${ids.map(id=>{const on=pk.includes(id),c=cnt&&!shEdit?navCount(id):'',lab=(TABS.find(t=>t[0]===id)||[0,id])[1];
-  return `<button class="shtile ${shEdit&&!on?'off':''}" ${shEdit?`data-act="shPick" aria-pressed="${on}"`:`data-act="nav"`} data-v="${id}" ${on&&(shEdit||homeEdit)?`data-dnd="short" data-id="${id}"`:''} style="--tc:${vivid(secColor(id))}" title="${esc(lab)}"><span class="shico">${icoHTML(id)}${c!==''&&+c?`<span class="shnc">${c}</span>`:''}${shEdit?`<span class="mschk">${on?lineIco('M5 12.5l4.5 4.5L19 7'):''}</span>`:''}</span><span class="shl">${esc(lab)}</span></button>`}).join('')}</div>`:'<p class="empty">No shortcuts. Click Edit to pick some.</p>'}</section>`}
+/* Shortcuts can also go to a place inside a section ("section:place"): Series or Books in Collections, PDFs or
+   Wikipedia in Storage, a task list, Emotions in Journal, Gym in Health, Navidrome in Music… Edit lists them under
+   their section. */
+function shSubs(v){const S=[];
+ if(v==='collections')ctypesOrdered().forEach(t=>S.push([t.id,t.label,t.sym,t.emoji,t.color]));
+ if(v==='files')[['links','Links','link','🔗','#4a8fd9'],['images','Images','image','🖼️','#c9629b'],['pdfs','PDFs','file-pdf','📄','#d4605a'],['files','Files','folder-open','🗂️','#7a8794'],['wiki','Wikipedia','book-open','📖','#8a8f98'],['books','Books','books','📚','#b0794a']].forEach(x=>S.push(x));
+ if(v==='notes')[['categories','Categories','squares-four','🗂️','#6f7fb0'],['tags','Tags','tag','🏷️','#5fa57f'],['templates','Templates','copy','📋','#9a7fd0']].forEach(x=>S.push(x));
+ if(v==='journal')[['entries','Entries','notebook','📓','#9a5fa0'],['emotions','Emotions','heart','💗','#e0566f'],['questions','Questions','question','❓','#e07a3f']].forEach(x=>S.push(x));
+ if(v==='health')[['gym','Gym','barbell','🏋️','#4f9d7c'],['meditation','Meditation','flower-lotus','🧘','#9a7fd0'],['body','Body','person','🧍','#e0566f']].forEach(x=>S.push(x));
+ if(v==='music')muPages().forEach(p=>S.push(p.slice(0,5)));
+ if(v==='tasks')userLists().forEach(l=>S.push(['list.'+l.id,l.name,l.icon&&SYM[l.icon]?l.icon:'list-checks','📋',l.color||secColor('tasks')]));
+ if(v==='calendar')[['month','Month','calendar-blank','🗓️','#3f9aa5'],['week','Week','calendar','📅','#3f9aa5'],['day','Day','calendar-check','📆','#3f9aa5']].forEach(x=>S.push(x));
+ return S}
+const shSecs=()=>visTabs().map(t=>t[0]).filter(id=>id!=='today');
+const shAll=()=>shSecs().flatMap(v=>[v,...shSubs(v).map(x=>v+':'+x[0])]);
+const shInfo=id=>{const [v,sb]=id.split(/:(.*)/);if(!sb)return {v,lab:(TABS.find(t=>t[0]===v)||[0,v])[1],ico:icoHTML(v),col:secColor(v)};const x=shSubs(v).find(y=>y[0]===sb)||[sb,sb,'square','▫️',secColor(v)];return {v,sb,lab:x[1],ico:uiIco(SYM[x[2]]?x[2]:'square',x[3]),col:x[4]||secColor(v),sec:(TABS.find(t=>t[0]===v)||[0,v])[1]}};
+// opens a shortcut: the section, then the place inside it
+function shGo(id){const {v,sb}=shInfo(id);flushNote();hq='';view=v;
+ if(sb){if(v==='collections'){colSel=null;CD=null;colAdd=false;colType=sb;colStat='';colQ=''}
+  else if(v==='files'){stTab=sb;stQ='';stFolder=null;if(sb==='wiki'){WP.read=null}if(sb==='books'){FB.read=null;FB.det=null}}
+  else if(v==='notes'){nmode=sb;edN=null;ND=null;selCat=null}else if(v==='journal'){jtab=sb}else if(v==='health'){hv=sb;wkSel=null;WK=null;exSel=null}
+  else if(v==='music'){MU.tab=sb;CFG.muTab=sb;MU.album=null;MU.artist=null}else if(v==='tasks'&&sb.startsWith('list.')){curList=sb.slice(5);edL=false}else if(v==='calendar'){CFG.calView=sb;saveCfg()}}
+ else secHome(v);
+ window.scrollTo(0,0);render()}
+const shPicks=()=>{const ok=shAll();return CFG.homeShort?CFG.homeShort.filter(id=>ok.includes(id)):shSecs()};
+function shortCard(){const pk=shPicks(),cnt=CFG.navCounts!==false;
+ const tile=(id,on)=>{const x=shInfo(id),c=cnt&&!shEdit&&!x.sb?navCount(id):'';return `<button class="shtile ${shEdit&&!on?'off':''}${x.sb?' shsub':''}" ${shEdit?`data-act="shPick" aria-pressed="${on}"`:`data-act="shGo"`} data-v="${esc(id)}" ${on&&(shEdit||homeEdit)?`data-dnd="short" data-id="${esc(id)}"`:''} style="--tc:${vivid(x.col)}" title="${esc(x.sb?x.sec+' · '+x.lab:x.lab)}"><span class="shico">${x.ico}${c!==''&&+c?`<span class="shnc">${c}</span>`:''}${shEdit?`<span class="mschk">${on?lineIco('M5 12.5l4.5 4.5L19 7'):''}</span>`:''}</span><span class="shl" data-notr>${esc(x.lab)}</span>${x.sb?`<span class="shsec">${esc(x.sec)}</span>`:''}</button>`};
+ const head=`<div class="head" style="margin:0 0 10px"><h2 class="h2i" style="margin:0">${uiIco('squares-four','▦')}Shortcuts</h2><button class="${shEdit?'b':'x'}" data-act="shEdit" aria-pressed="${shEdit}">${shEdit?'Done':'Edit'}</button></div>`;
+ if(!shEdit)return `<section class="shcard">${head}${pk.length?`<div class="shgrid">${pk.map(id=>tile(id,true)).join('')}</div>`:'<p class="empty">No shortcuts. Click Edit to pick some.</p>'}</section>`;
+ // editing: what's on the card (drag to reorder), then every section with its places
+ const groups=shSecs().map(v=>{const ids=[v,...shSubs(v).map(x=>v+':'+x[0])].filter(id=>!pk.includes(id));return ids.length?`<p class="shglab">${esc((TABS.find(t=>t[0]===v)||[0,v])[1])}</p><div class="shgrid">${ids.map(id=>tile(id,false)).join('')}</div>`:''}).join('');
+ return `<section class="shcard">${head}<p class="meta" style="margin:-4px 0 10px">Tap to add or remove a shortcut. Drag the ones on the card to change their order.</p>${pk.length?`<div class="shgrid">${pk.map(id=>tile(id,true)).join('')}</div>`:''}${groups?`<div class="shmore">${groups}</div>`:''}</section>`}
 const homeDefs=()=>[...HOME_DEF,...(CFG.colCards||[]).map(c=>['cc:'+c.id,ccTitle(c),'collections']),...(CFG.muCards||[]).map(c=>['mc:'+c.id,mcTitle(c),'music']),...(CFG.taskCards||[]).map(c=>['tc:'+c.id,tcTitle(c),'tasks'])];
 // The collection card editor: ccEd = {id (null for a new card), title, type, status, fav, sort, limit}.
 let ccEd=null;
@@ -5616,6 +5642,7 @@ else if(a==='mirPick'){TAURI.invoke('pick_folder',{title:'Choose a backup folder
 else if(a==='mirNow'){mirReset();toast('Copying to the backup folder…');return}
 else if(a==='mirOff'){CFG.mirDir='';saveCfg();clearTimeout(mirTimer);mirErr='';toast('Backup folder turned off · its files are left as they are')}
 else if(a==='shEdit')shEdit=!shEdit;
+else if(a==='shGo'){shGo(b.dataset.v);return}
 else if(a==='shPick'){const id=b.dataset.v,pk=shPicks();CFG.homeShort=pk.includes(id)?pk.filter(x=>x!==id):[...pk,id];saveCfg()}
 else if(a==='mMore')mSheet=mSheet?null:'more';
 else if(a==='mEditOpen')mSheet='edit';

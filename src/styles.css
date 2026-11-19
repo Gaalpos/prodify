@@ -3343,3 +3343,9 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .bkread2 .chip{font-size:12px;padding:2px 9px;border:1px solid var(--line);border-radius:999px}
 .sgimp{cursor:pointer;display:inline-flex;align-items:center;gap:6px}.sgimp svg{width:15px;height:15px}
 @media (max-width:560px){.bkread2{grid-template-columns:1fr}.bkread2 dt{margin-top:6px}}
+
+/* Shortcuts: places inside sections, and the edit list grouped by section */
+.shtile.shsub .shl{line-height:1.2}.shsec{display:block;font-size:10.5px;color:var(--mut);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.shmore{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+.shglab{margin:12px 0 6px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}.shmore .shglab:first-child{margin-top:0}
+.shmore .shsec{display:none}
