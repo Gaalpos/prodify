@@ -1871,7 +1871,7 @@ V.music=()=>{const n=mpRadioNow();
 <div class="mstations">${STATIONS.map(([id,l,d])=>`<button class="mst radst ${CFG.radio===id?'on':''}" data-station="${id}" data-act="radPick" data-val="${id}" aria-pressed="${CFG.radio===id}"><img src="${stArt(id)}" alt="" loading="lazy"><span><b>${l}</b><span>${d}</span></span><span class="mstbadge">${CFG.radio===id?(SND.on?'Playing':'Selected'):'Play'}</span></button>`).join('')}</div><p class="meta radnow" data-notr></p></section>`;
  const amb=`<section class="sndwrap"><h2>Ambient sounds</h2><p class="meta" style="margin:-4px 0 12px">Mix as many as you like, each with its own volume. They play together with the radio.</p><div class="sndgrid mgrid">${SNDS.map(([id,l,ic,em,,by])=>{const v=sndVol(id);return `<div class="sndt ${v>0?'on':''}" data-sndt="${id}"><button class="sndb" data-act="sndPick" data-val="${id}" aria-pressed="${v>0}" title="Recording by ${esc(by)} on Freesound (public domain)">${uiIco(ic,em)}<span>${l}</span></button><input type="range" min="0" max="100" value="${Math.round(v*100)}" data-snd="${id}" aria-label="${l} volume"></div>`}).join('')}</div></section>`;
  const pg=muPages();if(!pg.some(x=>x[0]===MU.tab))MU.tab=(pg[0]||[''])[0];
- return `<h1>Music</h1><p class="sub">Your songs, radio and ambient sounds, playing while you use the rest of the app. Control them from the mini player.</p>${pg.length>1?`<div class="sttabs">${tileBar('muTab',MU.tab,pg)}</div>`:''}${!pg.length?'<section><p class="empty">Radio, your files and Navidrome are all turned off. Turn one on in Settings → Notes, journal and more → Music.</p></section>':MU.tab==='radio'?hero+radio+amb+muRadioHint:muSection()}`};
+ return `<h1>Music</h1><p class="sub">Your songs, radio and ambient sounds, playing while you use the rest of the app. Control them from the mini player.</p>${pg.length>1?`<div class="sttabs">${tileBar('muTab',MU.tab,pg)}</div>`:''}${!pg.length?'<section><p class="empty">Radio, your files and Navidrome are all turned off. Turn one on in Settings → Notes, journal and more → Music.</p></section>':MU.tab==='radio'?hero+radio+amb+muRadioHint:MU.tab==='stats'?muStatsView():muSection()}`};
 const muRadioHint=`
 <p class="meta sndhint">Needs an internet connection. Ambient recordings are public domain, from <a href="https://freesound.org" data-act="olink" data-v="https://freesound.org">Freesound</a>. Music by <a href="https://somafm.com" data-act="olink" data-v="https://somafm.com">SomaFM</a>, listener-supported radio: <a href="https://somafm.com/support/" data-act="olink" data-v="https://somafm.com/support/">support them</a>.</p>`;
 /* ---------- Your music (Music section): local files and Navidrome ----------
@@ -1887,7 +1887,7 @@ const MUEXT=/\.(mp3|flac|ogg|oga|opus|m4a|aac|wav|webm)$/i;
 const nvFresh=()=>({allAlbums:null,rstar:new Set(),albums:null,busy:false,err:'',album:null,res:null,sq:'',kind:'newest',star:new Set(),astar:new Set(),starred:null,starring:false,lists:null,pl:null,artists:null,artist:null,songs:null});
 // Music's pages, each one can be turned off in Settings → Music
 const muOnR=()=>CFG.muRadio!==false,muOnL=()=>CFG.muLocal!==false,muOnN=()=>CFG.muNav!==false;
-const muPages=()=>[muOnR()&&['radio','Radio','radio','📻','#c9629b',''],muOnL()&&['local',TAURI?'This computer':'Your files','desktop','💻','#5b9bd5',''],muOnN()&&['nav','Navidrome','hard-drives','🗄️','#5fa57f','']].filter(Boolean);
+const muPages=()=>[muOnR()&&['radio','Radio','radio','📻','#c9629b',''],muOnL()&&['local',TAURI?'This computer':'Your files','desktop','💻','#5b9bd5',''],muOnN()&&['nav','Navidrome','hard-drives','🗄️','#5fa57f',''],(muOnL()||muOnN())&&['stats','Stats','chart-bar','📊','#9a7fd0','']].filter(Boolean);
 let MU={tab:CFG.muTab||'radio',nav:'albums',artist:null,q:'',tracks:null,scanning:false,err:'',web:[],queue:[],i:-1,a:null,playing:false,album:null,nv:nvFresh()};
 const muKey=()=>'prodify.music'+(typeof USUF==='string'?USUF:'');
 const muStore=()=>{try{return JSON.parse(store.get(muKey())||'{}')||{}}catch(e){return {}}};
@@ -1961,6 +1961,41 @@ async function nvLoad(){if(!nvOn()||MU.nv.busy)return;MU.nv.busy=true;MU.nv.err=
 async function nvAlbum(id){MU.nv.album={id,songs:null};muRR();window.scrollTo(0,0);try{const j=await nvCall('getAlbum',{id});MU.nv.album={id,info:j.album,songs:(j.album.song||[]).map(nvTrack)}}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.album=null}muRR()}
 async function nvSearch(q){q=String(q||'').trim();MU.nv.sq=q;if(!q){MU.nv.res=null;muRR();return}MU.nv.busy=true;muRR();
  try{const j=await nvCall('search3',{query:q,songCount:40,albumCount:20,artistCount:0});const r=j.searchResult3||{};MU.nv.res={albums:r.album||[],songs:(r.song||[]).map(nvTrack)}}catch(e){MU.nv.err=String(e&&e.message||e)}finally{MU.nv.busy=false;muRR()}}
+/* Music → Stats, from the listening history: time listened, plays, different songs and artists, a day-by-day (or
+   month-by-month) chart, your streak, and the songs, artists and albums you played most. Tap a song to play it. */
+let MUST=null,MUSTROWS=[];
+function muHist(){if(MUST&&MUST.len===(FS[MUHK]||'').length)return MUST.rows;const rows=[];
+ for(const ln of String(FS[MUHK]||'').split('\n')){const m=ln.match(/^- (\d{4}-\d\d-\d\d) (\d\d:\d\d) · (\d+) · (\w+) · (.*)$/);if(!m)continue;const p=m[5].split(' · ');rows.push({d:m[1],tm:m[2],sec:+m[3],src:m[4],id:p[0]||'',title:p[1]||'',artist:p[2]||'',album:p[3]||''})}
+ MUST={len:(FS[MUHK]||'').length,rows};return rows}
+const muDur=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.round((s%3600)/60);return h?`${h} h ${m} min`:`${m} min`};
+const muLD=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;// a local date, YYYY-MM-DD
+function muStatsView(){const all=muHist(),per=MU.sp||'30',today=TD();
+ const from=per==='all'?'0000':(d=>{d.setDate(d.getDate()-(+per-1));return muLD(d)})(new Date());
+ const L=all.filter(r=>r.d>=from),sec=L.reduce((a,r)=>a+r.sec,0);
+ const seg=`<div class="moods seg" role="group" aria-label="Period">${[['7','7 days'],['30','30 days'],['365','This year'],['all','All time']].map(([v,l])=>`<button class="${per===v?'on':''}" aria-pressed="${per===v}" data-act="muSP" data-val="${v}">${l}</button>`).join('')}</div>`;
+ if(!all.length)return `<section class="musec mustats"><div class="head" style="margin:0 0 12px"><h2 style="margin:0">Your listening</h2></div><p class="empty">Play some music and your stats show up here: how long you listened, and the songs, artists and albums you play most. A song counts after 30 seconds.</p></section>`;
+ const top=(key,by)=>{const m={};for(const r of L){const k=key(r);if(!k)continue;const x=m[k]||(m[k]={k,r,n:0,s:0});x.n++;x.s+=r.sec}return Object.values(m).sort((a,b)=>(by==='s'?b.s-a.s:b.n-a.n)||b.s-a.s)};
+ const songs=top(r=>r.src+'|'+r.id,'n'),artists=top(r=>r.artist,'s'),albums=top(r=>r.album?r.album+'\u0001'+r.artist:'','n');
+ // the chart: per day for 7 or 30 days, per month otherwise
+ const days=per==='7'||per==='30',bins=[];
+ if(days){for(let i=+per-1;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=muLD(d);bins.push({k,l:i===0?'Today':d.toLocaleDateString(LOC(),{weekday:+per===7?'short':undefined,day:'numeric'}),s:0})}}
+ else{const ms=[...new Set(L.map(r=>r.d.slice(0,7)))].sort();const f=per==='365'?(()=>{const o=[];const d=new Date();for(let i=11;i>=0;i--){const x=new Date(d.getFullYear(),d.getMonth()-i,1);o.push(muLD(x).slice(0,7))}return o})():ms;f.forEach(k=>bins.push({k,l:new Date(k+'-15').toLocaleDateString(LOC(),{month:'short',year:per==='all'?'2-digit':undefined}),s:0}))}
+ const bi=Object.fromEntries(bins.map((b,i)=>[b.k,i]));for(const r of L){const i=bi[days?r.d:r.d.slice(0,7)];if(i!=null)bins[i].s+=r.sec}const mx=Math.max(1,...bins.map(b=>b.s));
+ // streak: days in a row with music, up to today (or yesterday)
+ const dd=new Set(all.map(r=>r.d));let st=0;const c=new Date();if(!dd.has(today))c.setDate(c.getDate()-1);while(dd.has(muLD(c))){st++;c.setDate(c.getDate()-1)}
+ MUSTROWS=songs.slice(0,10).map(x=>x.r);const amx=Math.max(1,...artists.slice(0,8).map(x=>x.s));
+ const tile=(v,l)=>`<div class="mustile"><b>${v}</b><span class="meta">${l}</span></div>`;
+ return `<section class="musec mustats"><div class="head" style="margin:0 0 12px;align-items:center;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Your listening</h2>${seg}</div>
+<div class="mustiles">${tile(muDur(sec),'Listened')}${tile(L.length,'Plays')}${tile(songs.length,'Different songs')}${tile(artists.length,'Artists')}${tile(st+(st===1?' day':' days'),'Streak')}</div>
+${L.length?`<div class="muchart" role="img" aria-label="Time listened">${bins.map(b=>`<div class="mucb" title="${esc(b.l)}: ${muDur(b.s)}"><i style="height:${Math.round(b.s/mx*100)}%"></i><span>${bins.length<=12||bins.indexOf(b)%Math.ceil(bins.length/10)===0?esc(b.l):''}</span></div>`).join('')}</div>
+<div class="mustop"><div><h3>Top songs</h3><ol class="mutl">${songs.slice(0,10).map((x,i)=>`<li><button class="mutlr" data-act="muStatPlay" data-i="${i}"><span class="mutln">${i+1}</span><span class="mutx"><b data-notr>${esc(x.r.title)}</b><span class="meta" data-notr>${esc(x.r.artist)}</span></span><span class="meta">${x.n}×</span></button></li>`).join('')}</ol></div>
+<div><h3>Top artists</h3><ol class="mutl">${artists.slice(0,8).map((x,i)=>`<li class="mutla"><span class="mutln">${i+1}</span><span class="mutx"><b data-notr>${esc(x.k)}</b><span class="mubar2"><i style="width:${Math.round(x.s/amx*100)}%"></i></span></span><span class="meta">${muDur(x.s)}</span></li>`).join('')}</ol>
+<h3>Top albums</h3><ol class="mutl">${albums.slice(0,6).map((x,i)=>`<li class="mutla"><span class="mutln">${i+1}</span><span class="mutx"><b data-notr>${esc(x.r.album)}</b><span class="meta" data-notr>${esc(x.r.artist)}</span></span><span class="meta">${x.n}×</span></li>`).join('')}</ol></div></div>`:`<p class="empty">Nothing played in this period.</p>`}</section>`}
+// a song from the stats: from your files, or from Navidrome
+function muStatPlay(r){if(!r)return;let t=null;
+ if(r.src==='nv'){if(!nvOn()){toast('Connect Navidrome in Music to play it');return}t={src:'nv',id:r.id,title:r.title,artist:r.artist,album:r.album,url:nvUrl('stream',{id:r.id})}}
+ else t=[...(MU.tracks||[]),...MU.web].find(x=>x.id===r.id);
+ if(!t){toast('That song isn’t on this device');return}muPlayList([t],0,false);rerenderKeep()}
 /* Progress: a thin bar with the time, kept up to date while the song plays; click it to jump */
 const muProgHTML=()=>{const a=MU.a,d=a&&isFinite(a.duration)?a.duration:0,c=a?a.currentTime:0;return `<div class="muprogw"><div class="muprog" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(d)}" aria-valuenow="${Math.round(c)}"><i style="width:${d?c/d*100:0}%"></i></div><span class="meta mutime">${muFmt(c)||'0:00'} / ${muFmt(d)||'–'}</span></div>`};
 function muProg(){const a=MU.a;if(!a)return;const d=isFinite(a.duration)?a.duration:0,c=a.currentTime;document.querySelectorAll('.muprogw').forEach(w=>{const i=w.querySelector('i');if(i)i.style.width=(d?c/d*100:0)+'%';const t=w.querySelector('.mutime');if(t)t.textContent=`${muFmt(c)||'0:00'} / ${muFmt(d)||'–'}`;const p=w.querySelector('.muprog');if(p){p.setAttribute('aria-valuenow',Math.round(c));p.setAttribute('aria-valuemax',Math.round(d))}})}
@@ -1994,17 +2029,28 @@ document.addEventListener('drop',e=>{const r=e.target.closest&&e.target.closest(
 document.addEventListener('dragend',()=>{muDragI=-1;document.querySelectorAll('.muqrow.over,.muqrow.dragging').forEach(x=>x.classList.remove('over','dragging'))});
 // the shuffle and queue buttons beside the player's controls
 const muModeBtns=()=>`<button class="mpbtn mpghost mumode${MU.shuffle?' on':''}" data-act="muShufT" aria-pressed="${!!MU.shuffle}" aria-label="Shuffle" title="${MU.shuffle?'Shuffle is on · click for in order':'In order · click to shuffle'}">${uiIco('shuffle','🔀')}</button><button class="mpbtn mpghost mumode${MU.qOpen?' on':''}" data-act="muQT" aria-pressed="${!!MU.qOpen}" aria-label="Queue" title="Queue">${uiIco('queue','📃')}</button>`;
-function muStart(){const t=muCur();if(!t)return;if(MU.a){MU.a.pause();MU.a.removeAttribute('src');MU.a.load()}
+/* Listening history (music/history.md, synced like your other files): a song is logged once you've listened to 30
+   seconds of it (or half of a shorter one), with how long you listened. Navidrome also gets the play (scrobble). One
+   line per play: "- 2026-11-19 12:30 · 214 · nv · id · title · artist · album". */
+const MUHK='music/history.md';
+const muLogSafe=x=>String(x||'').replace(/·/g,'-').replace(/\s+/g,' ').trim();
+function muLogFlush(){const L=MU.lt;MU.lt=null;if(!L||!L.t)return;const dur=L.dur||0;if(!(L.sec>=30||(dur&&L.sec>=dur*.5&&L.sec>=8)))return;const t=L.t,d=new Date(L.at);
+ const line=`- ${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())} · ${Math.round(L.sec)} · ${t.src==='nv'?'nv':'local'} · ${muLogSafe(t.id)} · ${muLogSafe(t.title)} · ${muLogSafe(t.artist)} · ${muLogSafe(t.album)}`;
+ FS[MUHK]=(FS[MUHK]||'# Listening history\n\n')+line+'\n';save();MUST=null;
+ if(t.src==='nv')nvCall('scrobble',{id:t.id,submission:'true',time:L.at}).catch(()=>{})}
+addEventListener('beforeunload',()=>{try{muLogFlush()}catch(e){}});
+function muStart(){const t=muCur();if(!t)return;muLogFlush();if(MU.a){MU.a.pause();MU.a.removeAttribute('src');MU.a.load()}
  if(CFG.radio&&SND.radio)radioStop(true);
  const a=new Audio(t.url);a.volume=Math.min(1,curve(CFG.radioVol==null?.6:+CFG.radioVol)*curve(sndMaster())*1.25);MU.a=a;
- a.addEventListener('ended',()=>{if(MU.a===a)muNext(true)});a.addEventListener('timeupdate',()=>{if(MU.a===a)muProg()});a.addEventListener('loadedmetadata',()=>{if(MU.a===a)muProg()});a.addEventListener('error',()=>{if(MU.a!==a)return;MU.playing=false;toast(`Couldn’t play “${t.title}”`);muPaint()});
+ MU.lt={t,at:Date.now(),sec:0,last:0,dur:t.dur||0};
+ a.addEventListener('ended',()=>{if(MU.a===a){muLogFlush();muNext(true)}});a.addEventListener('timeupdate',()=>{if(MU.a!==a)return;muProg();const L=MU.lt;if(L&&L.t===t&&!a.paused){const dt=a.currentTime-L.last;if(dt>0&&dt<5)L.sec+=dt;L.last=a.currentTime;if(isFinite(a.duration))L.dur=a.duration}});a.addEventListener('seeked',()=>{if(MU.lt&&MU.a===a)MU.lt.last=a.currentTime});a.addEventListener('loadedmetadata',()=>{if(MU.a===a)muProg()});a.addEventListener('error',()=>{if(MU.a!==a)return;MU.playing=false;toast(`Couldn’t play “${t.title}”`);muPaint()});
  a.addEventListener('playing',()=>{if(MU.a===a){MU.playing=true;muPaint()}});a.addEventListener('pause',()=>{if(MU.a===a){MU.playing=false;muPaint()}});
  a.play().catch(()=>{});MU.playing=true;muPaint();muCardPaint('music');
  if(t.src==='nv')nvCall('scrobble',{id:t.id,submission:'false'}).catch(()=>{})}
 function muToggle(){if(!MU.a){if(muCur())muStart();return}if(MU.a.paused)MU.a.play().catch(()=>{});else MU.a.pause()}
 function muNext(auto){if(MU.i<MU.queue.length-1){MU.i++;muStart();muRR()}else if(!auto){MU.i=0;muStart()}else{MU.playing=false;muPaint()}}
 function muPrev(){if(MU.a&&MU.a.currentTime>4){MU.a.currentTime=0;return}if(MU.i>0){MU.i--;muStart();muRR()}}
-function muClose(){if(MU.a){MU.a.pause();MU.a.removeAttribute('src');MU.a.load()}MU.a=null;MU.queue=[];MU.orig=null;MU.i=-1;MU.qOpen=false;MU.playing=false;muPaint();if(view==='music')render()}
+function muClose(){muLogFlush();if(MU.a){MU.a.pause();MU.a.removeAttribute('src');MU.a.load()}MU.a=null;MU.queue=[];MU.orig=null;MU.i=-1;MU.qOpen=false;MU.playing=false;muPaint();if(view==='music')render()}
 function muPaint(){sndPaint();document.querySelectorAll('[data-mutrk]').forEach(r=>{const t=muCur(),on=!!t&&r.dataset.mutrk===t.src+'|'+t.id;r.classList.toggle('on',on);r.classList.toggle('playing',on&&MU.playing)});
  document.querySelectorAll('.muhero,.muhome').forEach(h=>{const t=muCur();if(!t)return;const b=h.querySelector('[data-act="muToggle"]');if(b)b.innerHTML=lineIco(MU.playing?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z');const x=h.querySelector('.mutt');if(x)x.textContent=t.title;const y=h.querySelector('.muta');if(y)y.textContent=[t.artist,t.album].filter(Boolean).join(' · ')})}
 const muArt=t=>t&&t.src==='nv'&&t.cover?`<img src="${esc(nvCover(t.cover,120))}" alt="">`:uiIco('music-notes','🎵');
@@ -6202,6 +6248,8 @@ else if(a==='muRescan'){MU.tracks=null;muScan();return}
 else if(a==='muAlbum'){MU.album=b.dataset.val||null;window.scrollTo(0,0)}
 else if(a==='muPlay'){const i=+b.dataset.i;if(MUROWS[i])muPlayList(MUROWS,i);rerenderKeep();return}
 else if(a==='muToggle'){muToggle();return}
+else if(a==='muSP'){MU.sp=b.dataset.val}
+else if(a==='muStatPlay'){muStatPlay(MUSTROWS[+b.dataset.i]);return}
 else if(a==='muShufT'){muShufT();return}
 else if(a==='muQT'){MU.qOpen=!MU.qOpen;muQRepaint();return}
 else if(a==='muQGo'){muQGo(+b.dataset.i);return}

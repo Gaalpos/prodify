@@ -3349,3 +3349,18 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .shmore{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
 .shglab{margin:12px 0 6px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}.shmore .shglab:first-child{margin-top:0}
 .shmore .shsec{display:none}
+
+/* Music → Stats */
+.mustiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:0 0 16px}
+.mustile{padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--sf)}.mustile b{display:block;font-size:20px;line-height:1.2}.mustile .meta{font-size:12px}
+.muchart{display:flex;align-items:flex-end;gap:3px;height:150px;padding:0 0 22px;margin:0 0 18px;border-bottom:1px solid var(--line)}
+.mucb{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;position:relative;min-width:0}
+.mucb i{display:block;width:100%;min-height:2px;border-radius:5px 5px 2px 2px;background:var(--pc,var(--ac));opacity:.85}.mucb:hover i{opacity:1}
+.mucb span{position:absolute;left:50%;bottom:-20px;transform:translateX(-50%);font-size:10.5px;color:var(--mut);white-space:nowrap}
+.mustop{display:grid;grid-template-columns:1fr 1fr;gap:24px}.mustop h3{margin:0 0 8px;font-size:15px}.mustop h3:not(:first-child){margin-top:18px}
+.mutl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.mutlr,.mutla{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:10px;width:100%}
+.mutlr{cursor:pointer}.mutlr:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.mutln{width:20px;text-align:right;color:var(--mut);font-size:12px;flex:none}.mutl .mutx{flex:1;min-width:0}.mutl .mutx b{font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mutl .meta{font-size:12px;flex:none}
+.mubar2{display:block;height:4px;border-radius:999px;background:color-mix(in srgb,var(--ink) 10%,transparent);margin-top:4px}.mubar2 i{display:block;height:100%;border-radius:inherit;background:var(--pc,var(--ac))}
+@media (max-width:760px){.mustop{grid-template-columns:1fr}}
