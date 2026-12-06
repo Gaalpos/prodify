@@ -3381,3 +3381,9 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .aboutl>span:nth-child(2){flex:1;min-width:0;display:flex;flex-direction:column}.aboutl .meta{font-size:12.5px}
 .aboutico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac);flex:none}.aboutico .sym{width:19px;height:19px}
 .aboutl>.sym:last-child{width:15px;height:15px;color:var(--mut)}
+
+/* Music → Playlists: the New playlist card */
+.munewcov{border:2px dashed color-mix(in srgb,var(--ink) 22%,transparent);background:transparent!important;box-shadow:none!important;color:var(--mut)}
+.munewpl:hover .munewcov{border-color:var(--ac);color:var(--ac)}.munewcov svg,.munewcov .sym{width:30%;height:30%}
+.munewpl.on{cursor:default}.munewpl input{width:100%;box-sizing:border-box;margin:4px 0 0;padding:6px 9px;font-size:13px}
+.munewpl .row .b,.munewpl .row .x{padding:5px 10px;font-size:12.5px}
