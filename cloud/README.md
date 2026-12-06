@@ -70,6 +70,14 @@ npm run release -- 1.18.3 \
   ../src-tauri/gen/android/app/build/outputs/apk/universal/release/Prodify_1.18.3_arm64.apk
 ```
 
+Then refresh the self-hosted Docker image, `ghcr.io/gaalpos/prodify-cloud` (tagged with the version and `latest`), so people running their own server get the same version:
+
+```bash
+gh workflow run selfhost-image.yml --ref plus-dev
+```
+
+Pushing a `v*` tag does the same.
+
 ## Feedback
 
 Reports and ideas sent from the website's feedback page show up on its public board right away. Emails people leave are never shown.

@@ -1,0 +1,45 @@
+# Builds the self-hosted Prodify Cloud image (cloud/selfhost/Dockerfile) for amd64 and arm64 and publishes it as
+# ghcr.io/gaalpos/prodify-cloud, tagged with the app's version and "latest". Run it after a release:
+#   gh workflow run selfhost-image.yml --ref plus-dev
+name: Self-hosted image
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: v
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: cloud/selfhost/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/gaalpos/prodify-cloud:${{ steps.v.outputs.version }}
+            ghcr.io/gaalpos/prodify-cloud:latest
+          labels: |
+            org.opencontainers.image.title=Prodify Cloud
+            org.opencontainers.image.description=Self-hosted sync server for Prodify
+            org.opencontainers.image.url=https://prodify.gaalpos.dev/docs/selfhost/
+            org.opencontainers.image.version=${{ steps.v.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

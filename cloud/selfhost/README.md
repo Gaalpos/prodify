@@ -9,21 +9,26 @@ your account password.
 
 ## Start it
 
-You need Docker with Compose (Docker Desktop, or `docker` and the compose plugin on Linux).
+You need Docker with Compose (Docker Desktop, or `docker` and the compose plugin on Linux). The image is published at
+`ghcr.io/gaalpos/prodify-cloud` for amd64 and arm64 (a Raspberry Pi 4 or 5 works). The step-by-step guide is on the
+website: https://prodify.gaalpos.dev/docs/selfhost/
 
 ```bash
-cd cloud/selfhost
-cp .env.example .env        # then fill it in (see below)
-docker compose up -d --build
+mkdir prodify-cloud && cd prodify-cloud
+curl -O https://prodify.gaalpos.dev/selfhost/docker-compose.yml
+curl -o .env https://prodify.gaalpos.dev/selfhost/env.example   # then fill it in (see below)
+docker compose up -d
 ```
 
-The first build takes a few minutes. Then the server answers on port 8787:
+Then the server answers on port 8787:
 
 - `http://<your server>:8787/app/`: the web app, already set up to sync with this server (it needs HTTPS to sign in, see below)
 - `http://<your server>:8787/admin/`: the admin page (with `ADMIN_SECRET`)
 
-Logs: `docker compose logs -f prodify-cloud`. Updates: pull the new code, then `docker compose up -d --build`. The
-database tables are set up and updated on every start, and your data stays in the `prodify-data` volume.
+Logs: `docker compose logs -f prodify-cloud`. Updates: `docker compose pull && docker compose up -d`. The database
+tables are set up and updated on every start, and your data stays in the `prodify-data` volume.
+
+**Building it yourself** from this repository instead: `cd cloud/selfhost && cp .env.example .env && docker compose up -d --build`.
 
 ## Settings (`.env`)
 
