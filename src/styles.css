@@ -3364,3 +3364,10 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .mutln{width:20px;text-align:right;color:var(--mut);font-size:12px;flex:none}.mutl .mutx{flex:1;min-width:0}.mutl .mutx b{font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mutl .meta{font-size:12px;flex:none}
 .mubar2{display:block;height:4px;border-radius:999px;background:color-mix(in srgb,var(--ink) 10%,transparent);margin-top:4px}.mubar2 i{display:block;height:100%;border-radius:inherit;background:var(--pc,var(--ac))}
 @media (max-width:760px){.mustop{grid-template-columns:1fr}}
+
+/* the music player's volume */
+.muvol{display:inline-flex;align-items:center;gap:2px;min-width:0}
+.muvol input[type=range]{width:90px;margin:0 6px 0 0;accent-color:var(--ac)}
+.muvolb .sym{width:17px;height:17px}.muvolb.on{color:var(--mut)!important}
+.muhome.mutint .muvol input[type=range]{accent-color:#fff}
+@media (max-width:560px){.muvol input[type=range]{width:64px}}
