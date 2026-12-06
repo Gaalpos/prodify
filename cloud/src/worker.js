@@ -114,6 +114,11 @@ async function authStart(req, env) {
   await env.DB.prepare('INSERT OR REPLACE INTO codes (email, code_hash, expires, tries, created) VALUES (?, ?, ?, 0, ?)')
     .bind(email, await sha(email + ':' + code), now + CODE_TTL, now).run();
   if (env.DEV === '1') return json({ ok: true, devCode: code });
+  // A self-hosted server without email (no RESEND_API_KEY): the code goes to the server's log for its admin to pass on
+  if (env.SELFHOST === '1' && !env.RESEND_API_KEY) {
+    console.log(`[sign-in code] ${email}: ${code} (expires in 10 minutes)`);
+    return json({ ok: true, logged: true });
+  }
   await sendCode(env, email, code);
   return json({ ok: true });
 }

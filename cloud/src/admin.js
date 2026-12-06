@@ -8,7 +8,8 @@ export async function getConfig(env) {
   if (cache && Date.now() - cacheAt < 10000) return cache;
   let c = {};
   try { const o = await env.BLOBS.get('admin/config.json'); if (o) c = JSON.parse(await o.text()) || {}; } catch (e) {}
-  cache = { signups: c.signups !== false, blocked: c.blocked && typeof c.blocked === 'object' ? c.blocked : {} };
+  // SIGNUPS=closed (a self-hosted server's setting) keeps new accounts out whatever the admin page says
+  cache = { signups: env.SIGNUPS !== 'closed' && c.signups !== false, blocked: c.blocked && typeof c.blocked === 'object' ? c.blocked : {} };
   cacheAt = Date.now();
   return cache;
 }

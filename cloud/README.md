@@ -20,6 +20,10 @@ The app encrypts everything before it uploads it, including file names. The serv
 
 The limits are `PLANS` in `src/worker.js`. A single object can be up to 25 MB.
 
+## Host it yourself with Docker
+
+`selfhost/` runs this same server on any machine with Docker (database and files in one volume, sign-in codes by email or in the log). See [selfhost/README.md](selfhost/README.md).
+
 ## Run it locally
 
 ```bash
