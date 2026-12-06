@@ -3371,3 +3371,13 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .muvolb .sym{width:17px;height:17px}.muvolb.on{color:var(--mut)!important}
 .muhome.mutint .muvol input[type=range]{accent-color:#fff}
 @media (max-width:560px){.muvol input[type=range]{width:64px}}
+
+/* Settings → About */
+.aboutapp{display:flex;align-items:center;gap:14px;margin:0 0 14px}.aboutlogo{width:52px;height:52px;flex:none;display:block}.aboutlogo svg{width:100%;height:100%;display:block}
+.aboutapp>div{display:flex;flex-direction:column;gap:2px}.aboutapp b{font-size:18px}
+.aboutlinks{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:14px 0 12px}
+.aboutl{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--sf);color:var(--ink);text-decoration:none;transition:border-color .15s}
+.aboutl:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
+.aboutl>span:nth-child(2){flex:1;min-width:0;display:flex;flex-direction:column}.aboutl .meta{font-size:12.5px}
+.aboutico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac);flex:none}.aboutico .sym{width:19px;height:19px}
+.aboutl>.sym:last-child{width:15px;height:15px;color:var(--mut)}

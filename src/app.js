@@ -4657,7 +4657,7 @@ let SETG=null;
 const SETGROUPS=[['look','Appearance','palette','🎨',['Appearance'],'Theme, colors, fonts, sidebar and page width'],['general','General','gear','⚙️',['General','Calendar and time'],'Name, language, weather, time format and calendar'],
  ['sections','Sections and Home','squares-four','▦',['Sections','Home cards'],'Turn sections on or off, icons and Home cards'],['content','Notes, journal and more','note','📝',['Notes','Journal','Reminders','Collections','Music'],'Notes, journal, reminders, collections and music'],
  ['account','Account and data','user-circle','👤',['@acc','Prodify Cloud','Privacy','Users','Storage','Backups','Reset'],'Password, encryption, cloud sync, users, where your data lives and backups'],
- ['ai','AI','sparkle','✨',['AI'],'Use AI or not, AI questions and your API key'],['connections','Connections','link-simple','🔗',['Connections'],'Catalog keys, RetroAchievements and Steam'],['tools','Integrations and commands','plug','🔌',['Integrations','Commands'],'Reminders, calendar and custom commands']];
+ ['ai','AI','sparkle','✨',['AI'],'Use AI or not, AI questions and your API key'],['connections','Connections','link-simple','🔗',['Connections'],'Catalog keys, RetroAchievements and Steam'],['tools','Integrations and commands','plug','🔌',['Integrations','Commands'],'Reminders, calendar and custom commands'],['about','About','info','ℹ️',['About'],'Version, updates, the maker and how to support Prodify']];
 function setSplit(){const t=document.createElement('template'),by={};t.innerHTML=V.settingsAll();
  [...t.content.children].forEach(el=>{const h=((el.querySelector('h2')||{}).textContent||'').trim(),key=el.classList&&el.classList.contains('accsec')?'@acc':h,g=(SETGROUPS.find(x=>x[4].includes(key))||SETGROUPS[1])[0];el._k=key;(by[g]=by[g]||[]).push(el)});
  SETGROUPS.forEach(([id,,,,ks])=>{if(by[id])by[id].sort((a,b)=>(ks.indexOf(a._k)+1||99)-(ks.indexOf(b._k)+1||99))});return by}
@@ -4668,6 +4668,8 @@ let APPVER=TAURI?'':String(window.PRODIFY_VERSION||'');try{if(TAURI&&window.__TA
 const verLine=()=>`<p class="appver" data-notr>Prodify ${APPVER?esc(APPVER):''}${TAURI?'':WEBAPP?' · web':' · preview'}</p>`;
 // The main Settings page ends with "Run setup again" on the left and the version on the right.
 const HELPL=[['Docs','https://prodify.gaalpos.dev/docs/'],['Report a bug','https://prodify.gaalpos.dev/feedback/#bug'],['Request a feature','https://prodify.gaalpos.dev/feedback/#feature']];
+// Settings → About: who makes Prodify and where to follow or support it
+const ABOUTL=[['gaalpos.dev','The maker’s website','https://gaalpos.dev/','globe','🌐'],['Ko-fi','Support Prodify with a coffee','https://ko-fi.com/gaalpos','coffee','☕'],['Bluesky','News and updates','https://bsky.app/profile/gaalpos.com','butterfly','🦋']];
 const helpLinks=()=>`<span class="sethelp">${HELPL.map(([l,u])=>`<a href="${u}" data-act="olink" data-v="${u}">${l}</a>`).join('')}</span>`;
 /* Updates (the app only). Computers: the updater asks Prodify Cloud whether there's a newer signed release, then
    downloads it, checks the signature and installs it (Linux asks for the password, as apt does) and Prodify
@@ -4749,6 +4751,8 @@ ${secOn('calendar')&&secOn('projects')?swRow('Calendar shows projects','calProje
 ${aiSection()}
 <section><h2>Commands</h2>${cmdSettings()}</section>
 ${storageSection()}
+<section class="aboutsec"><h2>About</h2><div class="aboutapp"><span class="aboutlogo" aria-hidden="true">${appIconSVG(CFG.appIcon||'aurora','about')}</span><div><b>Prodify</b><span class="meta" data-notr>${APPVER?'Version '+esc(APPVER):''}</span><span class="meta">Notes, journal, tasks and habits in plain Markdown.</span></div></div>
+${updBox()}<div class="aboutlinks">${ABOUTL.map(([l,d,u,ic,em])=>`<a class="aboutl" href="${u}" data-act="olink" data-v="${u}"><span class="aboutico">${uiIco(ic,em)}</span><span><b>${l}</b><span class="meta">${d}</span></span>${sym('arrow-square-out')}</a>`).join('')}</div>${helpLinks()}</section>
 <section><h2>Reset</h2><div class="row" style="margin:0"><button class="g" data-act="resetCfg">Reset settings</button><button class="g" data-act="wipe">${armed==='wipe'?'Click again to erase your data':'Erase all notes, journal and tasks'}</button><button class="g gdanger" data-act="wipeAll">Delete everything…</button></div><p class="meta">${TAURI?'This deletes the Markdown files in your Prodify folder. ':''}Export a .zip from Files first if you want a backup.</p></section>`;
 /* ---------- Collections: books, movies, series, anime and games ----------
    Each item is a Markdown file in collections/<type>/ named "Title (Year).md", with Obsidian-style properties
