@@ -48,3 +48,11 @@ The package lands in `src-tauri/target/release/bundle/deb/`.
 
 - AI-generated questions relied on the Claude artifact runtime, which isn't available in the desktop app, so new questions come from the built-in list.
 - Reminders only fire while the app is open.
+
+## License
+
+Prodify is free software under the [GNU Affero General Public License v3.0 or later](LICENSE). You can use, study,
+change and share it. If you share a changed version, or run one as a service others use over a network (such as your
+own Prodify Cloud), you must make its source code available under the same license.
+
+Bundled data keeps its own license: the exercise catalog's credits are in `src/EXERCISES-LICENSE.txt`.
