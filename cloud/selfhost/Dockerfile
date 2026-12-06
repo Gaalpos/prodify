@@ -2,6 +2,9 @@
 #   docker build -f cloud/selfhost/Dockerfile -t prodify-cloud .
 FROM node:22-bookworm-slim
 
+# the runtime needs the system's CA certificates (for HTTPS calls such as sending email)
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /srv/prodify/cloud
 # the server's tools (wrangler and its local runtime, workerd)
 COPY cloud/package.json cloud/package-lock.json ./

@@ -19,7 +19,7 @@ docker compose up -d --build
 
 The first build takes a few minutes. Then the server answers on port 8787:
 
-- `http://<your server>:8787/app/`: the web app, already set up to sync with this server
+- `http://<your server>:8787/app/`: the web app, already set up to sync with this server (it needs HTTPS to sign in, see below)
 - `http://<your server>:8787/admin/`: the admin page (with `ADMIN_SECRET`)
 
 Logs: `docker compose logs -f prodify-cloud`. Updates: pull the new code, then `docker compose up -d --build`. The
@@ -37,18 +37,21 @@ database tables are set up and updated on every start, and your data stays in th
 ## Connect the apps
 
 In Prodify, open **Settings → Account and data → Prodify Cloud**, open **Server**, enter your server's address (for
-example `https://prodify.example.com` or `http://100.64.0.5:8787`) and press **Save**. Then sign in or create an
+example `https://prodify.example.com` or `https://minipc.tail1234.ts.net`) and press **Save**. Then sign in or create an
 account as usual. Each device has to be pointed at the server once.
 
 Accounts on your server are separate from the hosted Prodify Cloud.
 
 ## Reaching it from outside your home
 
-- **Tailscale or another VPN** is the simplest: use the server's VPN address, for example `http://100.x.y.z:8787`.
+- **Tailscale** is the simplest: `tailscale serve --bg 8787` on the server, then use its `https://<machine>.<tailnet>.ts.net` address.
 - **On the internet**, put it behind HTTPS with a reverse proxy (Caddy, Nginx Proxy Manager, Traefik, Cloudflare
   Tunnel…). With Caddy: `prodify.example.com { reverse_proxy localhost:8787 }`.
 
-Phones and the desktop app may refuse plain `http://` addresses outside your own network; use HTTPS there.
+**Use HTTPS.** Browsers only allow the encryption Prodify uses on HTTPS pages (or on `localhost`), so
+`http://<server>:8787/app/` opens but can't sign in, and Android blocks plain `http://` connections by default. With
+Tailscale, `tailscale serve --bg 8787` on the server gives you `https://<machine>.<tailnet>.ts.net`, with a
+certificate, for the web app and every app.
 
 ## Back it up
 
