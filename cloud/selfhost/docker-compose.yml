@@ -1,0 +1,17 @@
+# Prodify Cloud on your own server. Copy .env.example to .env, set it up, then: docker compose up -d
+services:
+  prodify-cloud:
+    image: ${PRODIFY_IMAGE:-prodify-cloud}
+    build:
+      context: ../..
+      dockerfile: cloud/selfhost/Dockerfile
+    container_name: prodify-cloud
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8787}:8787"
+    env_file: .env
+    volumes:
+      - prodify-data:/data
+
+volumes:
+  prodify-data:

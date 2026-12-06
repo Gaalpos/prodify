@@ -20,6 +20,10 @@ The app encrypts everything before it uploads it, including file names. The serv
 
 The limits are `PLANS` in `src/worker.js`. A single object can be up to 25 MB.
 
+## Host it yourself with Docker
+
+`selfhost/` runs this same server on any machine with Docker (database and files in one volume, sign-in codes by email or in the log). See [selfhost/README.md](selfhost/README.md).
+
 ## Run it locally
 
 ```bash
@@ -65,6 +69,14 @@ npm run release -- 1.18.3 \
   ../src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Prodify_1.18.3_x64-setup.exe \
   ../src-tauri/gen/android/app/build/outputs/apk/universal/release/Prodify_1.18.3_arm64.apk
 ```
+
+Then refresh the self-hosted Docker image, `ghcr.io/gaalpos/prodify-cloud` (tagged with the version and `latest`), so people running their own server get the same version:
+
+```bash
+gh workflow run selfhost-image.yml --ref plus-dev
+```
+
+Pushing a `v*` tag does the same.
 
 ## Feedback
 

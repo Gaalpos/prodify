@@ -1,0 +1,13 @@
+# Only what the Prodify Cloud image needs goes to `docker build` (cloud/selfhost/Dockerfile)
+.git
+node_modules
+**/node_modules
+src-tauri
+cloud/.wrangler
+cloud/web
+cloud/.release
+cloud/.dev.vars
+**/*.jwk
+**/*.key
+**/.env
+dist

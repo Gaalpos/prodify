@@ -880,6 +880,56 @@ fn app_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), Stri
     Ok(())
 }
 
+/// "Delete everything": removes Prodify's own files from the open folder (notes and other .md files, attachments,
+/// backups and the old-files folder from switching storage), then the folders left empty, going up from the open
+/// folder until `stop` (which is kept). Anything else in the folder stays. Returns how many files were removed.
+#[tauri::command]
+async fn wipe_folder(app: AppHandle, stop: String) -> Result<usize, String> {
+    let root = files_root(&app)?;
+    let stop = PathBuf::from(stop.trim());
+    let mut files = Vec::new();
+    app_files(&root, &root, &mut files)?;
+    for rel in &files {
+        fs::remove_file(root.join(rel)).map_err(|e| format!("Could not delete {}: {e}", rel.display()))?;
+    }
+    for hidden in [".prodify-backups", ".prodify-old"] {
+        let d = root.join(hidden);
+        if d.is_dir() {
+            fs::remove_dir_all(&d).map_err(|e| format!("Could not delete {}: {e}", d.display()))?;
+        }
+    }
+    fn prune(dir: &Path) {
+        if let Ok(entries) = fs::read_dir(dir) {
+            for e in entries.flatten() {
+                if e.file_type().is_ok_and(|k| k.is_dir()) {
+                    prune(&e.path());
+                }
+            }
+        }
+        let _ = fs::remove_dir(dir); // only succeeds when empty
+    }
+    if let Ok(entries) = fs::read_dir(&root) {
+        for e in entries.flatten() {
+            if e.file_type().is_ok_and(|k| k.is_dir()) {
+                prune(&e.path());
+            }
+        }
+    }
+    if stop.is_absolute() && root != stop && root.starts_with(&stop) {
+        let mut d = root.clone();
+        while d != stop && d.starts_with(&stop) {
+            if fs::remove_dir(&d).is_err() {
+                break;
+            }
+            match d.parent() {
+                Some(p) => d = p.to_path_buf(),
+                None => break,
+            }
+        }
+    }
+    Ok(files.len())
+}
+
 #[derive(Serialize)]
 struct FolderSwitch {
     dir: String,
@@ -1098,8 +1148,9 @@ async fn mirror_files(
 /// username and API key, which RetroAchievements needs on every call). Only the endpoints Prodify uses are allowed.
 #[tauri::command]
 async fn ra_api(endpoint: String, params: BTreeMap<String, String>) -> Result<String, String> {
-    const ALLOWED: [&str; 5] = [
+    const ALLOWED: [&str; 6] = [
         "API_GetUserProfile",
+        "API_GetUserRecentAchievements",
         "API_GetUserCompletionProgress",
         "API_GetUserRecentlyPlayedGames",
         "API_GetGameInfoAndUserProgress",
@@ -1119,6 +1170,142 @@ async fn ra_api(endpoint: String, params: BTreeMap<String, String>) -> Result<St
             ureq::Error::Status(code, _) => format!("RetroAchievements answered {code}"),
             other => other.to_string(),
         })?;
+        resp.into_string().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Wikipedia (Storage → Wikipedia): the person's reading lists and watchlist through the Action API, article
+/// summaries and full articles (HTML, to save as notes), and the OAuth 2.0 token exchange. Only Wikipedia sites and these three paths are allowed; `token` is the
+/// person's access token (sent as a Bearer header, never stored here). `form` is sent as the query for GET and as the
+/// body for POST. Error answers come back as their JSON body so the app can show Wikipedia's message.
+#[tauri::command]
+async fn wiki_call(url: String, method: String, form: BTreeMap<String, String>, token: Option<String>) -> Result<String, String> {
+    let rest = url.strip_prefix("https://").ok_or("Only https is allowed")?;
+    let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    let host_ok = (host.ends_with(".wikipedia.org") || host == "meta.wikimedia.org")
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+    let path_ok = path == "/w/api.php"
+        || path == "/w/rest.php/oauth2/access_token"
+        || path.starts_with("/api/rest_v1/page/summary/")
+        || path.starts_with("/api/rest_v1/page/html/")
+        || path.starts_with("/api/rest_v1/feed/featured/");
+    if !host_ok || !path_ok {
+        return Err(format!("Refusing to call {url:?}"));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let ua = "Prodify (https://prodify.gaalpos.dev)";
+        let pairs: Vec<(&str, &str)> = form.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        let mut req = if method == "POST" { ureq::post(&url) } else { ureq::get(&url) };
+        req = req.timeout(std::time::Duration::from_secs(30)).set("User-Agent", ua).set("Api-User-Agent", ua);
+        if let Some(t) = token.as_deref().filter(|t| !t.is_empty()) {
+            req = req.set("Authorization", &format!("Bearer {t}"));
+        }
+        let res = if method == "POST" {
+            req.send_form(&pairs)
+        } else {
+            for (k, v) in &pairs {
+                req = req.query(k, v);
+            }
+            req.call()
+        };
+        match res {
+            Ok(r) => r.into_string().map_err(|e| e.to_string()),
+            Err(ureq::Error::Status(code, r)) => {
+                let body = r.into_string().unwrap_or_default();
+                if body.trim_start().starts_with('{') { Ok(body) } else { Err(format!("Wikipedia answered {code}")) }
+            }
+            Err(e) => Err(e.to_string()),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// A song file found by music_scan: where it is, its size and when it last changed (seconds since 1970).
+#[derive(serde::Serialize)]
+struct MusicFile {
+    path: String,
+    size: u64,
+    mtime: u64,
+}
+
+/// Music → Your music: the audio files in the folders the person chose, including the folders inside them (hidden
+/// entries skipped, at most 20 000 files), and lets the window play them through the asset protocol.
+#[tauri::command]
+async fn music_scan(app: AppHandle, dirs: Vec<String>) -> Result<Vec<MusicFile>, String> {
+    const EXT: [&str; 9] = ["mp3", "flac", "ogg", "oga", "opus", "m4a", "aac", "wav", "webm"];
+    let mut roots = Vec::new();
+    for d in &dirs {
+        let p = PathBuf::from(d);
+        if p.is_absolute() && p.is_dir() {
+            let _ = app.asset_protocol_scope().allow_directory(&p, true);
+            roots.push(p);
+        }
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut out = Vec::new();
+        for root in roots {
+            let mut stack = vec![root];
+            while let Some(dir) = stack.pop() {
+                let Ok(rd) = fs::read_dir(&dir) else { continue };
+                for entry in rd.flatten() {
+                    if entry.file_name().to_string_lossy().starts_with('.') {
+                        continue;
+                    }
+                    let Ok(kind) = entry.file_type() else { continue };
+                    let path = entry.path();
+                    if kind.is_dir() {
+                        stack.push(path);
+                    } else if kind.is_file() {
+                        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+                        if !EXT.contains(&ext.as_str()) {
+                            continue;
+                        }
+                        let meta = entry.metadata().ok();
+                        let size = meta.as_ref().map_or(0, |m| m.len());
+                        let mtime = meta
+                            .and_then(|m| m.modified().ok())
+                            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                            .map_or(0, |d| d.as_secs());
+                        out.push(MusicFile { path: path.to_string_lossy().into_owned(), size, mtime });
+                        if out.len() >= 20_000 {
+                            return out;
+                        }
+                    }
+                }
+            }
+        }
+        out
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Music → Navidrome: one call to the person's Navidrome (or other Subsonic) server. Only the Subsonic API methods
+/// Prodify uses are allowed; the address carries the person's user and token, as the Subsonic API asks.
+#[tauri::command]
+async fn subsonic_call(url: String) -> Result<String, String> {
+    const ALLOWED: [&str; 15] = [
+        "ping", "getAlbumList2", "getAlbum", "search3", "scrobble", "getRandomSongs", "getStarred2", "star", "unstar",
+        "getPlaylists", "getPlaylist", "getArtists", "getArtist", "createPlaylist", "updatePlaylist",
+    ];
+    let ok_scheme = url.starts_with("https://") || url.starts_with("http://");
+    let method = url.split('?').next().unwrap_or("").rsplit("/rest/").next().unwrap_or("");
+    let ok_method = url.split('?').next().unwrap_or("").contains("/rest/")
+        && ALLOWED.iter().any(|m| method == *m || method == format!("{m}.view"));
+    if !ok_scheme || !ok_method {
+        return Err("Refusing to call that address".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let resp = ureq::get(&url)
+            .timeout(std::time::Duration::from_secs(30))
+            .call()
+            .map_err(|e| match e {
+                ureq::Error::Status(code, _) => format!("The server answered {code}"),
+                other => format!("Couldn't reach the server: {other}"),
+            })?;
         resp.into_string().map_err(|e| e.to_string())
     })
     .await
@@ -1322,9 +1509,138 @@ async fn open_folder(app: AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Note folders (Settings → Storage → Note folders): outside folders whose Markdown files show up in Notes.
+/// Prodify only reads and writes .md files inside the folder the app names; it never creates the folder itself.
+fn ext_dir(dir: &str) -> Result<PathBuf, String> {
+    let d = PathBuf::from(dir.trim());
+    if !d.is_absolute() {
+        return Err("Please choose a full folder path.".into());
+    }
+    if !d.is_dir() {
+        return Err(format!("{} isn't there. Is the drive connected?", d.display()));
+    }
+    Ok(d)
+}
+
+/// Every .md file in a note folder, keyed by its path inside it ("/" separators). Hidden entries are skipped.
+#[tauri::command]
+async fn ext_load(dir: String) -> Result<BTreeMap<String, String>, String> {
+    let d = ext_dir(&dir)?;
+    let mut out = BTreeMap::new();
+    walk(&d, &d, &mut out)?;
+    Ok(out)
+}
+
+/// Writes and deletes .md files in a note folder (paths inside it only), then removes folders the deletions left
+/// empty, never the note folder itself.
+#[tauri::command]
+async fn ext_sync(dir: String, write: BTreeMap<String, String>, remove: Vec<String>) -> Result<(), String> {
+    let d = ext_dir(&dir)?;
+    for (k, v) in &write {
+        let path = file_path(&d, k)?;
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        write_atomic(&path, v.as_bytes())?;
+    }
+    for k in &remove {
+        let path = file_path(&d, k)?;
+        match fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("Could not delete {}: {e}", path.display())),
+        }
+        let mut up = path.parent();
+        while let Some(p) = up {
+            if p == d || fs::remove_dir(p).is_err() {
+                break;
+            }
+            up = p.parent();
+        }
+    }
+    Ok(())
+}
+
+/// Opens a note folder in the file manager.
+#[tauri::command]
+async fn ext_open(app: AppHandle, dir: String) -> Result<(), String> {
+    let d = ext_dir(&dir)?;
+    app.opener().open_path(d.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// In-app updates (computers). The update server (Prodify Cloud's /update route) says whether there's a newer version,
+/// with the file's minisign signature; the updater plugin only installs files signed with the key whose public half is
+/// in tauri.conf.json. A .deb is installed with dpkg (the system asks for the password); Windows runs the installer.
+/// `update_check` keeps the update it found for `update_install`, which reports progress as "update-progress"
+/// events ([downloaded, total]). Phones: no in-app installs (the app links to the download instead).
+#[cfg(desktop)]
+static PENDING_UPDATE: Mutex<Option<tauri_plugin_updater::Update>> = Mutex::new(None);
+
+#[derive(Serialize)]
+struct UpdateInfo {
+    version: String,
+    notes: Option<String>,
+    date: Option<String>,
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+async fn update_check(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let found = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    let info = found.as_ref().map(|u| UpdateInfo {
+        version: u.version.clone(),
+        notes: u.body.clone(),
+        date: u.date.map(|d| d.to_string()),
+    });
+    *PENDING_UPDATE.lock().map_err(|e| e.to_string())? = found;
+    Ok(info)
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn update_check(_app: AppHandle) -> Result<Option<UpdateInfo>, String> {
+    Ok(None)
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+async fn update_install(app: AppHandle) -> Result<(), String> {
+    use tauri::Emitter;
+    let update = PENDING_UPDATE
+        .lock()
+        .map_err(|e| e.to_string())?
+        .take()
+        .ok_or_else(|| "Check for updates first.".to_string())?;
+    let mut got: usize = 0;
+    let events = app.clone();
+    update
+        .download_and_install(
+            move |chunk, total| {
+                got += chunk;
+                let _ = events.emit("update-progress", (got, total));
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn update_install(_app: AppHandle) -> Result<(), String> {
+    Err("Updates on phones come from the download page.".into())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Computers: the window opens where it was last time, at the same size (and maximized if it was).
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
@@ -1355,6 +1671,15 @@ pub fn run() {
             download_attachment,
             pick_folder,
             set_data_dir,
+            wipe_folder,
+            update_check,
+            wiki_call,
+            music_scan,
+            subsonic_call,
+            update_install,
+            ext_load,
+            ext_sync,
+            ext_open,
             mirror_files,
             storage_switch,
             ra_api,

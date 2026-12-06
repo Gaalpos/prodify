@@ -7,9 +7,12 @@
    board (public.js). */
 
 import { publicRoute } from './public.js';
+import { getConfig, purgeUser, CLOSED, BLOCKED } from './admin.js';
+import { sharesRoute } from './shares.js';
+import { PLANS, billingMe, billingRoute } from './billing.js';
 
 const MB = 1024 * 1024, GB = 1024 * MB;
-const PLANS = { free: 100 * MB, basic: 5 * GB, pro: 50 * GB };
+// Storage per plan: PLANS in billing.js.
 const MAX_OBJECT = 25 * MB;
 const CODE_TTL = 10 * 60 * 1000, CODE_TRIES = 5, CODE_GAP = 60 * 1000;
 const ID_RX = /^(account|r\/[0-9a-f]{32}|a\/[A-Za-z0-9._-]{1,200})$/;
@@ -35,7 +38,7 @@ const sha = async (text) => hex(await crypto.subtle.digest('SHA-256', new TextEn
 const random = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const code6 = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
 
-const me = (u) => ({ email: u.email, plan: u.plan, used: u.used, quota: PLANS[u.plan] || PLANS.free, seq: u.seq, pw: !!u.pw_hash, mfa: !!u.totp });
+const me = (u) => ({ email: u.email, plan: u.plan === 'basic' ? 'plus' : u.plan, used: u.used, quota: PLANS[u.plan] || PLANS.free, seq: u.seq, pw: !!u.pw_hash, mfa: !!u.totp, ...billingMe(u) });
 const pwHash = (salt, pw) => sha('pw:' + salt + ':' + pw);
 
 // TOTP (RFC 6238): 30-second steps, 6 digits, HMAC-SHA1, as every authenticator app expects.
@@ -66,6 +69,7 @@ async function secondFactor(u, raw) {
 const setCols = (env, id, cols) => env.DB.prepare(`UPDATE users SET ${Object.keys(cols).map((k) => k + ' = ?').join(', ')} WHERE id = ?`).bind(...Object.values(cols), id).run();
 
 async function newSession(env, user, device) {
+  if ((await getConfig(env)).blocked[user.id]) return fail(403, BLOCKED, { blocked: true });
   const token = random(32), now = Date.now();
   await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, device, created, last_used) VALUES (?, ?, ?, ?, ?)')
     .bind(await sha(token), user.id, String(device || '').slice(0, 80), now, now).run();
@@ -101,6 +105,8 @@ async function authStart(req, env) {
   const { email: raw } = await req.json().catch(() => ({}));
   const email = String(raw || '').trim().toLowerCase();
   if (!EMAIL_RX.test(email) || email.length > 254) return fail(400, 'That email doesn’t look right');
+  // with new accounts paused, codes only go to people who already have one
+  if (!(await getConfig(env)).signups && !(await env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first())) return fail(403, CLOSED, { closed: true });
   const now = Date.now();
   const prev = await env.DB.prepare('SELECT created FROM codes WHERE email = ?').bind(email).first();
   if (prev && now - prev.created < CODE_GAP) return fail(429, 'Please wait a minute before asking for another code');
@@ -108,6 +114,11 @@ async function authStart(req, env) {
   await env.DB.prepare('INSERT OR REPLACE INTO codes (email, code_hash, expires, tries, created) VALUES (?, ?, ?, 0, ?)')
     .bind(email, await sha(email + ':' + code), now + CODE_TTL, now).run();
   if (env.DEV === '1') return json({ ok: true, devCode: code });
+  // A self-hosted server without email (no RESEND_API_KEY): the code goes to the server's log for its admin to pass on
+  if (env.SELFHOST === '1' && !env.RESEND_API_KEY) {
+    console.log(`[sign-in code] ${email}: ${code} (expires in 10 minutes)`);
+    return json({ ok: true, logged: true });
+  }
   await sendCode(env, email, code);
   return json({ ok: true });
 }
@@ -126,6 +137,7 @@ async function authVerify(req, env) {
   await env.DB.prepare('DELETE FROM codes WHERE email = ?').bind(email).run();
   let user = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
   if (!user) {
+    if (!(await getConfig(env)).signups) return fail(403, CLOSED, { closed: true });
     await env.DB.prepare('INSERT INTO users (id, email, created) VALUES (?, ?, ?)').bind(random(16), email, now).run();
     user = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
   }
@@ -180,6 +192,18 @@ async function setPassword(req, env, s) {
   return json({ ok: true });
 }
 
+/* POST /account/delete {pw}: deletes the account for good. Needs the password (the app's verifier), or, for an account
+   without one, a session signed in within the last 15 minutes. Removes every stored file and photo, the account,
+   its sessions and sign-in codes and its license records, and takes the email off any feedback it sent. */
+async function deleteAccount(req, env, s) {
+  const body = await req.json().catch(() => ({})), u = s.user;
+  if (u.pw_hash) {
+    if (!(body.pw && (await pwHash(u.pw_salt, String(body.pw))) === u.pw_hash)) return fail(403, 'That password isn’t right');
+  } else if (Date.now() - s.created > FRESH) return fail(403, 'Please sign in again, then delete the account');
+  await purgeUser(env, u);
+  return json({ ok: true });
+}
+
 // Two-step verification. POST /mfa/setup: a new secret to scan (not active yet). POST /mfa/enable {code}: turns it on
 // once the app shows the right code, and returns the backup codes (shown once). POST /mfa/disable {code}: turns it off.
 async function mfaSetup(env, u) {
@@ -210,6 +234,7 @@ async function signedIn(req, env) {
   const h = await sha(m[1]);
   const row = await env.DB.prepare('SELECT u.*, s.created AS s_created FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?').bind(h).first();
   if (!row) return null;
+  if ((await getConfig(env)).blocked[row.id]) return null;
   await env.DB.prepare('UPDATE sessions SET last_used = ? WHERE token_hash = ?').bind(Date.now(), h).run();
   const { s_created, ...user } = row;
   return { user, tokenHash: h, created: s_created };
@@ -218,7 +243,7 @@ async function signedIn(req, env) {
 // GET /changes?since=N: objects changed after seq N, oldest first (up to 1000 at a time).
 async function changes(url, env, user) {
   const since = Math.max(0, parseInt(url.searchParams.get('since') || '0', 10) || 0);
-  const { results } = await env.DB.prepare('SELECT id, rev, size, deleted, seq FROM objects WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT 1000')
+  const { results } = await env.DB.prepare('SELECT id, rev, size, deleted, seq, updated FROM objects WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT 1000')
     .bind(user.id, since).all();
   const seq = results.length ? results[results.length - 1].seq : Math.max(since, 0);
   return json({ items: results, seq, more: results.length === 1000, me: me(user) });
@@ -275,7 +300,7 @@ async function deleteObject(req, env, user, id) {
 async function adminPlan(req, env) {
   if (!env.ADMIN_SECRET || req.headers.get('x-admin-secret') !== env.ADMIN_SECRET) return fail(403, 'Forbidden');
   const { email, plan } = await req.json().catch(() => ({}));
-  if (!PLANS[plan]) return fail(400, 'Plan must be free, basic or pro');
+  if (!PLANS[plan] || plan === 'basic') return fail(400, 'Plan must be free, plus or pro');
   const r = await env.DB.prepare('UPDATE users SET plan = ? WHERE email = ?').bind(plan, String(email || '').toLowerCase()).run();
   return r.meta.changes ? json({ ok: true }) : fail(404, 'No such user');
 }
@@ -286,6 +311,8 @@ export default {
     const url = new URL(req.url), p = url.pathname;
     try {
       if (p === '/' && req.method === 'GET') return json({ service: 'Prodify Cloud', ok: true });
+      // GET /status: whether new accounts can be created (the app and website show a note while they can't)
+      if (p === '/status' && req.method === 'GET') return json({ signups: (await getConfig(env)).signups });
       const pub = await publicRoute(req, env, ctx, url, { json, fail, sha, CORS });
       if (pub) return pub;
       if (p === '/auth/start' && req.method === 'POST') return await authStart(req, env);
@@ -293,6 +320,9 @@ export default {
       if (p === '/auth/login' && req.method === 'POST') return await authLogin(req, env);
       if (p === '/auth/mfa' && req.method === 'POST') return await authMfa(req, env);
       if (p === '/admin/plan' && req.method === 'POST') return await adminPlan(req, env);
+      if (p === '/billing/catalog' || p === '/billing/webhook' || p === '/admin/license') return await billingRoute(req, env, url, null, { json, fail });
+      // themes can be bought without an account (the provider asks for an email and the license is mailed there)
+      if (p === '/billing/checkout' && !req.headers.get('authorization')) return await billingRoute(req, env, url, null, { json, fail });
       const s = await signedIn(req, env);
       if (!s) return fail(401, 'Please sign in again');
       if (p === '/me' && req.method === 'GET') return json(me(s.user));
@@ -301,10 +331,13 @@ export default {
         return json({ ok: true });
       }
       if (p === '/auth/password' && req.method === 'POST') return await setPassword(req, env, s);
+      if (p === '/account/delete' && req.method === 'POST') return await deleteAccount(req, env, s);
       if (p === '/mfa/setup' && req.method === 'POST') return await mfaSetup(env, s.user);
       if (p === '/mfa/enable' && req.method === 'POST') return await mfaEnable(req, env, s.user);
       if (p === '/mfa/disable' && req.method === 'POST') return await mfaDisable(req, env, s.user);
       if (p === '/changes' && req.method === 'GET') return await changes(url, env, s.user);
+      if (p.startsWith('/billing/')) return await billingRoute(req, env, url, s, { json, fail });
+      if (p === '/keys/me' || p === '/keys' || p === '/shares' || p.startsWith('/shares/')) { const r = await sharesRoute(req, env, url, s, { json, fail, CORS }); if (r) return r; }
       if (p.startsWith('/obj/')) {
         const id = decodeURIComponent(p.slice(5));
         if (!ID_RX.test(id)) return fail(400, 'Bad object id');

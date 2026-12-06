@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Prodify",
-  "version": "1.18.3",
+  "version": "1.30.1",
   "identifier": "io.prodify.app",
   "build": {
     "frontendDist": "../src"
@@ -25,10 +25,10 @@
         "script-src": "'self'",
         "style-src": "'self' 'unsafe-inline'",
         "font-src": "'self'",
-        "img-src": "'self' data: blob: asset: http://asset.localhost https://covers.openlibrary.org https://*.archive.org https://static.tvmaze.com https://s4.anilist.co https://image.tmdb.org https://media.rawg.io https://raw.githubusercontent.com https://wger.de https://icons.duckduckgo.com https://somafm.com https://api.somafm.com https://media.retroachievements.org https://retroachievements.org https://*.steamstatic.com https://steamcdn-a.akamaihd.net https://upload.wikimedia.org",
-        "connect-src": "ipc: http://ipc.localhost https://en.wikipedia.org https://openlibrary.org https://api.tvmaze.com https://graphql.anilist.co https://api.themoviedb.org https://api.rawg.io https://covers.openlibrary.org https://*.archive.org https://static.tvmaze.com https://s4.anilist.co https://image.tmdb.org https://media.rawg.io https://wger.de https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.somafm.com https://*.workers.dev http://localhost:8787",
+        "img-src": "'self' data: blob: asset: http://asset.localhost https://covers.openlibrary.org https://*.archive.org https://static.tvmaze.com https://s4.anilist.co https://image.tmdb.org https://media.rawg.io https://raw.githubusercontent.com https://wger.de https://icons.duckduckgo.com https://somafm.com https://api.somafm.com https://media.retroachievements.org https://retroachievements.org https://*.steamstatic.com https://steamcdn-a.akamaihd.net https://upload.wikimedia.org https://thumb.wikimedia.org https://*.wikimedia.org https://standardebooks.org https://archive.org https: http:",
+        "connect-src": "ipc: http://ipc.localhost https://en.wikipedia.org https://openlibrary.org https://standardebooks.org https://archive.org https://api.tvmaze.com https://graphql.anilist.co https://api.themoviedb.org https://api.rawg.io https://covers.openlibrary.org https://*.archive.org https://static.tvmaze.com https://s4.anilist.co https://image.tmdb.org https://media.rawg.io https://wger.de https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.somafm.com https://*.workers.dev http://localhost:8787 https: http:",
         "frame-src": "'self' blob: asset: http://asset.localhost",
-        "media-src": "'self' blob: data: asset: http://asset.localhost https://cdn.freesound.org https://*.somafm.com"
+        "media-src": "'self' blob: data: asset: http://asset.localhost https://cdn.freesound.org https://*.somafm.com https: http:"
       },
       "dangerousDisableAssetCspModification": [
         "style-src"
@@ -59,6 +59,17 @@
     "linux": {
       "deb": {
         "section": "utils"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk5NzlEMjNDMDlDQkIwRjYKUldUMnNNc0pQTko1bVQ1d3BpTTFoUEZjSFVBRVFBRm5DN0lsaE5oSG9CZXJscWdJTUZyU0ZadVoK",
+      "endpoints": [
+        "https://prodify-cloud.gaalpos.workers.dev/update/{{target}}/{{arch}}/{{current_version}}/{{bundle_type}}"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

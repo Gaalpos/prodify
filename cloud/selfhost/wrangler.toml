@@ -1,0 +1,22 @@
+# Prodify Cloud on your own server (Docker). The same worker as on Cloudflare, run by Cloudflare's local runtime:
+# the database (D1) is SQLite and the stored objects (R2) are files, both under /data. See README.md.
+name = "prodify-cloud"
+main = "../src/worker.js"
+compatibility_date = "2026-10-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "prodify-cloud"
+database_id = "selfhost"
+
+[[r2_buckets]]
+binding = "BLOBS"
+bucket_name = "prodify-cloud"
+
+[vars]
+SELFHOST = "1"
+
+[assets]
+directory = "../web"
+html_handling = "auto-trailing-slash"
+not_found_handling = "none"

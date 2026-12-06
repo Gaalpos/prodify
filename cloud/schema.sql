@@ -4,7 +4,7 @@
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL UNIQUE,
-  plan TEXT NOT NULL DEFAULT 'free',   -- free | basic | pro
+  plan TEXT NOT NULL DEFAULT 'free',   -- free | plus | pro
   used INTEGER NOT NULL DEFAULT 0,     -- bytes stored
   seq INTEGER NOT NULL DEFAULT 0,      -- bumped on every change; devices ask for changes since their last seq
   created INTEGER NOT NULL,
@@ -15,7 +15,10 @@ CREATE TABLE IF NOT EXISTS users (
   totp TEXT,                           -- authenticator secret while two-step verification is on
   totp_new TEXT,                       -- secret being set up, not active yet
   totp_last INTEGER NOT NULL DEFAULT 0,-- last accepted 30-second step (no reuse)
-  backup TEXT                          -- JSON list of hashed backup codes, each used once
+  backup TEXT,                         -- JSON list of hashed backup codes, each used once
+  plan_until INTEGER NOT NULL DEFAULT 0,-- when the paid period ends (0: no end / free)
+  billing TEXT,                        -- the payment provider's customer/subscription ids (JSON)
+  themes INTEGER NOT NULL DEFAULT 0    -- custom themes bought (also included with Plus and Pro)
 );
 
 -- One-time sign-in codes (6 digits, 10 minutes, 5 tries). Only a hash of email + code is kept.
@@ -89,3 +92,37 @@ CREATE TABLE IF NOT EXISTS feedback_votes (
   created INTEGER NOT NULL,
   PRIMARY KEY (item, voter)
 );
+
+-- Every license key issued (only a hash of the key is kept), for support: who has one and where it came from.
+CREATE TABLE IF NOT EXISTS licenses (
+  key_hash TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  product TEXT NOT NULL,
+  source TEXT NOT NULL,   -- purchase | manual
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS licenses_email ON licenses (email);
+CREATE TABLE IF NOT EXISTS user_keys (
+  user_id TEXT PRIMARY KEY,
+  pub TEXT NOT NULL,            -- the account's ECDH P-256 public key (JWK)
+  updated INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS shares (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  rev INTEGER NOT NULL DEFAULT 0,
+  size INTEGER NOT NULL DEFAULT 0,
+  updated INTEGER NOT NULL,
+  created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS share_members (
+  share_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  perm TEXT NOT NULL,           -- owner | edit | view
+  wrapped TEXT NOT NULL,        -- the list's key, wrapped for this member
+  status TEXT NOT NULL DEFAULT 'pending', -- pending | accepted
+  invited_by TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  PRIMARY KEY (share_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS share_members_user ON share_members (user_id);

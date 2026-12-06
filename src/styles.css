@@ -88,7 +88,7 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 
 .ncard:hover{border-color:var(--ac)}
 .ncard .md{max-height:260px;overflow:hidden;cursor:pointer}
-.ncard .md.open{max-height:none}
+.ncard .md.open{max-height:70vh;overflow-y:auto}
 .ncard .md.clip{-webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent);mask-image:linear-gradient(#000 calc(100% - 36px),transparent)}
 .ncard .md h3{font-size:18px}
 .lab{display:flex;gap:8px;align-items:center;flex:1;min-width:180px}
@@ -157,7 +157,7 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 .pgrid>button:focus-visible{outline:2px solid var(--ac)}
 .sympick .pgrid{gap:8px}
 
-.npanel{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:16px;align-items:start}
+.npanel{display:grid;grid-template-columns:var(--nlw,300px) minmax(0,1fr);gap:16px;align-items:start;position:relative}
 .nlist{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow-y:auto;background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:2px}
 .nlist>input{margin-bottom:6px}.nlist>button.g{margin-bottom:6px}
 .nlab{margin:10px 6px 2px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
@@ -1980,12 +1980,12 @@ body.hbmoving,body.hbmoving *{user-select:none;cursor:grabbing!important}
 .mgrid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
 /* Mini player */
 .mplayer{position:fixed;z-index:60;bottom:12px;left:12px;width:300px;max-width:calc(100vw - 24px);display:flex;align-items:center;gap:10px;padding:8px;border-radius:14px;background:var(--sf);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.25);box-sizing:border-box}
-.mplayer.mpside{bottom:14px}
-.mpart{all:unset;cursor:pointer;width:42px;height:42px;border-radius:10px;overflow:hidden;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac)}.mpart img{width:100%;height:100%;object-fit:cover}.mpart .sym{width:20px;height:20px}
+.mplayer.mpside{bottom:14px;box-shadow:none;padding:5px 6px 5px 5px}
+.mpart{all:unset;cursor:pointer;width:48px;height:48px;border-radius:10px;overflow:hidden;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac)}.mpart img{width:100%;height:100%;object-fit:cover}.mpart .sym{width:20px;height:20px}
 .mptxt{all:unset;cursor:pointer;flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.mptxt b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mptxt span{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mpbtn{all:unset;cursor:pointer;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--ac);color:var(--onac)}.mpbtn .sym{width:16px;height:16px}
 .mplayer.playing .mpart{animation:sndpulse 3s ease-in-out infinite}
-body.mpon nav{padding-bottom:84px!important}
+body.mpon nav{padding-bottom:calc(var(--mph,60px) + 24px)!important}
 @media (max-width:760px){.mplayer{bottom:72px;left:8px;right:8px;width:auto}}
 @media (prefers-reduced-motion:reduce){.mplayer.playing .mpart{animation:none}}
 /* Notification center: bell (top right) and panel (slides in from the right) */
@@ -2891,3 +2891,504 @@ button.chip.tagc{padding:3px 18px 3px 11px}
 /* Daily recap tiles: icon top left, the number top right, the label underneath */
 .rctile{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"ico num" "lab lab";align-items:center;row-gap:6px}
 .rctile .rcico{grid-area:ico}.rctile b{grid-area:num;justify-self:end;font-size:20px;line-height:1}.rctile .meta{grid-area:lab}
+/* Prodify Cloud plans: monthly/yearly switch, price and upgrade button on each card */
+.cplanbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:14px 0 8px}
+.cplanbar .moods.seg button{padding:5px 11px;font-size:13px}
+.cplan .cprice{font-size:18px;font-weight:700;color:var(--ink);margin-top:4px}.cplan .cprice em{font-style:normal;font-size:12px;font-weight:500;color:var(--mut);margin-left:2px}
+.cplan .cbuy{margin-top:8px;justify-content:center;width:100%}
+/* Custom themes: unlock panel and license line */
+.thlock{margin:14px 0 0;padding:16px;border-radius:16px;border:1px solid var(--line);background:color-mix(in srgb,var(--ac) 7%,var(--sf))}
+.thlockh{display:flex;gap:12px;align-items:flex-start}.thlockh b{font-size:16px}
+.thlockico{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 20%,transparent);color:var(--ac);font-size:20px}.thlockico .sym{width:22px;height:22px}
+.thlock #lickey{flex:1;min-width:0;font-family:ui-monospace,monospace;font-size:13px}
+.thlic{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0 0}.thlic .sym{width:15px;height:15px;color:var(--ac)}
+.htadd #tt{flex:1 1 auto;min-width:0}.htadd .htlsel,.htadd .dsel{flex:0 1 150px;min-width:0;max-width:170px}
+/* Sidebar: the sections scroll in .navl, and the account card stays at the bottom. On phones and in the top bar
+   layout .navl steps aside (display:contents), so those layouts are unchanged. */
+.navl{display:contents}
+.navacct{display:none}
+@media (min-width:761px){
+#app:not(.nav-top) nav{display:flex!important;flex-direction:column;overflow:hidden!important}
+#app:not(.nav-top) nav>.navl{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:4px;scrollbar-width:none;margin:0 -6px;padding:0 6px 6px}
+#app:not(.nav-top) nav>.navl::-webkit-scrollbar{display:none}
+#app:not(.nav-top) nav>.navl>*{flex-shrink:0}
+#app.nav-cards nav>.navl{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:start}
+#app.navc3 nav>.navl{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#app.nav-grid nav>.navl{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:10px;align-content:start}
+#app.nav-icons nav>.navl{align-items:center;gap:10px;width:100%}
+#app:not(.nav-top) nav>.navl>.navdonebar{grid-column:1/-1}
+#app:not(.nav-top) .navacct{display:flex;align-items:center;gap:4px;position:relative;flex:none;margin:14px -4px -10px;padding:5px;border-radius:14px;background:var(--sf);border:1px solid var(--line)}
+body.mpon #app:not(.nav-top) .navacct{margin-top:calc(var(--mph,60px) + 24px)}
+body.mpon #app:not(.nav-top) nav{padding-bottom:24px!important}
+}
+.naccb{all:unset;box-sizing:border-box;cursor:pointer;flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:4px 6px 4px 4px;border-radius:10px;color:var(--ink);transition:background .15s}
+.naccb:hover,.naccb.on{background:var(--acs)}
+.naccb:focus-visible,.naccset:focus-visible,.naccit:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.naccb>.sym{width:13px;height:13px;flex:none;color:var(--mut);transition:transform .15s}
+.naccb.on>.sym{transform:rotate(180deg)}
+.naccav{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--uc,var(--ac));color:#fff;font-weight:700;font-size:13px;line-height:1}
+.naccav.sm{width:22px;height:22px;font-size:11px}
+.nacctx{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px;white-space:nowrap;overflow:hidden}
+.nacctx b{font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.naccpl{font-size:11px;color:var(--mut);overflow:hidden;text-overflow:ellipsis}
+.naccset{all:unset;box-sizing:border-box;cursor:pointer;flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;color:var(--mut);transition:background .15s,color .15s}
+.naccset:hover{background:var(--acs);color:var(--ink)}.naccset.on{color:var(--ink);background:var(--acs)}
+.naccset .sym{width:19px;height:19px}
+.naccmenu{position:absolute;left:0;right:0;bottom:calc(100% + 6px);min-width:210px;z-index:40;padding:5px;border-radius:14px;background:var(--sf);border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,.28)}
+.naccsec+.naccsec{border-top:1px solid var(--line);margin-top:5px;padding-top:5px}
+.naccit{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;font-size:14px;color:var(--ink)}
+.naccit:hover{background:var(--acs)}
+.naccit>.sym{width:17px;height:17px;flex:none;color:var(--mut)}
+.naccit .nacci{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.naccit .nacci+.sym{color:var(--ac)}
+/* narrow icon sidebar: avatar above the gear, the menu opens to the side */
+@media (min-width:761px){
+#app.nav-icons .navacct{flex-direction:column;margin:12px 0 -10px;width:auto;padding:5px}
+#app.nav-icons .naccb{flex:none;padding:6px}#app.nav-icons .nacctx,#app.nav-icons .naccb>.sym{display:none}
+#app.nav-icons .naccmenu{position:fixed;left:calc(var(--navw,84px) + 8px);right:auto;bottom:12px}
+}
+.b.danger,.b.onbbig.danger{background:#c2453d;border-color:#c2453d;color:#fff}.b.danger:hover,.b.onbbig.danger:hover{background:#ad3a33}
+.onbstore{margin-top:18px}
+.g.gdanger{color:#d0574f;border-color:color-mix(in srgb,#d0574f 45%,var(--line))}.g.gdanger:hover{background:color-mix(in srgb,#d0574f 12%,transparent);color:#e0665e}
+/* sidebar right-click menu: Hidden sections folds into a dropdown */
+.ctx .ctxdrop{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;font-weight:700}
+.ctx .ctxdrop .sym{width:14px;height:14px;margin-left:auto;color:var(--mut)}
+.ctxcnt{font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--acs);color:var(--mut)}
+.ctxsub{max-height:200px;overflow-y:auto;overscroll-behavior:contain;margin:0 0 4px;padding-left:6px}
+/* Settings → Storage → Note folders */
+.ndsec{margin-top:18px}
+.ndlist{display:flex;flex-direction:column;gap:6px}
+.ndrow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--bg);border:1px solid var(--line)}
+.ndico{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--acs);color:var(--ac)}.ndico .sym{width:18px;height:18px}
+.ndtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.ndtx b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ndpath{font-family:ui-monospace,"DejaVu Sans Mono",monospace;font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ndrow .meta{font-size:12px}
+/* Collections item page, wide screens: the details sit under the cover */
+.cdetail.cside>div:first-child .cfields{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));margin-top:18px}
+.cdetail.cside>div:first-child .cfields .cfseg .seg{flex-wrap:wrap}
+/* RetroAchievements Home card */
+.rastats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.rastats div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.rastats b{display:block;font-size:20px;line-height:1.2}.rastats .meta{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.ralist{display:flex;flex-direction:column;gap:2px}
+.rarow{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;padding:6px;border-radius:10px}
+.rarow:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.racov{flex:none;width:44px;height:33px;border-radius:6px;overflow:hidden;display:grid;place-items:center;background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.racov img{width:100%;height:100%;object-fit:cover}.racov .sym{width:18px;height:18px}
+.ratx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.ratx b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ratx .meta{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rabar{height:5px;border-radius:99px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden}
+.rabar i{display:block;height:100%;border-radius:99px;background:#e0b23a}
+.raaw{color:#e0b23a;font-weight:700}
+.rbtn.spin .sym{animation:raspin 1s linear infinite}@keyframes raspin{to{transform:rotate(360deg)}}
+/* Hidden cards in Customize Home: bigger buttons, easier to hit */
+.hchid{gap:8px}
+.hchid>button{gap:8px;padding:9px 16px 9px 11px;font-size:14.5px}
+.hchid button .hchico{width:24px;height:24px;font-size:18px}.hchid button .hchico .sym{width:20px;height:20px}
+.hchid button .hchadd .sym{width:15px;height:15px}
+.hchid>.hshowall{padding-left:16px}
+/* Customize Home: one compact toolbar. Columns and "Keep cards in the column" sit side by side in a single row. */
+.hcust{padding:10px 14px}
+.hcb{padding:5px 12px;font-size:13.5px}
+.hcfix{display:flex;flex-wrap:wrap;align-items:center;gap:6px 28px;margin:8px 0 0;padding-top:8px}
+.hcfix .swrow{padding:2px 0;gap:12px;justify-content:flex-start;flex:0 1 auto}
+.hcfix .seg button{padding-top:4px;padding-bottom:4px}
+.hclab{margin:8px 0 6px;padding-top:8px}
+/* Settings: updates */
+.updbox{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin:14px 0 4px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--sf)}
+.updbox>span{flex:1 1 260px;min-width:0}
+.updbar{flex:1 1 100%;height:6px;border-radius:99px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden}
+.updbar i{display:block;height:100%;width:0;border-radius:99px;background:var(--ac);transition:width .2s}
+/* RetroAchievements card: bigger covers */
+.rarow{gap:12px;padding:7px 6px}
+.racov{width:76px;height:57px;border-radius:8px}.racov .sym{width:24px;height:24px}
+.ratx b{font-size:14px}
+/* Collections → RetroAchievements */
+.rapage .rastats{grid-template-columns:repeat(auto-fit,minmax(110px,1fr));margin:0}
+.rarec{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.rarecit{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:10px;align-items:center;padding:8px;border-radius:12px;border:1px solid var(--line);min-width:0}
+.rarecit:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.rarecit img{width:46px;height:46px;border-radius:8px;flex:none}
+.rarecit>span{display:flex;flex-direction:column;gap:1px;min-width:0}
+.rarecit b,.rarecit .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rarecit b{font-size:13px}.rarecit .meta{font-size:11px}
+.rabig{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:4px 14px}
+.rabig .racov{width:92px;height:69px}
+.rabadge{width:46px;height:46px;border-radius:8px;flex:none;display:grid;place-items:center;background:color-mix(in srgb,#e0b23a 16%,transparent);color:#e0b23a}.rabadge .sym{width:22px;height:22px}
+/* Prodify Cloud: new accounts paused */
+.cloudclosed{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;padding:10px 12px;border-radius:10px;font-size:13.5px;line-height:1.45;background:color-mix(in srgb,#e0a63a 14%,transparent);border:1px solid color-mix(in srgb,#e0a63a 40%,var(--line))}
+.cloudclosed .sym{width:18px;height:18px;flex:none;margin-top:1px;color:#e0a63a}
+/* Storage → Wikipedia */
+.wkcon{max-width:720px}
+.wktok summary{cursor:pointer;font-weight:700;margin:0 0 6px}
+.wksteps{margin:6px 0 0;padding-left:20px;line-height:1.6;font-size:14px}.wksteps .x{padding:0;font:inherit;text-decoration:underline}
+.wkchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.wkchips .chip{cursor:pointer;display:inline-flex;align-items:center;gap:5px}.wkchips .chip.on{background:var(--acs);border-color:var(--ac);color:var(--ink)}.wkchips .sym{width:14px;height:14px}
+.wkadd{margin:0;gap:8px}.wkadd input{flex:1 1 260px}
+.wkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.wkcard{display:flex;gap:12px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--sf);min-width:0}
+.wkimg{all:unset;cursor:pointer;flex:none;width:84px;height:84px;border-radius:10px;overflow:hidden;display:grid;place-items:center;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--mut)}
+.wkimg img{width:100%;height:100%;object-fit:cover}.wkimg .sym{width:26px;height:26px}
+.wktx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.wkt{all:unset;cursor:pointer}.wkt b{font-size:15px}.wkt:hover b{text-decoration:underline}
+.wkdesc{font-size:12px}
+.wkext{margin:2px 0 0;font-size:12.5px;color:var(--mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.wkacts{display:flex;align-items:center;gap:4px;margin-top:auto;padding-top:4px}.wkacts .sp{flex:1}.wkacts .meta{font-size:11.5px}
+.wklang{text-transform:uppercase;font-weight:700}
+.wkwl{display:flex;flex-direction:column;gap:2px}
+.wkwlrow{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:12px;align-items:center;padding:8px 10px;border-radius:10px}.wkwlrow:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.wkwlt{flex:1;min-width:0;display:flex;flex-direction:column}.wkwlt .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+.wkwlm{flex:none;display:flex;flex-direction:column;align-items:flex-end;font-size:12px}
+.wkplus{color:#3f9a5c;font-weight:700}.wkminus{color:#d0574f;font-weight:700}
+/* Notes: tables and online pictures; the Wikipedia reader */
+.mdtable{overflow-x:auto;margin:10px 0}.mdtable table{border-collapse:collapse;font-size:13.5px;min-width:50%}
+.mdtable th,.mdtable td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}.mdtable th{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.mdfig{margin:12px 0;max-width:420px}.mdfig img{max-width:100%;border-radius:10px;display:block}.mdfig figcaption{font-size:12.5px;color:var(--mut);margin-top:4px}
+.wkreader{max-width:860px}.wkread{font-size:15.5px;line-height:1.65}
+.rbtn.on{color:var(--ac)}
+.wkcard{cursor:pointer;transition:border-color .15s,background .15s}.wkcard:hover{border-color:color-mix(in srgb,var(--ink) 22%,var(--line));background:color-mix(in srgb,var(--ink) 3%,var(--sf))}
+.mdfigb{all:unset;cursor:zoom-in;display:block}.mdfigb img{max-width:100%;border-radius:10px;display:block;transition:opacity .15s}.mdfigb:hover img{opacity:.9}
+/* Home → Wikipedia to read */
+.wkhome{display:flex;flex-direction:column;gap:2px}
+.wkhrow{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:12px;align-items:center;padding:7px 6px;border-radius:10px}
+.wkhrow:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.wkhimg{flex:none;width:58px;height:58px;border-radius:9px;overflow:hidden;display:grid;place-items:center;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--mut)}
+.wkhimg img{width:100%;height:100%;object-fit:cover}.wkhimg .sym{width:22px;height:22px}
+.wkhtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.wkhtx b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wkhtx .meta{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wkhk{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}.wkhk.tfa{color:#e0a63a}.wkhk.saved{color:var(--ac)}
+/* Wikipedia search */
+.wksearch{margin:0 0 10px;gap:8px;align-items:center}
+.wkaddb{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;font-size:12.5px}.wkaddb .sym{width:13px;height:13px}
+.wkin{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--ac)}.wkin .sym{width:13px;height:13px}
+span.wkimg{cursor:pointer}b.wkt{font-size:15px}
+.wkauto{margin:0 0 8px;padding:4px 0}
+/* Wikipedia: reading lists as one segmented control, like the other filters */
+.wkseg{margin:0 0 10px;flex-wrap:wrap;width:fit-content;max-width:100%}
+.wkseg button{display:inline-flex;align-items:center;gap:6px}
+.wkseg .sym{width:15px;height:15px}
+.wksn{font-size:.82em;opacity:.6;font-weight:600}
+.wkmore{display:flex;justify-content:center;margin-top:14px}.wkmore .g{display:inline-flex;align-items:center;gap:6px}.wkmore .sym{width:15px;height:15px}
+.hspc{flex:none;pointer-events:none}
+/* Shared task lists */
+.shpanel{margin:6px 0 14px}
+.shppl{display:flex;flex-direction:column;gap:4px}
+.shrow{display:flex;align-items:center;gap:10px;padding:6px 4px;border-radius:10px;flex-wrap:wrap}
+.shav{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:color-mix(in srgb,var(--ac) 18%,var(--sf));color:var(--ink)}.shav .sym{width:16px;height:16px}
+.shwho{flex:1;min-width:160px;display:flex;flex-direction:column}.shwho .meta{font-size:12px}
+.shrole button,.shperm button{padding:5px 10px;font-size:12.5px}
+.shinv{margin:12px 0 0;gap:8px;align-items:center}.shinv input{flex:1 1 220px}
+.shinvs{margin:0 0 14px}.shinvs .shrow{gap:8px}
+.shtag{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--mut);vertical-align:middle;margin-left:6px}.shtag .sym{width:16px;height:16px}
+.lrsh{display:inline-flex;vertical-align:middle;margin-left:6px;color:var(--mut)}.lrsh .sym{width:14px;height:14px}
+
+/* Notes panel: the line between the list and the note resizes the list; the note side can wait for a note */
+.ngrip{position:absolute;top:0;bottom:0;left:calc(var(--nlw,300px) + 3px);width:10px;cursor:col-resize;z-index:2;touch-action:none}
+.ngrip::before{content:'';position:absolute;left:3px;top:12px;bottom:12px;width:4px;border-radius:99px;background:transparent;transition:background .15s}
+.ngrip:hover::before,.ngrip:focus-visible::before,.nsizing .ngrip::before{background:var(--line)}
+.nsizing{user-select:none;cursor:col-resize}
+.npanel.noedw{grid-template-columns:minmax(0,1fr)}.npanel.noedw>.nedit{display:none}
+@media (max-width:760px){.ngrip{display:none}}
+.nlayseg button{display:inline-flex;align-items:center;gap:6px}.nlayseg .sym{width:15px;height:15px}
+/* Storage → Books: covers in a grid, and a calm reading column */
+.bkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.bkcard{display:flex;gap:12px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--sf);min-width:0;cursor:pointer;transition:border-color .15s,background .15s}
+.bkcard:hover{border-color:color-mix(in srgb,var(--ink) 22%,var(--line));background:color-mix(in srgb,var(--ink) 3%,var(--sf))}
+.bkcov{flex:none;width:70px;aspect-ratio:2/3;border-radius:6px;overflow:hidden;background:color-mix(in srgb,var(--ink) 7%,transparent);display:grid;place-items:center;color:var(--mut)}
+.bkcov img{width:100%;height:100%;object-fit:cover;display:block}.bkph .sym{width:24px;height:24px}
+.bktx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.bktx b{font-size:15px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.bktx>.meta{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bksrc{font-size:11.5px!important}
+.bkacts{display:flex;align-items:center;gap:4px;margin-top:auto;padding-top:6px}.bkacts .meta{font-size:11.5px}
+.bkreader{max-width:760px;margin:0 auto}
+.md.mdview.bkread{font-size:16.5px;line-height:1.75}
+.md.mdview.bkread :is(p,li,blockquote){font-size:inherit;line-height:inherit}
+.md.mdview.bkread :is(h1,h2,h3,h4,h5){text-align:center;margin:2.2em 0 1em;letter-spacing:.02em}
+.md.mdview.bkread p{margin:0 0 1em;text-wrap:pretty}
+/* Music → Your music */
+.musec .musrc button{display:inline-flex;align-items:center;gap:6px}.musec .musrc .sym{width:15px;height:15px}
+.mudirs{flex-wrap:wrap;gap:6px;margin:0 0 12px;align-items:center}
+.mudir{display:inline-flex;align-items:center;gap:6px;padding:4px 4px 4px 10px;border:1px solid var(--line);border-radius:999px;font-size:13px;max-width:260px}
+.mudir>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mudir .sym{width:14px;height:14px}.mudir .x{padding:2px 6px}
+.mupick{cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.musearch{display:flex;margin:0 0 12px}
+.mugrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.mucard{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:3px;min-width:0;padding:8px;border-radius:12px;transition:background .15s}
+.mucard:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.mucard b{font-size:14px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mucard .meta{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mucov{display:grid;place-items:center;aspect-ratio:1;width:100%;border-radius:10px;overflow:hidden;background:color-mix(in srgb,var(--pc,var(--ac)) 14%,var(--sf));color:var(--mut);margin-bottom:4px}
+.mucov img{width:100%;height:100%;object-fit:cover;display:block}.mucov .sym{width:34%;height:34%}
+.mucov.big{width:150px;flex:none}
+.mualb{display:flex;gap:16px;align-items:flex-end;margin:0 0 14px}.mualb .b{margin-top:10px;display:inline-flex;align-items:center;gap:6px}
+.muahead{margin:0 0 10px}.muahead .x{display:inline-flex;align-items:center;gap:4px}
+.murows{display:flex;flex-direction:column}
+.murow{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;padding:7px 10px;border-radius:10px}
+.murow:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.murow.on{background:color-mix(in srgb,var(--pc,var(--ac)) 13%,transparent)}.murow.on b{color:var(--pc,var(--ac))}
+.mun{width:22px;text-align:right;color:var(--mut);font-size:12px;flex:none}
+.murow.playing .mun{font-size:0}.murow.playing .mun::after{content:'♪';font-size:13px;color:var(--pc,var(--ac))}
+.mut{flex:1;min-width:0;display:flex;flex-direction:column}.mut b{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mut .meta{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mud{flex:none;font-size:12px}
+.muhero{display:flex;align-items:center;gap:12px;padding:10px;margin:0 0 12px;border:1px solid var(--line);border-radius:14px;background:var(--sf)}
+.muhero .mucov{width:56px;flex:none;margin:0}.mutx{flex:1;min-width:0;display:flex;flex-direction:column}.mutx b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.muctl{display:flex;align-items:center;gap:4px}
+.nvform{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px}
+@media (max-width:760px){.nvform{grid-template-columns:1fr}.mualb{flex-direction:column;align-items:flex-start}}
+.bkdl{display:inline-flex;align-items:center;gap:5px}.bkdl .sym,.bkdl svg{width:15px;height:15px}
+.bkdlc{display:inline-flex;align-items:center;gap:4px}
+#bkprint{display:none}
+@media print{
+ body.bkprinting>*:not(#bkprint){display:none!important}
+ body.bkprinting{background:#fff!important;color:#000!important}
+ body.bkprinting #bkprint{display:block;font-size:12pt;line-height:1.55;color:#000}
+ #bkprint h1{font-size:24pt;text-align:center;margin:30% 0 8pt;break-after:avoid}#bkprint .bkpa{text-align:center;font-style:italic;break-after:page}
+ #bkprint :is(h2,h3,h4){break-before:page;text-align:center;margin:0 0 1.2em;color:#000}
+ #bkprint p{margin:0 0 .6em;orphans:3;widows:3}
+}
+/* Storage → Books: a book's page */
+.bkdet{display:grid;grid-template-columns:200px minmax(0,1fr);gap:24px;align-items:start;max-width:900px}
+.bkdcov{border-radius:10px;overflow:hidden;aspect-ratio:2/3;background:color-mix(in srgb,var(--ink) 7%,transparent);display:grid;place-items:center;color:var(--mut)}
+.bkdcov img{width:100%;height:100%;object-fit:cover;display:block}.bkdcov .bkph .sym{width:40px;height:40px}
+.bkdtx h2{margin:0 0 4px;font-size:26px;line-height:1.2}.bkdau{margin:0 0 14px;color:var(--mut);font-size:15px}
+.bkdacts{flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px}.bkdacts .g,.bkdacts .x{display:inline-flex;align-items:center;gap:5px}.bkdacts .sym,.bkdacts svg{width:15px;height:15px}
+.bkfacts{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0 0 14px;font-size:14px}.bkfacts dt{color:var(--mut)}.bkfacts dd{margin:0}
+.bksubj{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}.bksubj .chip{font-size:12px;padding:3px 9px;border:1px solid var(--line);border-radius:999px}
+.bkabout p{margin:0 0 .8em;line-height:1.65;font-size:15px}.bkabout .bkabs{font-weight:600}
+@media (max-width:640px){.bkdet{grid-template-columns:1fr}.bkdcov{max-width:180px}}
+/* The back button that stays at the top, and the button back to the top */
+.backhome.floatback{position:fixed;z-index:14;margin:0;box-shadow:0 4px 14px rgba(0,0,0,.18);animation:fbIn .15s ease-out}
+.backhome.floatback[hidden]{display:none}
+@keyframes fbIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.totop{all:unset;box-sizing:border-box;cursor:pointer;position:fixed;right:37px;bottom:100px;z-index:15;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--sf);color:var(--mut);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.18);opacity:0;pointer-events:none;transform:translateY(8px);transition:opacity .2s,transform .2s,color .15s}
+.totop.on{opacity:1;pointer-events:auto;transform:none}
+.totop:hover,.totop:focus-visible{color:var(--ink);border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
+.totop svg{width:18px;height:18px}
+@media (prefers-reduced-motion:reduce){.totop,.backhome.floatback{transition:none;animation:none}}
+/* Music → Your music: the library's choices as a bar at the top of the section */
+.mulib{display:block}
+.mubar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.mutabs{flex-wrap:wrap;margin:0}.mutabs button{display:inline-flex;align-items:center;gap:6px}.mutabs .sym,.mutabs svg{width:15px;height:15px}
+.musub{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.musub .chip{all:unset;cursor:pointer;font-size:12.5px;padding:4px 11px;border:1px solid var(--line);border-radius:999px;color:var(--mut)}
+.musub .chip:hover{color:var(--ink);border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
+.musub .chip.on{color:var(--pc,var(--ac));border-color:var(--pc,var(--ac));font-weight:700}
+.musout{margin-left:auto;font-size:12.5px}
+.mumain{min-width:0}
+.muarts{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
+.muart{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;border-radius:12px;text-align:center;min-width:0}
+.muart:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.muart b{font-size:13.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.muart .meta{font-size:12px}
+.muav{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;overflow:hidden;font-size:28px;font-weight:700;color:var(--pc,var(--ac));background:color-mix(in srgb,var(--pc,var(--ac)) 14%,var(--sf))}
+.muav img{width:100%;height:100%;object-fit:cover}
+.mulk{all:unset;cursor:pointer;flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;color:var(--mut);opacity:.55;transition:opacity .15s,color .15s}
+.mulk .sym{width:17px;height:17px}.murow:hover .mulk,.mulk:focus-visible{opacity:1}.mulk:hover{color:var(--ink)}
+.mulk.on{opacity:1;color:#d9536b}
+.mulk.big{width:40px;height:40px}.mulk.big .sym{width:20px;height:20px}
+.mualk.on{color:#d9536b}.mualk .sym{width:16px;height:16px}
+.mulikedcov{color:#d9536b;background:color-mix(in srgb,#d9536b 16%,var(--sf))}.mulikedcov .sym{width:34%;height:34%}
+.muhome .muhnow{display:flex;align-items:center;gap:12px;margin:0 0 10px}.muhome .muhnow .mucov{width:64px;flex:none;margin:0}
+.muhctl{display:flex;align-items:center;justify-content:center;gap:10px}
+.muhome .row .g{display:inline-flex;align-items:center;gap:6px}.muhome .row .sym{width:15px;height:15px}
+.mupls{display:flex;flex-direction:column;gap:2px}
+.muplrow{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;padding:6px;border-radius:10px}
+.muplrow:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}.muplrow .mucov{width:42px;flex:none;margin:0;border-radius:8px}
+.muplrow .mutx{flex:1;min-width:0}.muplrow>svg{width:16px;height:16px;color:var(--mut);flex:none}
+/* Collections → an item: clearer labels for its details (Type, Author, Year, Status, Your rating…) */
+.cdetail .cfields>label,.cdetail .cfields .cwide,.cdetail .cfseg>span,.cdetail label.lab,.cdetail .slab{font-size:13.5px;font-weight:700;color:color-mix(in srgb,var(--ink) 82%,var(--mut));letter-spacing:.01em}
+.cdetail .slab{margin-top:16px}
+.cdetail .cfields input,.cdetail .cfields select,.cdetail label.lab input,.cdetail .cfields .pval,.cdetail .cfields .chip{font-weight:400;color:var(--ink);letter-spacing:0}
+
+/* Mini player: a song shows a big cover over like, previous, play/pause and next; with the sidebar auto-hidden the
+   player slides out and back in with it */
+.mplayer.mptrk{flex-direction:column;align-items:stretch;gap:8px;padding:8px}
+.mplayer.mptrk .mprow{display:flex;align-items:center;gap:10px;min-width:0}
+.mplayer.mptrk .mpart{width:64px;height:64px;border-radius:10px}
+.mpctl{display:flex;align-items:center;justify-content:space-between;gap:2px}
+.mpbtn.mpghost{background:none;color:var(--ink)}.mpbtn.mpghost:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.mplayer .mulk.mplk{opacity:1;width:36px;height:36px}
+#mplayer.mpauto{transition:transform .24s cubic-bezier(.2,.8,.2,1),opacity .2s}
+#app.navauto:not(.navshow)~#mplayer.mpauto{transform:translateX(calc(-100% - 60px));opacity:0;pointer-events:none}
+
+/* Your music: one toolbar (what to show, then search), a denser grid with covers that lift on hover */
+.mubar{gap:8px 12px}.mubar .musearch{flex:1 1 220px;margin:0;min-width:200px}
+.musec .mugrid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px 12px}
+.musec .mucard{padding:6px;gap:2px}
+.musec .mucard .mucov{box-shadow:0 2px 10px rgba(0,0,0,.18);transition:transform .15s,box-shadow .15s}
+.musec .mucard:hover .mucov{transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.25)}
+.musec .mucard b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
+.musfoot{margin:14px 0 0;font-size:12.5px}.musfoot .x{font-size:12.5px;padding:2px 6px}
+@media (prefers-reduced-motion:reduce){.musec .mucard .mucov{transition:none}.musec .mucard:hover .mucov{transform:none}}
+@media (max-width:760px){.mutabs{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}.mutabs::-webkit-scrollbar{display:none}.mutabs button{flex:none}.musub{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.musub .chip{flex:none}.mubar .musearch{flex-basis:100%}}
+/* Home → Music for you: covers to play in one tap, pins first */
+.musgrid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:118px;gap:14px 10px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}.musgrid::-webkit-scrollbar{display:none}
+.musarr .sym,.musarr svg{width:16px;height:16px}.musarr:disabled{opacity:.35;cursor:default}.musug.musfits .musarr{display:none}.musgrid>.musit{scroll-snap-align:start}
+.musit{position:relative;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-width:0;border-radius:10px;outline-offset:3px}
+.musit .mucov{position:relative;margin:0 0 4px;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.musit b{font-size:13px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.musit .meta{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.musplay{position:absolute;right:8px;bottom:8px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--ac);color:var(--onac);opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s}
+.musplay svg{width:16px;height:16px}
+.musit:hover .musplay,.musit:focus-visible .musplay{opacity:1;transform:none}
+.mupin{all:unset;cursor:pointer;position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 78%,transparent);color:var(--mut);opacity:0;transition:opacity .15s}
+.mupin .sym{width:14px;height:14px}
+.musit:hover .mupin,.mupin:focus-visible,.mupin.on{opacity:1}.mupin.on{color:var(--ac)}
+.mupinb{display:inline-flex;align-items:center;gap:6px}.mupinb .sym{width:15px;height:15px}.mupinb.on{color:var(--ac)}
+@media (hover:none){.mupin{opacity:1}}
+@media (prefers-reduced-motion:reduce){.musplay{transition:none;transform:none}}
+/* Home → Music: cover beside the title, controls and progress (no empty rows) */
+.muhome .head{margin:0 0 8px!important}
+.muhome .muhnow{display:flex;align-items:stretch;gap:14px;margin:0}
+.muhome .muhnow .mucov{width:96px;flex:none;align-self:flex-start}
+.muhr{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
+.muhome .mutx b{font-size:16px}
+.muhome .muhctl{justify-content:flex-start;gap:4px}.muhome .muhctl .sp{flex:1}
+.muhome .mpbtn{width:36px;height:36px}
+/* the progress bar (Home card and Music page) */
+.muprogw{display:flex;align-items:center;gap:10px;min-width:0}
+.muprog{flex:1;height:5px;border-radius:999px;background:color-mix(in srgb,var(--ink) 12%,transparent);cursor:pointer;position:relative}
+.muprog::before{content:'';position:absolute;inset:-7px 0}
+.muprog i{display:block;height:100%;border-radius:inherit;background:var(--ac);width:0}
+.mutime{font-size:11.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.muhero{flex-wrap:wrap}.muhero>.muprogw{flex-basis:100%}
+/* over a list of songs: Play all and Shuffle */
+.mulisth{display:flex;align-items:center;gap:8px;margin:0 0 10px}.mulisth .meta{margin-right:auto}
+.mulisth .b,.mulisth .g{display:inline-flex;align-items:center;gap:6px}.mulisth svg,.mulisth .sym{width:15px;height:15px}
+
+/* Pinning playlists: the picker on Music for you, and a pin on each playlist in Music */
+.musarr.on{color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent)}
+.mupkbox{margin:0 0 12px;padding:10px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.mupickl{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px;max-height:240px;overflow-y:auto}
+.mupickr{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;padding:6px;border-radius:10px;min-width:0}
+.mupickr:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.mupickr .mucov{width:38px;flex:none;margin:0;border-radius:7px}.mupickr .mutx{flex:1;min-width:0}.mupickr .mutx b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.mupickr>.sym{width:16px;height:16px;color:var(--mut);opacity:.5;flex:none}.mupickr.on>.sym{color:var(--ac);opacity:1}
+.mulkfill{width:100%;height:100%;display:grid;place-items:center}.mulkfill .sym{width:36%;height:36%}
+.musec .mucard[role=button]{position:relative}.musec .mucard:hover .mupin,.musec .mucard .mupin.on,.musec .mucard .mupin:focus-visible{opacity:1}
+.musec .mucard .mupin{top:12px;right:12px}
+
+/* the pin picker: what to pin, a search, then the list */
+.mupkhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}.mupkhead .moods.seg{margin:0}
+.mupkbox .sbox input{padding:6px 10px}
+.mucov.round,.isart .mucov{border-radius:50%}
+.mukav{width:100%;height:100%;font-size:22px}
+
+/* an artist's page: name, counts and Like */
+.muarth{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}.muarth h2{margin:0}.muarth .meta{margin:2px 0 0}.muarth .mualk{display:inline-flex;align-items:center;gap:6px}
+
+/* Music: the play button on album covers and artists */
+.musec .mucard .mucov,.musec .muart .muav{position:relative}
+.musec .mucard:hover .musplay,.musec .mucard:focus-within .musplay,.musec .muart:hover .musplay,.musec .muart:focus-within .musplay{opacity:1;transform:none}
+.musec .musplay{all:unset;cursor:pointer;position:absolute;right:8px;bottom:8px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--ac);color:var(--onac);opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s,filter .15s;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.musec .musplay:hover{filter:brightness(1.1)}.musec .musplay svg{width:17px;height:17px}
+.musec .muart .musplay{right:0;bottom:0;width:32px;height:32px}
+@media (hover:none){.musec .musplay{opacity:1;transform:none}}
+.musec .muart .muav{overflow:visible}.musec .muart .muav img{border-radius:50%}
+
+/* Home → music cards: 6 covers, 3 by 2 */
+.mcgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,150px));gap:12px 10px}
+.mccard .musit .mucov{position:relative}
+.musit .musplay{all:unset;box-sizing:border-box;cursor:pointer;position:absolute;right:8px;bottom:8px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--ac);color:var(--onac);opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s,filter .15s;box-shadow:0 4px 12px rgba(0,0,0,.3)}.musit .musplay:hover{filter:brightness(1.1)}.musit:hover .musplay,.musit:focus-within .musplay{opacity:1;transform:none}
+@media (hover:none){.musit .musplay{opacity:1;transform:none}}
+
+/* Home → Music in the cover's colors: a deep shade of the cover's main color, white text and controls */
+.muhome.mutint{background:linear-gradient(135deg,color-mix(in srgb,var(--mucc) 72%,#000),color-mix(in srgb,var(--mucc) 38%,#000))!important;border-color:color-mix(in srgb,var(--mucc) 45%,#000)!important;color:#fff;transition:background .4s}
+.muhome.mutint h2,.muhome.mutint .mutx b{color:#fff}.muhome.mutint .meta,.muhome.mutint .mutime{color:rgba(255,255,255,.78)}
+.muhome.mutint .h2i .sym{color:#fff}
+.muhome.mutint .x{color:#fff;border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.08)}
+.muhome.mutint .mpbtn{background:#fff;color:color-mix(in srgb,var(--mucc) 70%,#000)}.muhome.mutint .mpbtn.mpghost{background:none;color:#fff}.muhome.mutint .mpbtn.mpghost:hover{background:rgba(255,255,255,.14)}
+.muhome.mutint .muprog{background:rgba(255,255,255,.25)}.muhome.mutint .muprog i{background:#fff}
+.muhome.mutint .mulk{color:rgba(255,255,255,.8)}.muhome.mutint .mulk.on{color:#fff}
+
+/* covers: shuffle beside play, both shown when the pointer is over the cover */
+.muplays{position:absolute;right:8px;bottom:8px;display:flex;align-items:center;gap:6px;opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s}
+.musit:hover .muplays,.musit:focus-within .muplays,.musec .mucard:hover .muplays,.musec .mucard:focus-within .muplays,.musec .muart:hover .muplays,.musec .muart:focus-within .muplays{opacity:1;transform:none}
+.muplays .musplay,.musec .muplays .musplay,.musit .muplays .musplay{position:static;opacity:1;transform:none}
+.musshuf{all:unset;box-sizing:border-box;cursor:pointer;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.55);color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.3);transition:background .15s}
+.musshuf:hover{background:rgba(0,0,0,.75)}.musshuf .sym,.musshuf svg{width:15px;height:15px}
+.musec .muart .muplays{right:-4px;bottom:-2px}
+@media (hover:none){.muplays{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.muplays{transition:none;transform:none}}
+.mupkdone{display:inline-flex;align-items:center;gap:6px;padding:7px 14px}.mupkdone svg{width:15px;height:15px}
+
+/* the player's shuffle and queue buttons, and the queue */
+.mumode .sym{width:17px;height:17px}.mumode.on{color:var(--ac)!important;background:color-mix(in srgb,var(--ac) 15%,transparent)!important}
+.muhome.mutint .mumode.on{color:#fff!important;background:rgba(255,255,255,.2)!important}
+.muqueue{margin:12px 0 0;padding:10px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--ink) 3%,transparent);flex-basis:100%}
+.muqh{display:flex;align-items:baseline;gap:10px;margin:0 0 6px}.muqh .meta{font-size:12px}
+.muql{list-style:none;margin:0;padding:0;max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:1px}
+.muqrow{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:9px;border:1px solid transparent;cursor:grab}
+.muqrow:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.muqrow.on{background:color-mix(in srgb,var(--ac) 14%,transparent)}.muqrow.on b{color:var(--ac)}
+.muqrow.past{opacity:.55}.muqrow.dragging{opacity:.4}.muqrow.over{border-color:var(--ac)}
+.mugrip{color:var(--mut);font-size:14px;line-height:1;cursor:grab;user-select:none}
+.muqt{all:unset;cursor:pointer;flex:1;min-width:0;display:flex;flex-direction:column}.muqt b{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.muqt .meta{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.muqnow{font-size:11.5px;color:var(--ac)!important;flex:none}.muqdel{padding:2px 6px;opacity:.6}.muqrow:hover .muqdel{opacity:1}.muqdel svg{width:13px;height:13px}
+.muhome.mutint .muqueue{border-color:rgba(255,255,255,.25);background:rgba(0,0,0,.18)}.muhome.mutint .muqrow.on b,.muhome.mutint .muqnow{color:#fff!important}
+
+/* Music: the size slider scales albums, playlists and artists */
+.musec .mugrid{grid-template-columns:repeat(auto-fill,minmax(calc(140px * var(--csz,100) / 100),1fr))}
+.musec .muarts{grid-template-columns:repeat(auto-fill,minmax(calc(130px * var(--csz,100) / 100),1fr))}
+.musec .muav{width:calc(84px * var(--csz,100) / 100);height:calc(84px * var(--csz,100) / 100);font-size:calc(28px * var(--csz,100) / 100)}
+.mubar .cardsz{margin-left:0;flex:none}
+@media (max-width:760px){.musec .mugrid{grid-template-columns:repeat(auto-fill,minmax(calc(110px * var(--csz,100) / 100),1fr))}}
+
+/* Home's clock title */
+.hclock{font-variant-numeric:tabular-nums;letter-spacing:.01em}
+
+/* Collections → a book: half stars, Paused, and the reading details */
+.star.half{background:linear-gradient(90deg,#e3b341 50%,color-mix(in srgb,var(--mut) 45%,transparent) 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.cpause{display:inline-flex;align-items:center;gap:6px}.cpause svg{width:14px;height:14px}.cpause.on{color:var(--ac);border-color:var(--ac)}
+.bkread2{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:4px 0 14px;font-size:14px}
+.bkread2 dt{color:var(--mut)}.bkread2 dd{margin:0;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.bkread2 .chip{font-size:12px;padding:2px 9px;border:1px solid var(--line);border-radius:999px}
+.sgimp{cursor:pointer;display:inline-flex;align-items:center;gap:6px}.sgimp svg{width:15px;height:15px}
+@media (max-width:560px){.bkread2{grid-template-columns:1fr}.bkread2 dt{margin-top:6px}}
+
+/* Shortcuts: places inside sections, and the edit list grouped by section */
+.shtile.shsub .shl{line-height:1.2}.shsec{display:block;font-size:10.5px;color:var(--mut);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.shmore{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+.shglab{margin:12px 0 6px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}.shmore .shglab:first-child{margin-top:0}
+.shmore .shsec{display:none}
+
+/* Music → Stats */
+.mustiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:0 0 16px}
+.mustile{padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--sf)}.mustile b{display:block;font-size:20px;line-height:1.2}.mustile .meta{font-size:12px}
+.muchart{display:flex;align-items:flex-end;gap:3px;height:150px;padding:0 0 22px;margin:0 0 18px;border-bottom:1px solid var(--line)}
+.mucb{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;position:relative;min-width:0}
+.mucb i{display:block;width:100%;min-height:2px;border-radius:5px 5px 2px 2px;background:var(--pc,var(--ac));opacity:.85}.mucb:hover i{opacity:1}
+.mucb span{position:absolute;left:50%;bottom:-20px;transform:translateX(-50%);font-size:10.5px;color:var(--mut);white-space:nowrap}
+.mustop{display:grid;grid-template-columns:1fr 1fr;gap:24px}.mustop h3{margin:0 0 8px;font-size:15px}.mustop h3:not(:first-child){margin-top:18px}
+.mutl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.mutlr,.mutla{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:10px;width:100%}
+.mutlr{cursor:pointer}.mutlr:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.mutln{width:20px;text-align:right;color:var(--mut);font-size:12px;flex:none}.mutl .mutx{flex:1;min-width:0}.mutl .mutx b{font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mutl .meta{font-size:12px;flex:none}
+.mubar2{display:block;height:4px;border-radius:999px;background:color-mix(in srgb,var(--ink) 10%,transparent);margin-top:4px}.mubar2 i{display:block;height:100%;border-radius:inherit;background:var(--pc,var(--ac))}
+@media (max-width:760px){.mustop{grid-template-columns:1fr}}
+
+/* the music player's volume */
+.muvol{display:inline-flex;align-items:center;gap:2px;min-width:0}
+.muvol input[type=range]{width:90px;margin:0 6px 0 0;accent-color:var(--ac)}
+.muvolb .sym{width:17px;height:17px}.muvolb.on{color:var(--mut)!important}
+.muhome.mutint .muvol input[type=range]{accent-color:#fff}
+@media (max-width:560px){.muvol input[type=range]{width:64px}}
+
+/* Settings → About */
+.aboutapp{display:flex;align-items:center;gap:14px;margin:0 0 14px}.aboutlogo{width:52px;height:52px;flex:none;display:block}.aboutlogo svg{width:100%;height:100%;display:block}
+.aboutapp>div{display:flex;flex-direction:column;gap:2px}.aboutapp b{font-size:18px}
+.aboutlinks{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:14px 0 12px}
+.aboutl{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--sf);color:var(--ink);text-decoration:none;transition:border-color .15s}
+.aboutl:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
+.aboutl>span:nth-child(2){flex:1;min-width:0;display:flex;flex-direction:column}.aboutl .meta{font-size:12.5px}
+.aboutico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac);flex:none}.aboutico .sym{width:19px;height:19px}
+.aboutl>.sym:last-child{width:15px;height:15px;color:var(--mut)}
+
+/* Music → Playlists: the New playlist card */
+.munewcov{border:2px dashed color-mix(in srgb,var(--ink) 22%,transparent);background:transparent!important;box-shadow:none!important;color:var(--mut)}
+.munewpl:hover .munewcov{border-color:var(--ac);color:var(--ac)}.munewcov svg,.munewcov .sym{width:30%;height:30%}
+.munewpl.on{cursor:default}.munewpl input{width:100%;box-sizing:border-box;margin:4px 0 0;padding:6px 9px;font-size:13px}
+.munewpl .row .b,.munewpl .row .x{padding:5px 10px;font-size:12.5px}
+
+/* the song menu: a note, and a field for a new playlist */
+.ctxnote{margin:2px 10px 6px;font-size:12px;color:var(--mut);max-width:240px}
+.ctxnewpl{display:flex;align-items:center;gap:6px;margin:4px 6px 4px;padding:2px 6px;border:1px dashed color-mix(in srgb,var(--ink) 22%,transparent);border-radius:8px;color:var(--mut)}
+.ctxnewpl svg{width:14px;height:14px;flex:none}.ctxnewpl input{all:unset;flex:1;min-width:0;font-size:13px;padding:5px 0;color:var(--ink)}

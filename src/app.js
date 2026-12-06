@@ -77,13 +77,18 @@ if(ACCT){ACCREADY=false;BOOTRAW={...FS};FS={[ACCK]:FS[ACCK]};DISK={...FS}}
 const save=()=>{if(LOCKED||!ACCREADY)return;
  queue(async()=>{const plain={},gone=Object.keys(DISK).filter(k=>!(k in FS));for(const k in FS)if(FS[k]!==DISK[k]||NEEDW.has(k))plain[k]=FS[k];
   if(!gone.length&&!Object.keys(plain).length)return;
+  // notes from note folders go back to those folders, as they are (never encrypted)
+  if(TAURI){const xw={},xg=[];for(const k of Object.keys(plain))if(isExtK(k)){xw[k]=plain[k];delete plain[k];NEEDW.delete(k)}
+   for(let i=gone.length-1;i>=0;i--)if(isExtK(gone[i]))xg.push(...gone.splice(i,1));
+   if(xg.length||Object.keys(xw).length)await extWrite(xw,xg);
+   if(!gone.length&&!Object.keys(plain).length)return}
   // written under the name it's stored as; a file whose stored name changes (names hidden or shown) loses its old copy
   const write={},remove=gone.map(k=>DISKK[k]||k),dks={};
   for(const k in plain){const dk=await diskKey(k);dks[k]=dk;write[dk]=await encFile(k,plain[k]);if(DISKK[k]&&DISKK[k]!==dk)remove.push(DISKK[k])}
   if(TAURI)await TAURI.invoke('sync_files',{write,remove});else{remove.forEach(k=>delete LSRAW[k]);Object.assign(LSRAW,write);localStorage.setItem(K+USUF,JSON.stringify(LSRAW))}
   gone.forEach(k=>{delete DISK[k];delete RAW[k];delete DISKK[k]});Object.assign(DISK,plain);for(const k in plain){RAW[k]=write[dks[k]];DISKK[k]=dks[k];NEEDW.delete(k)}if(typeof mirSoon==='function')mirSoon();if(typeof cloudSoon==='function')cloudSoon()},'your files')};
 const HERE=TAURI?'in your Prodify folder':'in this browser';
-const DEF={swipeNav:true,hqNote:true,wxShow:true,appIcon:'aurora',aiUse:true,searchLow:true,homeFixed:false,pageWidth:'wide',zoom:100,calView:'month',theme:'system',palette:'classic',accent:'teal',font:'jetbrains',size:16,week:1,time:'24',name:'',prompts:true,focus:[],confirmTask:true,confirmNote:true,confirmProject:true,confirmQuestion:true,navLayout:'cards',cmdKeys:{},propTypes:{created:'date'},defaultTpl:'',notesView:'panel',notesSort:'date',newNoteFocus:'title',noteOpen:'view',jInNotes:true,catView:'covers',catSort:'alpha',navCounts:true,lang:'en',scrollbars:false,navAuto:false,cardColors:'soft',homeCols:3,healthCols:2,shineColor:'status',iconStyle:'symbols',shine:true,icons:{},syms:{},tabOrder:[],tabOff:[],navWide:[],homeOrder:[],homeOff:[],intAi:true,intRem:true,intNotif:true,calTasks:true,calJournal:true,calNotes:true,calHabits:true,calProjects:true,start:'today'};
+const DEF={syncSettings:true,homeShared:false,swipeNav:true,hqNote:true,wxShow:true,appIcon:'aurora',aiUse:true,searchLow:true,homeFixed:false,pageWidth:'wide',zoom:100,calView:'month',theme:'system',palette:'classic',accent:'teal',font:'jetbrains',size:16,week:1,time:'24',name:'',prompts:true,focus:[],confirmTask:true,confirmNote:true,confirmProject:true,confirmQuestion:true,navLayout:'cards',cmdKeys:{},propTypes:{created:'date'},defaultTpl:'',notesView:'panel',notesSort:'date',newNoteFocus:'title',noteOpen:'view',jInNotes:true,catView:'covers',catSort:'alpha',navCounts:true,lang:'en',scrollbars:false,navAuto:false,cardColors:'soft',homeCols:3,healthCols:2,shineColor:'status',iconStyle:'symbols',shine:true,icons:{},syms:{},tabOrder:[],tabOff:[],navWide:[],homeOrder:[],homeOff:[],intAi:true,intRem:true,intNotif:true,calTasks:true,calJournal:true,calNotes:true,calHabits:true,calProjects:true,start:'today'};
 let CFG={...DEF};
 try{Object.assign(CFG,JSON.parse(store.get('daybook.settings.v1'+USUF)||'{}'))}catch(e){}
 // Category covers became the default view; switch an old Tiles default over once.
@@ -93,7 +98,66 @@ if(!CFG.fontJB){if(CFG.font==='default')CFG.font='jetbrains';CFG.fontJB=1}
 if(!CFG.sbLowDef){CFG.searchLow=true;CFG.sbLowDef=1}
 if(!CFG.catCovers){if(CFG.catView==='tiles')CFG.catView='covers';CFG.catCovers=1}
 if(CFG.start==='questions')CFG.start='journal'; // Questions is now part of Journal
-const saveCfg=()=>store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));
+const saveCfg=()=>{store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));cfgSoon()};
+/* Settings sync (Prodify Cloud): phones share one set of settings and computers another. Each is a JSON object in the
+   cloud, encrypted like everything else and kept out of your files. Signing in on a new phone or computer brings
+   that kind's settings back, and a change on one device reaches the others of its kind (the newest one wins). What
+   only makes sense on this device stays out: the cloud session, lock, folders, running timers and sync times. */
+const CFGKIND=/Android|iPhone|iPad/i.test(navigator.userAgent)?'phone':'computer',CFGV='prodify:settings/'+CFGKIND;
+const CFG_LOCAL=['syncSettings','cloud','lock','bio','mirDir','mirWhat','lastBackup','focusRun','raLast','smLast','bdNotified','localAcct','folderName','noteDirs','homeShared'];
+const isCfgV=k=>k.startsWith('prodify:');
+/* Connection keys and accounts (AI, RetroAchievements, Steam, TMDB, RAWG) belong to the account, not to a kind of
+   device: one more encrypted cloud object, prodify:keys, shared by every device signed in, so they're never pasted
+   in again after signing in. Taken whole: the newest one wins, and a key removed on one device goes everywhere. */
+const ACC_KEYS=['aiKey','aiModel','raUser','raKey','raUlid','smKey','smId64','tmdbKey','rawgKey','wikiToken','wikiRefresh','wikiExp','wikiHost'],KEYV='prodify:keys';
+const keysJSON=()=>JSON.stringify(Object.fromEntries(ACC_KEYS.filter(k=>CFG[k]!==undefined&&CFG[k]!=='').map(k=>[k,CFG[k]])));
+function keysApply(t){let o;try{o=JSON.parse(t)}catch(e){return false}if(!o||typeof o!=='object')return false;let ch=false;
+ for(const k of ACC_KEYS){const v=o[k];if(v===undefined||v===''){if(CFG[k]!==undefined&&CFG[k]!==''){delete CFG[k];ch=true}}else if(JSON.stringify(CFG[k])!==JSON.stringify(v)){CFG[k]=v;ch=true}}
+ if(ch)store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));return ch}
+/* Same Home on all devices (CFG.homeShared, set on each device): Home's cards, order, columns, colors, pages and
+   board leave the phone / computer settings and go in one more cloud object, prodify:home, shared by every device
+   that has it on. Turning it on takes the cloud's Home if there is one, or shares this device's. */
+const HOMEV='prodify:home',isHomeK=k=>k!=='homeShared'&&(/^(home|board)/.test(k)||['hbZoom','colCards','colCardSz','taskCards','muCards','muPins','hcAuto','clockStyle','wxShow'].includes(k));
+const homeJSON=()=>JSON.stringify(Object.fromEntries(Object.keys(CFG).sort().filter(k=>isHomeK(k)&&CFG[k]!==undefined).map(k=>[k,CFG[k]])));
+function homeApply(t){let o;try{o=JSON.parse(t)}catch(e){return false}if(!o||typeof o!=='object')return false;
+ for(const k of Object.keys(CFG))if(isHomeK(k)&&!(k in o))delete CFG[k];for(const k in o)if(isHomeK(k))CFG[k]=o[k];
+ store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));try{apply()}catch(e){}return true}
+// Turned on here: take the cloud's Home if it has one (fetched now: it may have arrived while this was off), else share ours.
+async function homeShareOn(){if(!cloudOn()||!encOn())return;try{await csLoad();const id=await cloudId(HOMEV),r=await cloudApi('GET','/obj/'+encodeURIComponent(id));
+ if(r.ok){const d=await decText(await r.text()),t=d.slice(d.indexOf('\n')+1);if(homeApply(t)){CS.base[HOMEV]=t;CS.ids[id]=HOMEV;await csSave();toast('Home from your other devices');render()}}
+ }catch(e){}cloudSoon(300)}
+const cfgJSON=()=>JSON.stringify(Object.fromEntries(Object.keys(CFG).sort().filter(k=>!CFG_LOCAL.includes(k)&&!ACC_KEYS.includes(k)&&CFG[k]!==undefined).map(k=>[k,CFG[k]])));
+// A settings change waits a moment, then goes up with the next cloud round.
+let cfgTimer=null;
+function cfgSoon(){clearTimeout(cfgTimer);cfgTimer=setTimeout(()=>{cfgTimer=null;
+ const home=CFG.homeShared&&homeJSON()!==(CS&&CS.base[HOMEV]);// Home goes up straight away, so other devices follow along
+ if(cloudOn()&&(home||(CFG.syncSettings!==false&&cfgJSON()!==(CS&&CS.base[CFGV]))||keysJSON()!==(CS&&CS.base[KEYV]||'{}')))cloudSoon(home?150:1500)},800)}
+// Settings from another device of this kind: take them, keeping this device's own ones.
+function cfgApply(t){let o;try{o=JSON.parse(t)}catch(e){return false}if(!o||typeof o!=='object')return false;
+ const keep={};for(const k of Object.keys(CFG))if(CFG_LOCAL.includes(k)||ACC_KEYS.includes(k)||(CFG.homeShared&&isHomeK(k)))keep[k]=CFG[k];for(const k of Object.keys(o))if(ACC_KEYS.includes(k)||(CFG.homeShared&&isHomeK(k)))delete o[k];
+ CFG={...DEF,...o,...keep};store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));try{apply()}catch(e){}return true}
+/* Note folders (Settings → Storage, desktop app): outside folders whose Markdown files show up in Notes, editable and
+   saved back to the same files. CFG.noteDirs = [{id, path, name}] (this device only). A file appears as
+   notes/~<id>/<path inside the folder>; it's never encrypted, synced to Prodify Cloud or put in backups, and erasing
+   Prodify's data leaves it alone. Removing a folder only stops showing it. */
+const EXTP='notes/~',isExtK=k=>k.startsWith(EXTP);
+const extDirs=()=>TAURI?(CFG.noteDirs||[]).filter(d=>d&&d.id&&d.path):[];
+const extOf=k=>{const m=k.match(/^notes\/~([^/]+)\/(.+)$/),d=m&&extDirs().find(x=>x.id===m[1]);return d?{d,rel:m[2]}:null};
+let extErr={};
+// Every note folder's files as keys; a folder that can't be read keeps what was loaded from it before.
+async function extLoadAll(){const out={};for(const d of extDirs()){try{const f=await TAURI.invoke('ext_load',{dir:d.path});for(const r in f)out[EXTP+d.id+'/'+r]=f[r];delete extErr[d.id]}
+ catch(e){extErr[d.id]=String(e);for(const k in DISK)if(k.startsWith(EXTP+d.id+'/'))out[k]=DISK[k]}}return out}
+async function extWrite(xw,xg){const by={};
+ for(const k of Object.keys(xw)){const o=extOf(k);if(!o){DISK[k]=xw[k];continue}(by[o.d.id]||(by[o.d.id]={d:o.d,w:{},r:[],ks:[]})).w[o.rel]=xw[k];by[o.d.id].ks.push(k)}
+ for(const k of xg){const o=extOf(k);if(!o){delete DISK[k];delete RAW[k];continue}(by[o.d.id]||(by[o.d.id]={d:o.d,w:{},r:[],ks:[]})).r.push(o.rel);by[o.d.id].ks.push(k)}
+ for(const id in by){const g=by[id];await TAURI.invoke('ext_sync',{dir:g.d.path,write:g.w,remove:g.r});
+  for(const k of g.ks){if(k in xw){DISK[k]=xw[k];RAW[k]=xw[k]}else{delete DISK[k];delete RAW[k];delete DISKK[k]}}}}
+// Reads the note folders again and merges what changed outside Prodify (at start-up and with the folder check).
+async function extRefresh(){if(!extDirs().length&&!Object.keys(DISK).some(isExtK))return false;const ex=await extLoadAll();let ch=false;
+ for(const k of Object.keys(DISK))if(isExtK(k)&&!(k in ex)){if(FS[k]===DISK[k]||!extOf(k)){delete FS[k];ch=true}delete DISK[k];delete RAW[k]}
+ for(const k in ex){const d=ex[k],b=DISK[k];if(d===b)continue;const m=FS[k];if(m===undefined&&b!==undefined){DISK[k]=d;continue}
+  const out=m===undefined||m===b?d:merge3(b||'',m,d);if(FS[k]!==out){FS[k]=out;ch=true}DISK[k]=d;RAW[k]=d}
+ if(ch){if(ND&&isExtK(ND.k||''))ND=null;if(typeof rerenderKeep==='function'&&ACCREADY)rerenderKeep()}return ch}
 const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const ACC={teal:['#1f6f78','#d9ecee','#5cb8c2','#1f3a3f'],indigo:['#4a55b8','#e0e3f6','#9aa5f0','#2a2f55'],plum:['#8a4a8f','#efdff1','#d29bd6','#47294a'],forest:['#2f7a4a','#dcefe2','#7fcf9c','#1f3d2b'],amber:['#a35f12','#f6e8d2','#e6b05c','#47341a'],rose:['#b0405c','#f7dfe5','#ec8fa6','#4a2530']};
 const FONTS={serif:'Literata,Georgia,serif',sans:'Figtree,system-ui,sans-serif',mono:'ui-monospace,"DejaVu Sans Mono",Menlo,monospace',jetbrains:'"JetBrains Mono",ui-monospace,monospace'};
@@ -139,7 +203,7 @@ const themeEditor=()=>{const e=THD,c=e[thSide],pv=k=>c[k];
 <div class="row" style="margin-top:14px"><button class="b tick" data-act="thSave" aria-label="Save theme" title="Save">${lineIco('M5 12.5l4.5 4.5L19 7')}</button><button class="g" data-act="thCancel">Cancel</button><button class="g" data-act="thCopy">Copy ${thSide==='light'?'Light to Dark':'Dark to Light'}</button>${(CFG.customThemes||[]).some(x=>x.id===e.id)?`<span style="flex:1"></span><button class="x" data-act="thDel">${armed==='th:'+e.id?'Click again to delete':'Delete theme'}</button>`:''}</div></section>`};
 const themeGrid=()=>{const cur=THEMES[CFG.palette];
  return `<div class="tgrid">${Object.keys(THEMES).map(themeCard).join('')}<button class="tcard tnew" data-act="thNew" title="Create a theme from the current one"><span class="tprev">${lineIco('M12 5v14M5 12h14')}</span><span class="tname">New theme</span></button></div>
-<div class="row" style="margin:10px 0 0">${cur&&cur.custom?`<button class="g" data-act="thEdit">Edit “${esc(cur.name)}”</button><button class="g" data-act="thExport">Export theme</button>`:''}<button class="g" data-act="thImport">Import theme</button></div>${THD?themeEditor():''}`};
+<div class="row" style="margin:10px 0 0">${cur&&cur.custom?`<button class="g" data-act="thEdit">Edit “${esc(cur.name)}”</button><button class="g" data-act="thExport">Export theme</button>`:''}<button class="g" data-act="thImport">Import theme</button></div>${thLock&&!themesOk()?thLockPanel():''}${LIC?`<p class="meta thlic">${uiIco('seal-check','✅')} Custom themes licensed to <span data-notr>${esc(LIC.e||'you')}</span> · <button class="x" data-act="licDrop">Remove from this device</button></p>`:''}${THD?themeEditor():''}`};
 // Keeps the editor's typed name and picked colors (the color inputs update THD live, see below).
 const thSync=()=>{if(!THD)return;const n=$('thname');if(n)THD.name=n.value};
 document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.thc;if(!k||!THD)return;THD[thSide][k]=e.target.value;const c=e.target.parentElement.querySelector('code');if(c)c.textContent=e.target.value;
@@ -149,6 +213,11 @@ themesSync();
 const themeCard=id=>{const t=THEMES[id],a=ACC[CFG.accent]||ACC.teal,half=dark=>{const v=t[dark?'dark':'light'],ac=t.acc?a[dark?2:0]:v.ac;
   return `<span class="tp" style="background:${v.bg}"><i style="background:${v.sf};border-color:${v.line}"><em style="background:${v.ink}"></em><em style="background:${v.mut};width:60%"></em></i><b style="background:${ac}"></b></span>`};
  return `<button class="tcard ${CFG.palette===id?'on':''}" data-act="set" data-s="palette" data-val="${id}" aria-pressed="${CFG.palette===id}"><span class="tprev">${half(0)}${half(1)}</span><span class="tname">${t.name}</span></button>`};
+// No pinch zoom (touchpad or touch screen): the app has its own zoom setting, and a pinched page gets stuck half-zoomed.
+// Touchpad pinches arrive as Ctrl + wheel, touch pinches as two-finger moves or (WebKit) gesture events.
+addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches.length>1||(e.scale&&e.scale!==1))e.preventDefault()},{passive:false});
+['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 /* Zoom (Settings → Appearance → Zoom, Ctrl + / Ctrl − / Ctrl 0): the desktop app zooms the whole window natively;
    the browser version uses CSS zoom. */
 const ZOOMS=[80,90,100,110,125,150];
@@ -241,7 +310,8 @@ const nlSummary=n=>[n.due?(n.due===TD()?'Today':n.due===dAdd(TD(),1)?'Tomorrow':
 document.addEventListener('input',e=>{const el=e.target;if(!(el.id==='tt'||el.id==='ptt'||(el.dataset&&el.dataset.tca!==undefined)))return;const n=nlTask(el.value),sm=el.value.trim()?nlSummary(n):'';
  const host=el.closest('.rnline,.row')||el.parentElement;let h=host.parentElement.querySelector(':scope > .nlhint');if(!sm){if(h)h.remove();return}
  if(!h){h=document.createElement('div');h.className='nlhint meta';host.insertAdjacentElement('afterend',h)}h.textContent='→ '+n.title+' · '+sm});
-const putTasks=ts=>{FS['tasks.md']='# Tasks\n\n'+ts.map(t=>`- [${t.done?'x':' '}] ${t.title}${t.due?` (due: ${t.due})`:''}${t.rem?` (remind: ${t.rem})`:''}${t.proj?` (project: ${t.proj})`:''}${t.list?` (list: ${t.list})`:''}${t.added?` (added: ${t.added})`:''}${t.done&&t.doneOn?` (done: ${t.doneOn})`:''}${!t.done&&(t.col||(t.doing?'doing':''))?` (status: ${t.col||'doing'})`:''}${t.rep?` (repeat: ${t.rep})`:''}${t.pri?` (priority: ${t.pri})`:''}\n`+(t.subs||[]).map(s=>`  - [${s.done?'x':' '}] ${s.title}\n`).join('')).join('')};
+const taskMd=ts=>ts.map(t=>`- [${t.done?'x':' '}] ${t.title}${t.due?` (due: ${t.due})`:''}${t.rem?` (remind: ${t.rem})`:''}${t.proj?` (project: ${t.proj})`:''}${t.list?` (list: ${t.list})`:''}${t.added?` (added: ${t.added})`:''}${t.done&&t.doneOn?` (done: ${t.doneOn})`:''}${!t.done&&(t.col||(t.doing?'doing':''))?` (status: ${t.col||'doing'})`:''}${t.rep?` (repeat: ${t.rep})`:''}${t.pri?` (priority: ${t.pri})`:''}\n`+(t.subs||[]).map(s=>`  - [${s.done?'x':' '}] ${s.title}\n`).join('')).join('');
+const putTasks=ts=>{FS['tasks.md']='# Tasks\n\n'+taskMd(ts);shareSoon()};
 // Events: "- 2026-10-22: Title" (all day) or "- 2026-10-22: 09:00-10:30 Title" (timed; the end time is optional).
 const ETM=/^(\d{1,2}:\d{2})(?:\s*[-–]\s*(\d{1,2}:\d{2}))?\s+(.+)$/,h5=x=>x?x.padStart(5,'0'):'';
 // Weekly repeats can skip weeks and pick weekdays: "(repeat: every 2 weeks on mon,tue,wed,thu,fri)" (rotating shifts).
@@ -370,6 +440,37 @@ window.addEventListener('resize',colHeadFit);
 function stMasonry(){document.querySelectorAll(MSEL).forEach(g=>{masonry(g);if(msMO)msMO.observe(g,{childList:true});if(stRO)[...g.children].forEach(c=>stRO.observe(c))})}
 /* Confirmation pop-up: askConfirm({title, text, ok, att}) resolves true (Delete button or Enter) or false (Cancel, Esc
    or a click outside). att shows a stored image as a thumbnail. */
+/* Erasing data empties every file but keeps the account (its file holds the password and key) and clears the name.
+   Delete everything also signs out of Prodify Cloud first (so the cloud copy isn't touched), removes the account from
+   this device, puts every setting back to its default and starts setup again. */
+function wipeData(){const acc=FS[ACCK];for(const k of Object.keys(DISK))if(isExtK(k)){delete DISK[k];delete RAW[k]}FS=acc?{[ACCK]:acc}:{};/* note folders' files stay where they are */edN=edJ=curQ=null;ND=null;CD=null;colSel=null;try{localStorage.removeItem('daybook.v1')}catch(e){}CFG.name='';saveCfg();save()}
+// Deletes this space's own notes, tasks and files (not the account file, templates or questions), asking twice first.
+async function ownWipe(){const ks=Object.keys(FS).filter(k=>k!==ACCK&&!isExtK(k)&&!k.startsWith('templates/')&&k!=='questions.md'),n=ks.length,where=TAURI?'device':'browser';
+ if(!n)return true;
+ if(!await askConfirm({title:'Delete what’s here?',text:`Your notes, journal, tasks and everything else on this ${where} are deleted, and it starts with what’s in your cloud account.`,ok:'Continue'}))return false;
+ if(!await askConfirm({title:'Are you sure?',text:`${n} file${n===1?' is':'s are'} deleted from this ${where}. This can’t be undone.`,ok:'Delete them'}))return false;
+ ks.forEach(k=>delete FS[k]);edN=edJ=curQ=null;ND=null;CD=null;colSel=null;save();toast(`Deleted ${n} file${n===1?'':'s'}`);return true}
+/* The folder Prodify keeps people's folders in: the nearest folder named "Prodify" around the open one (…/Prodify/Gabriel
+   → …/Prodify), else the open folder's parent when it's a person's folder, else the open folder itself. */
+function prodBase(d){const t=String(d||'').replace(/[\\/]+$/,''),sep=ufSep(t),parts=t.split(/[\\/]/);
+ for(let i=parts.length-1;i>0;i--)if(/^prodify$/i.test(parts[i]))return parts.slice(0,i+1).join(sep);
+ return ME&&uNamed(ME)||ufParts(t)[1]==='Me'?ufParts(t)[0]:t}
+async function wipeAll(signOut){const cl=cloudOn();
+ if(!signOut&&!await askConfirm({title:'Delete everything?',text:`Your notes, journal, tasks, collections, photos, backups and everything else on this device are deleted, your name and settings go back to the start, and setup opens again.${ACCT?' Your account is removed from this device.':''}${cl?' You’re signed out of Prodify Cloud first, so what’s in the cloud stays there.':''} This can’t be undone.`,ok:'Delete everything'}))return;
+ try{if(cl)await cloudSignOut();if(ACCT)await accRemove()}catch(e){}
+ wipeData();if(ME)ME.name='';if(USERS.length<=1)USERS=[];userSave();// the name in the user list goes too
+ CFG={...DEF};
+ // In the app, the folder goes too: Prodify's files are removed from it (photos and backups included), and a new
+ // folder "Me" in the Prodify folder takes over; setup renames it after the name you give.
+ if(TAURI&&!STORE_DB){try{await SQ;const desk=uDesk(),base=desk?prodBase(BOOT.dir):BOOT.dir;await TAURI.invoke('wipe_folder',{stop:base});
+  if(desk){CFG.folderName=1;saveCfg();await SQ;await TAURI.invoke('set_data_dir',{path:base.replace(/[\\/]+$/,'')+ufSep(base)+'Me',copy:false});try{sessionStorage.setItem('prodify.switched','1')}catch(e){}location.reload();return}}
+  catch(e){toast('Could not clear the folder: '+e)}}
+ saveCfg();apply();view='today';SETG=null;ONB={i:0};onbShow();render();toast(signOut?'Signed out of Prodify Cloud':'Everything deleted')}
+// After Delete everything, the new folder "Me" is renamed after the name given in setup (…/Prodify/Me → …/Prodify/Ana).
+async function folderAfterSetup(){if(!TAURI||!CFG.folderName||!uDesk())return false;delete CFG.folderName;saveCfg();
+ const nm=ufName(CFG.name),[par,last]=ufParts(BOOT.dir);if(last!=='Me'||nm==='Me')return false;
+ try{await SQ;await TAURI.invoke('user_folder_rename',{from:BOOT.dir,to:par+ufSep(BOOT.dir)+nm});try{sessionStorage.setItem('prodify.switched','1')}catch(e){}location.reload();return true}
+ catch(e){toast('Could not rename the folder: '+e);return false}}
 function askConfirm({title,text='',ok='Delete',att=''}){return new Promise(res=>{closeCtx();let o=$('cfm');if(o)o.remove();o=document.createElement('div');o.id='cfm';o.className='cfm';
  o.innerHTML=`<div class="cfmbox" role="alertdialog" aria-modal="true" aria-labelledby="cfmt"${text?' aria-describedby="cfmd"':''}>${att?`<img class="cfmimg" data-att="${esc(att)}" alt="">`:''}<h2 id="cfmt">${esc(title)}</h2>${text?`<p class="meta" id="cfmd">${esc(text)}</p>`:''}<div class="cfmbtns"><button class="g" data-cfm="0">Cancel</button><button class="b cfmok" data-cfm="1">${esc(ok)}</button></div></div>`;
  document.body.appendChild(o);if(att)hydrateImgs();if(CFG.lang==='es')i18nRun(o);
@@ -382,9 +483,12 @@ async function stConfirmDel(kind,i){const x=stRead(kind)[i];if(!x)return;
 /* Trash (Notes → Trash): deleting a note, archived note, sticky note or template moves it to trash/ with "deleted: <date>"
    and "from: <old path>" in its front matter. It can be restored to where it was, or deleted for good; anything older
    than 30 days is removed automatically (at startup and whenever the Trash tab opens). */
-const TRASH_DAYS=30,trashable=k=>/^(notes|archive|templates)\//.test(k);
+const TRASH_DAYS=30,trashable=k=>/^(notes|archive|templates|journal\/entries)\//.test(k);
+// Journal entries share trash/ but show in Journal → Trash (they're told apart by "from: journal/…").
+const isJT=k=>String(readNote(FS[k]).fm.from||'').startsWith('journal/');
+const trashKeys=(kind='notes')=>keys('trash/').filter(k=>isJT(k)===(kind==='journal'));
 function noteTrash(k){const n=readNote(FS[k]);n.fm={...n.fm,deleted:TD(),from:k};const base='trash/'+k.replace(/^[^/]+\//,'').slice(0,-3);let tk=base+'.md',i=2;while(FS[tk])tk=`${base} ${i++}.md`;FS[tk]=writeNote(n);delete FS[k];return tk}
-function noteRestore(tk){const n=readNote(FS[tk]),from=/^(notes|archive|templates)\/.+\.md$/.test(String(n.fm.from||''))?String(n.fm.from):'notes/'+tk.slice(6);delete n.fm.deleted;delete n.fm.from;
+function noteRestore(tk){const n=readNote(FS[tk]),from=/^(notes|archive|templates|journal\/entries)\/.+\.md$/.test(String(n.fm.from||''))?String(n.fm.from):'notes/'+tk.slice(6);delete n.fm.deleted;delete n.fm.from;
  let k=from,i=2;while(FS[k])k=from.slice(0,-3)+' '+(i++)+'.md';FS[k]=writeNote(n);delete FS[tk];return k}
 const trashLeft=tk=>{const d=String(readNote(FS[tk]).fm.deleted||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(d)?Math.max(0,TRASH_DAYS-Math.round((pd(TD())-pd(d))/864e5)):TRASH_DAYS};
 function trashPurge(){let n=0;keys('trash/').forEach(k=>{if(trashLeft(k)<=0){delete FS[k];n++}});if(n)save();return n}
@@ -415,7 +519,10 @@ async function addPhotos(files){let n=0;for(const f of files){if(!f.type.startsW
 let LB=null;
 function lbShow(){let o=$('lbox');if(!LB){if(o)o.remove();return}
  if(!o){o=document.createElement('div');o.id='lbox';o.className='lbox';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label','Photo');document.body.appendChild(o)}
- const n=LB.set.length;o.innerHTML=`<img data-att="${esc(LB.set[LB.i])}" alt="Photo ${LB.i+1} of ${n}">${n>1?`<span class="lbn">${LB.i+1} / ${n}</span><button class="circ lbp" data-lb="-1" aria-label="Previous photo">‹</button><button class="circ lbx" data-lb="1" aria-label="Next photo">›</button>`:''}<button class="circ lbc" data-lb="close" aria-label="Close">×</button>`;
+ // a set can hold attachments or online pictures (Wikipedia's, asked for at a larger size, the original if that fails)
+ const n=LB.set.length,cur=LB.set[LB.i],web=/^https:\/\//.test(cur),big=web?cur.replace(/\/(\d{2,4})px-([^/?]+)(\?|$)/,(m,w,f,q)=>+w<1280?`/1280px-${f}${q}`:m).replace(/^https:\/\/upload\.wikimedia\.org\/(.*\/thumb\/)/,'https://thumb.wikimedia.org/$1'):'';
+ o.innerHTML=`${web?`<img src="${esc(big)}" alt="Picture ${LB.i+1} of ${n}">`:`<img data-att="${esc(cur)}" alt="Photo ${LB.i+1} of ${n}">`}${n>1?`<span class="lbn">${LB.i+1} / ${n}</span><button class="circ lbp" data-lb="-1" aria-label="Previous photo">‹</button><button class="circ lbx" data-lb="1" aria-label="Next photo">›</button>`:''}<button class="circ lbc" data-lb="close" aria-label="Close">×</button>`;
+ if(web){const im=o.querySelector('img');im.addEventListener('error',()=>{if(im.getAttribute('src')!==cur)im.src=cur},{once:true})}
  hydrateImgs();o.querySelector('.lbc').focus()}
 const lbMove=d=>{if(!LB)return;LB.i=(LB.i+d+LB.set.length)%LB.set.length;lbShow()};
 document.addEventListener('click',e=>{const o=$('lbox');if(!o||!o.contains(e.target))return;e.stopPropagation();const b=e.target.closest('[data-lb]');
@@ -463,12 +570,21 @@ const il=s=>{const codes=[],wls=[];s=esc(s).replace(/`([^`]+)`/g,(_,c)=>{codes.p
   .replace(/~~(.+?)~~/g,'<s>$1</s>').replace(/&lt;mark style=&quot;background: ?(#[0-9a-fA-F]{6,8});?&quot;&gt;(.+?)&lt;\/mark&gt;/g,'<mark style="background:$1">$2</mark>').replace(/==(.+?)==/g,'<mark>$1</mark>');
  return s.replace(/\u0000(\d+)\u0000/g,(_,i)=>`<code>${codes[+i]}</code>`).replace(/\u0001(\d+)\u0001/g,(_,i)=>wls[+i])};
 function md(src){src=src.replace(/^---\n[\s\S]*?\n---\n?/,'');let h='',lt='',m,imgs=[],code=null;
+ // tables (| a | b | over a | --- | line) are drawn first and stand in as one line each
+ const tbls=[],ls0=src.split('\n'),ls=[];
+ for(let i=0;i<ls0.length;i++){if(/^\s*\|.*\|\s*$/.test(ls0[i])&&/^\s*\|?\s*:?-{3,}/.test(ls0[i+1]||'')){const rows=[];while(i<ls0.length&&/^\s*\|.*\|\s*$/.test(ls0[i]))rows.push(ls0[i++]);i--;
+   const cells=r=>r.trim().slice(1,-1).split(/(?<!\\)\|/).map(c=>il(c.trim().replace(/\\\|/g,'|')));const head=cells(rows[0]),body=rows.slice(2).map(cells);
+   tbls.push(`<div class="mdtable"><table><thead><tr>${head.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${body.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);ls.push(`\u0002T${tbls.length-1}\u0002`)}else ls.push(ls0[i])}
+ src=ls.join('\n');
+ const webImgs=[...src.matchAll(/^!\[[^\]]*\]\((https:\/\/[^)\s]+)\)\s*$/gm)].map(x=>x[1]),webSet=esc(webImgs.join('|'));
  const cl=()=>{if(lt){h+=`</${lt}>`;lt=''}},fl=()=>{if(imgs.length){h+=mosaic(imgs);imgs=[]}},open=t=>{if(lt!==t){cl();h+=`<${t}>`;lt=t}};
  for(const l of src.split('\n')){
   if(code!==null){if(/^```/.test(l)){h+=`<pre class="mdcode"><code>${esc(code.join('\n'))}</code></pre>`;code=null}else code.push(l);continue}
   if(/^```/.test(l)){fl();cl();code=[];continue}
   if(m=l.match(IMGRE)){cl();imgs.push(m[1]);continue}
   if(!l.trim()&&imgs.length)continue;fl();
+  if(m=l.match(/^\u0002T(\d+)\u0002$/)){cl();h+=tbls[+m[1]];continue}
+  if(m=l.match(/^!\[([^\]]*)\]\((https:\/\/[^)\s]+)\)\s*$/)){cl();h+=`<figure class="mdfig"><button class="mdfigb" data-act="lightbox" data-att="${esc(m[2])}" data-set="${webSet}" aria-label="View bigger"><img src="${esc(m[2])}" alt="${esc(m[1])}" loading="lazy"></button>${m[1]?`<figcaption>${il(m[1])}</figcaption>`:''}</figure>`;continue}
   if(m=l.match(LOCRE)){cl();h+=`<p class="jloc">${sym('map-pin')}<span>${il(m[1])}</span></p>`}
   else if(m=l.match(/^(#{1,6}) (.*)/)){cl();const n=Math.min(m[1].length,3)+2;h+=`<h${n}>${il(m[2])}</h${n}>`}
   else if(/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l)){cl();h+='<hr>'}
@@ -753,8 +869,25 @@ let navEdit=false;const navTouch=()=>matchMedia('(pointer:coarse)').matches&&!ma
 const navEditSet=on=>{navEdit=on;renderNav();if(on)toast('Drag the cards to rearrange them · Done when finished')};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&navEdit){navEditSet(false)}});
 function renderNav(){const icons=CFG.navLayout==='icons'||CFG.navLayout==='grid',cards=CFG.navLayout==='cards'||icons;
- $('nav').innerHTML=`<div class="logo"><span>Prodify</span>${CFG.navLayout!=='top'?`<button class="navpin ${CFG.navAuto?'on':''}" data-act="navAuto" aria-pressed="${!!CFG.navAuto}" title="Auto-hide sidebar: ${CFG.navAuto?'on':'off'} (Ctrl+B)" aria-label="Auto-hide sidebar">${sym('sidebar-simple')}</button>`:''}</div>`+visTabs().filter(t=>!navHid(t[0])).map(t=>{const e=ico(t[0]),c=cards&&CFG.navCounts!==false&&!(CFG.navNoCount||[]).includes(t[0])?navCount(t[0]):'';
-  return `<button data-act="nav" data-v="${t[0]}" data-dnd="tab" data-id="${t[0]}" ${icons?`title="${esc(t[1])}"`:''} aria-label="${esc(t[1])}" class="navb ${view===t[0]?'on':''}" style="--tc:${vivid(secColor(t[0]))}${cards&&!icons&&navSpan(t[0])>1?`;grid-column:span ${navSpan(t[0])}`:''}"><span class="ni">${icoHTML(t[0])}</span><span class="nl">${esc(t[1])}</span>${c!==''&&!(icons&&!+c)?`<span class="nc" aria-label="${c} items">${c}</span>`:''}</button>`}).join('')+(navEdit?`<div class="navdonebar"><span class="meta">Drag to rearrange</span><button class="b" data-act="navEditDone">Done</button></div>`:'');$('nav').classList.toggle('navedit',navEdit)}
+ $('nav').innerHTML=`<div class="logo"><span>Prodify</span>${CFG.navLayout!=='top'?`<button class="navpin ${CFG.navAuto?'on':''}" data-act="navAuto" aria-pressed="${!!CFG.navAuto}" title="Auto-hide sidebar: ${CFG.navAuto?'on':'off'} (Ctrl+B)" aria-label="Auto-hide sidebar">${sym('sidebar-simple')}</button>`:''}</div><div class="navl">`+visTabs().filter(t=>!navHid(t[0])&&(t[0]!=='settings'||CFG.navLayout==='top')).map(t=>{const e=ico(t[0]),c=cards&&CFG.navCounts!==false&&!(CFG.navNoCount||[]).includes(t[0])?navCount(t[0]):'';
+  return `<button data-act="nav" data-v="${t[0]}" data-dnd="tab" data-id="${t[0]}" ${icons?`title="${esc(t[1])}"`:''} aria-label="${esc(t[1])}" class="navb ${view===t[0]?'on':''}" style="--tc:${vivid(secColor(t[0]))}${cards&&!icons&&navSpan(t[0])>1?`;grid-column:span ${navSpan(t[0])}`:''}"><span class="ni">${icoHTML(t[0])}</span><span class="nl">${esc(t[1])}</span>${c!==''&&!(icons&&!+c)?`<span class="nc" aria-label="${c} items">${c}</span>`:''}</button>`}).join('')+(navEdit?`<div class="navdonebar"><span class="meta">Drag to rearrange</span><button class="b" data-act="navEditDone">Done</button></div>`:'')+'</div>'+navAcct();$('nav').classList.toggle('navedit',navEdit);mpPlace()}
+/* The account card at the bottom of the sidebar: who's using Prodify (and their cloud plan), a menu to switch between
+   accounts or add one, and the Settings button. Adding an account opens a new, empty space for it (its own user), so
+   accounts never mix; the first cloud account of a space without one signs in right there. */
+let acctOpen=false;
+const uIsMe=u=>ME?u.id===ME.id:!!u.main;
+function uFixName(){if(!ME||!(ME.name===''||/^New account( \d+)?$/.test(ME.name)))return;const n=(ACCT&&ACCT.name)||(((CFG.cloud&&CFG.cloud.email)||'').split('@')[0])||(CFG.name||'').trim();if(n){ME.name=n;userSave()}}
+function navAcct(){if(CFG.navLayout==='top')return '';uFixName();
+ const nm=(uBest()==='Me'&&ME&&ME.name)||uBest(),me=ME||{id:'main',name:nm},cl=cloudOn(),plan=cl?(PLANL[cloudMe().plan]||'Free'):ACCT||CFG.localAcct?'Local':'';
+ const others=USERS.filter(u=>!uIsMe(u));
+ const menu=!acctOpen?'':`<div class="naccmenu" role="menu">${USERS.length>1?`<div class="naccsec">${USERS.map(u=>`<button role="menuitem" class="naccit" data-act="${uIsMe(u)?'acctClose':'userGo'}" data-v="${esc(u.id)}"><span class="naccav sm" style="--uc:${uColor(u)}">${uInit(u)}</span><span class="nacci" data-notr>${esc(uIsMe(u)?nm:u.name)}</span>${uIsMe(u)?sym('check'):''}</button>`).join('')}</div>`:''}
+<div class="naccsec"><button role="menuitem" class="naccit" data-act="acctAdd">${sym('user-plus')}<span class="nacci">Add account…</span></button>
+<button role="menuitem" class="naccit" data-act="acctSet">${sym('user-circle')}<span class="nacci">Account and data</span></button>
+${ACCT?`<button role="menuitem" class="naccit" data-act="lockNow">${sym('lock-simple')}<span class="nacci">Lock</span></button>`:''}
+${cl?`<button role="menuitem" class="naccit" data-act="cloudOut">${sym('sign-out')}<span class="nacci">Sign out</span></button>`:''}</div></div>`;
+ return `<div class="navacct">${menu}<button class="naccb${acctOpen?' on':''}" data-act="acctMenu" aria-haspopup="menu" aria-expanded="${acctOpen}" title="${esc(nm)}${plan?' · '+plan:''}"><span class="naccav" style="--uc:${uColor(me)}">${esc((nm.trim()[0]||'?').toUpperCase())}</span><span class="nacctx"><b data-notr>${esc(nm)}</b><span class="naccpl">${cl?`Prodify Cloud · ${plan}`:plan?'Local account':'No account'}</span></span>${sym('caret-down')}</button><button class="naccset${view==='settings'?' on':''}" data-act="nav" data-v="settings" title="Settings (Ctrl+,)" aria-label="Settings">${sym('gear-six')}</button></div>`}
+document.addEventListener('pointerdown',e=>{if(acctOpen&&!(e.target.closest&&e.target.closest('.navacct'))){acctOpen=false;renderNav()}});
+document.addEventListener('keydown',e=>{if(acctOpen&&e.key==='Escape'){acctOpen=false;renderNav();const b=document.querySelector('.naccb');if(b)b.focus()}});
 // Phone tab bar (shown instead of the sidebar on narrow windows): Home, three sections you pick, and More,
 // a sheet with every other section. "Edit" in that sheet picks the three (CFG.mobTabs).
 let mSheet=null;// null, 'more' or 'edit'
@@ -821,12 +954,30 @@ function ipFinder(){const q=fold(ipQ.trim()),its=colKeys().map(colRead).filter(i
 ${its.length?`<div class="iplist">${its.map(it=>`<button class="ipitem" data-act="ipStart" data-k="${esc(it.k)}"><span class="qcov">${cimg(it)}</span><span class="cnt"><b data-notr>${esc(it.title)}</b><span class="meta">${esc([ctype(it.type).one,it.creator,statLabel(it.type,it.status)].filter(Boolean).join(' · '))}</span></span><span class="ipgo">${esc(statLabel(it.type,'doing'))}</span></button>`).join('')}</div>`:`<p class="meta" style="margin:6px 2px">${q?'Nothing in your collections matches.':'Your collections are empty.'}</p>`}
 ${ipQ.trim()?`<button class="g ipweb" data-act="ipWeb">${lineIco('M10.5 3a7.5 7.5 0 1 0 4.6 13.4l4.2 4.2M10.5 3a7.5 7.5 0 0 1 0 15')}Search online for “${esc(ipQ.trim())}”</button>`:''}</div>`}
 const colMini=x=>`<button class="mini" data-act="col:open" data-k="${esc(x.k)}" data-colk="${esc(x.k)}" title="${esc(x.title)}"><span class="mcov c-${esc(x.type)}${x.cover&&fieldOn(x.type,'cover')?' hasc':''}">${cimg(x)}<span class="cfav ${x.fav?'on':''}" data-act="col:fav" data-k="${esc(x.k)}" role="button" tabindex="0" aria-pressed="${x.fav}" aria-label="${x.fav?'Remove from favorites':'Add to favorites'}" title="${x.fav?'Remove from favorites':'Add to favorites'}">${heartIco(x.fav)}</span><span class="cbadge s-${x.status}">${esc(statLabel(x.type,x.status))}</span></span><b>${esc(x.title)}</b><span class="meta">${esc(colMeta(x)||ctype(x.type).label)}</span></button>`;
+/* Custom themes need a license: bought once, or included with Prodify Cloud Plus and Pro (the account says so in
+   /me). A license key is "PRODIFY-<payload>.<signature>", signed by Prodify Cloud; it's checked here, offline,
+   against LIC_PUB, and kept in this device's settings (CFG.license). */
+// Payments switch: false until paid plans launch (the live server still has the old plans). Off, custom themes are free
+// and the plan cards show today's plans; on, plans can be bought and custom themes need a license.
+const PAY_ON=false;
+const LIC_PUB={kty:'EC',crv:'P-256',x:'zKeP9ywa_iSkfIcNTgg3XCaIQjIB9-XBl4TCygwvJeo',y:'27nxZG8_ihSaHQmPOTff88_afsh1yBu6iPOOE_VMdoM'};
+let LIC=null,thLock=false;
+const b64ud=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+async function licCheck(k){try{const m=String(k||'').trim().match(/^PRODIFY-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/);if(!m)return null;
+ const key=await crypto.subtle.importKey('jwk',LIC_PUB,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+ if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,b64ud(m[2]),new TextEncoder().encode('prodify-license:'+m[1])))return null;
+ return JSON.parse(new TextDecoder().decode(b64ud(m[1])))}catch(e){return null}}
+if(CFG.license)licCheck(CFG.license).then(x=>{LIC=x&&x.p==='themes'?x:null;if(LIC&&view==='settings')render()});
+const themesOk=()=>!PAY_ON||!!LIC||!!(typeof cloudMe==='function'&&cloudMe().themes);
+const thLockPanel=()=>`<section class="thlock"><div class="thlockh"><span class="thlockico">${uiIco('palette','🎨')}</span><div><b>Custom themes</b><p class="meta" style="margin:2px 0 0">Make your own themes, edit them, and import themes other people share. A one-time purchase, and included with Prodify Cloud Plus and Pro.</p></div></div>
+<div class="row" style="margin:12px 0 0"><button class="b" data-act="licBuy">Unlock for €2.99</button><button class="g" data-act="licLater">Not now</button></div>
+<p class="slab">Have a license key?</p><div class="row" style="margin:0"><input id="lickey" placeholder="PRODIFY-…" autocomplete="off" spellcheck="false" aria-label="License key"><button class="b tick" data-act="licSet" aria-label="Use this license key" title="Use this key">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div></section>`;
 // Each Home card's icon (symbol, emoji), shown where cards are picked or listed so they're easier to spot.
-const HCICO={level:['trophy','🏆'],focus:['target','🎯'],weather:['cloud-sun','⛅'],sounds:['speaker-high','🔊'],mood:['smiley','🙂'],question:['question','❓'],tasks:['check-square','✅'],habits:['repeat','🔁'],coming:['calendar-blank','📅'],projects:['folder','📁'],notes:['note','📝'],week:['chart-bar','📊'],collections:['books','📚'],recap:['clock-counter-clockwise','🕘'],timers:['timer','⏱️'],body:['person','🧍'],readlater:['bookmark-simple','🔖'],otd:['calendar-check','🗓️'],meditate:['flower-lotus','🧘'],shortcuts:['squares-four','🔲']};
-const hcIco=id=>{const t=id.startsWith('tc:')?['list-checks','📋']:id.startsWith('cc:')?['books','📚']:HCICO[id]||['square','▫️'];return uiIco(SYM[t[0]]?t[0]:'square',t[1])};
+const HCICO={level:['trophy','🏆'],focus:['target','🎯'],weather:['cloud-sun','⛅'],sounds:['speaker-high','🔊'],mood:['smiley','🙂'],question:['question','❓'],tasks:['check-square','✅'],habits:['repeat','🔁'],coming:['calendar-blank','📅'],projects:['folder','📁'],notes:['note','📝'],week:['chart-bar','📊'],collections:['books','📚'],recap:['clock-counter-clockwise','🕘'],timers:['timer','⏱️'],body:['person','🧍'],readlater:['bookmark-simple','🔖'],otd:['calendar-check','🗓️'],meditate:['flower-lotus','🧘'],shortcuts:['squares-four','🔲'],ra:['trophy','🏆'],wiki:['book-open','📖'],wikisearch:['magnifying-glass','🔎'],music:['music-notes','🎵'],musug:['vinyl-record','💿']};
+const hcIco=id=>{const t=id.startsWith('mc:')?['heart','❤️']:id.startsWith('tc:')?['list-checks','📋']:id.startsWith('cc:')?['books','📚']:HCICO[id]||['square','▫️'];return uiIco(SYM[t[0]]?t[0]:'square',t[1])};
 // A card's color for its icon: its section's color, or the accent for cards that belong to no section (weather, sounds…).
-const hcCol=id=>{const sec=id.startsWith('tc:')?'tasks':id.startsWith('cc:')?'collections':((HOME_DEF.find(x=>x[0]===id)||[])[2]||'');return sec?vivid(secColor(sec)):'var(--ac)'};
-const HOME_DEF=[['level','Level & achievements','achievements'],['focus','Focus session','tasks'],['weather','Time & weather',''],['sounds','Sounds',''],['mood','How are you feeling?',''],['question','Today’s question','journal'],['tasks','Tasks','tasks'],['habits','Habits today','habits'],['coming','Coming up','calendar'],['projects','Projects','projects'],['notes','Notes','notes'],['week','This week','insights'],['collections','In progress','collections'],['recap','Daily recap',''],['timers','Timers & alarms',''],['body','Body','health'],['readlater','Read later','files'],['otd','On this day','journal'],['meditate','Meditation','health'],['shortcuts','Shortcuts','']];
+const hcCol=id=>{const sec=id.startsWith('mc:')?'music':id.startsWith('tc:')?'tasks':id.startsWith('cc:')?'collections':((HOME_DEF.find(x=>x[0]===id)||[])[2]||'');return sec?vivid(secColor(sec)):'var(--ac)'};
+const HOME_DEF=[['level','Level & achievements','achievements'],['focus','Focus session','tasks'],['weather','Time & weather',''],['sounds','Sounds',''],['mood','How are you feeling?',''],['question','Today’s question','journal'],['tasks','Tasks','tasks'],['habits','Habits today','habits'],['coming','Coming up','calendar'],['projects','Projects','projects'],['notes','Notes','notes'],['week','This week','insights'],['collections','In progress','collections'],['recap','Daily recap',''],['timers','Timers & alarms',''],['body','Body','health'],['readlater','Read later','files'],['otd','On this day','journal'],['meditate','Meditation','health'],['shortcuts','Shortcuts',''],['ra','RetroAchievements','collections'],['wiki','Wikipedia to read',''],['wikisearch','Search Wikipedia',''],['music','Music','music'],['musug','Music for you','music']];
 /* Custom Home cards built from Collections (CFG.colCards): a type, a status, favorites only, a sort order and how
    many covers to show. Each one is a Home card "cc:<id>" that can be moved, hidden, edited or deleted like the others. */
 const CCSORT=[['added','Recently added'],['rating','Rating'],['title','Title'],['year','Year'],['started','Recently started']];
@@ -834,29 +985,56 @@ const ccDefTitle=c=>{const es=CFG.lang==='es'&&typeof I18N_ES!=='undefined',tr=x
 const ccTitle=c=>(c.title||'').trim()||ccDefTitle(c);
 /* Home card colors: each card follows its section's color (tinting it in the Colorful style); a color picked from the
    card's right-click menu or Customize → Color (hcMap()[id]) tints that card in every style. */
-const hcSec=id=>id.startsWith('cc:')?'collections':id.startsWith('tc:')?'tasks':((homeDefs().find(x=>x[0]===id)||[])[2]||'journal');
+const hcSec=id=>id.startsWith('mc:')?'music':id.startsWith('cc:')?'collections':id.startsWith('tc:')?'tasks':((homeDefs().find(x=>x[0]===id)||[])[2]||'journal');
 // Columns and Board each keep their own card colors (CFG.homeColors / CFG.boardColors), like their hidden cards;
 // the board starts from the Columns colors until one is changed there.
 const hcKey=()=>boardMode()?'boardColors':'homeColors',hcMap=()=>(boardMode()&&CFG.boardColors?CFG.boardColors:CFG.homeColors)||{};
 const hcOwn=id=>hcMap()[id]||'',hcColor=id=>hcOwn(id)||secColor(hcSec(id));
-const homeCtx=()=>{const id=ctxK.slice(3),own=hcOwn(id),col=hcColor(id);
- return `<p class="ctxlab">Card color</p><div class="ctxsw">${LCOLORS.map(c=>`<button class="lsw ${own===c?'on':''}" data-ctx="hccol" data-v="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${own===c}"></button>`).join('')}${swCustom(own&&!LCOLORS.includes(own)?own:'',`data-homecolor="${esc(id)}"`,'lsw')}</div>${own?'<button role="menuitem" data-ctx="hcreset">Default color</button>':''}<hr class="ctxhr">${id==='weather'?`<p class="ctxlab">Clock style</p>${CLOCKS.map(([v,l])=>`<button role="menuitemradio" aria-checked="${clockSt()===v}" data-ctx="hcclk" data-v="${v}"><span class="ctxchk">${clockSt()===v?'✓':''}</span>${l}</button>`).join('')}<hr class="ctxhr">`:''}${id==='weather'?`<button role="menuitemcheckbox" class="ctxtog" aria-checked="${CFG.wxShow!==false}" data-ctx="hcwx"><span>Show weather</span><span class="sw ${CFG.wxShow!==false?'on':''}" aria-hidden="true"><i></i></span></button><hr class="ctxhr">`:''}<button role="menuitem" class="danger" data-ctx="hchide">Hide this card</button>`};
+const homeCtx=()=>{const id=ctxK.slice(3),own=hcOwn(id),col=hcColor(id),spn=Math.max(1,+((CFG.homeSpan||{})[id])||1);
+ const widthH=!boardMode()&&HOMEN>1?`<p class="ctxlab">Width</p>${Array.from({length:HOMEN},(_,i)=>i+1).map(v=>`<button role="menuitemradio" aria-checked="${Math.min(spn,HOMEN)===v}" data-ctx="hcspan" data-v="${v}"><span class="ctxchk">${Math.min(spn,HOMEN)===v?'✓':''}</span>${v===1?'1 column':v===HOMEN?'Full width':v+' columns'}</button>`).join('')}<hr class="ctxhr">`:'';
+ return `${widthH}<p class="ctxlab">Card color</p><div class="ctxsw">${LCOLORS.map(c=>`<button class="lsw ${own===c?'on':''}" data-ctx="hccol" data-v="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${own===c}"></button>`).join('')}${swCustom(own&&!LCOLORS.includes(own)?own:'',`data-homecolor="${esc(id)}"`,'lsw')}</div>${own?'<button role="menuitem" data-ctx="hcreset">Default color</button>':''}<hr class="ctxhr">${id==='tasks'&&userLists().length?`<p class="ctxlab">New tasks go to</p>${[{id:'',name:'No list'},...userLists()].map(l=>`<button role="menuitemradio" aria-checked="${htDefList()===l.id}" data-ctx="hctl" data-v="${esc(l.id)}"><span class="ctxchk">${htDefList()===l.id?'✓':''}</span><span data-notr>${esc(l.name)}</span></button>`).join('')}<hr class="ctxhr">`:''}${id==='musug'?`<p class="ctxlab">Pin to this card</p>${[['artist','Artists…'],['album','Albums…'],['playlist','Playlists…']].map(([v,l])=>`<button role="menuitem" data-ctx="hcpin" data-v="${v}">${l}</button>`).join('')}<hr class="ctxhr">`:''}${id==='weather'?`<p class="ctxlab">Clock style</p>${CLOCKS.map(([v,l])=>`<button role="menuitemradio" aria-checked="${clockSt()===v}" data-ctx="hcclk" data-v="${v}"><span class="ctxchk">${clockSt()===v?'✓':''}</span>${l}</button>`).join('')}<hr class="ctxhr">`:''}${id==='weather'?`<button role="menuitemcheckbox" class="ctxtog" aria-checked="${CFG.wxShow!==false}" data-ctx="hcwx"><span>Show weather</span><span class="sw ${CFG.wxShow!==false?'on':''}" aria-hidden="true"><i></i></span></button><hr class="ctxhr">`:''}<button role="menuitem" class="danger" data-ctx="hchide">Hide this card</button>`};
 // A Home card's opening tag: its color (--cc) and classes added to whatever style/class it already has.
 const hcAttrs=(a,id)=>{const c=hcColor(id),cl=[homeEdit?'dragcard':'',hcOwn(id)?'hcolored':''].filter(Boolean).join(' ');
  a=/style="/.test(a)?a.replace('style="',`style="--cc:${c};`):a+` style="--cc:${c}"`;if(cl)a=/class="/.test(a)?a.replace('class="',`class="${cl} `):a+` class="${cl}"`;return a};
 // Shortcuts card (Home): the sections as square tiles, like the Grid sidebar. Edit picks which ones show (CFG.homeShort)
 // and lets you drag them into order.
 let shEdit=false;
-const shAll=()=>visTabs().map(t=>t[0]).filter(id=>id!=='today');
-const shPicks=()=>{const ok=shAll();return CFG.homeShort?CFG.homeShort.filter(id=>ok.includes(id)):ok};
-function shortCard(){const pk=shPicks(),ids=shEdit?[...pk,...shAll().filter(id=>!pk.includes(id))]:pk,cnt=CFG.navCounts!==false;
- return `<section class="shcard"><div class="head" style="margin:0 0 10px"><h2 class="h2i" style="margin:0">${uiIco('squares-four','▦')}Shortcuts</h2><button class="${shEdit?'b':'x'}" data-act="shEdit" aria-pressed="${shEdit}">${shEdit?'Done':'Edit'}</button></div>
-${shEdit?'<p class="meta" style="margin:-4px 0 10px">Tap to show or hide a section. Drag to change the order.</p>':''}${ids.length?`<div class="shgrid">${ids.map(id=>{const on=pk.includes(id),c=cnt&&!shEdit?navCount(id):'',lab=(TABS.find(t=>t[0]===id)||[0,id])[1];
-  return `<button class="shtile ${shEdit&&!on?'off':''}" ${shEdit?`data-act="shPick" aria-pressed="${on}"`:`data-act="nav"`} data-v="${id}" ${on&&(shEdit||homeEdit)?`data-dnd="short" data-id="${id}"`:''} style="--tc:${vivid(secColor(id))}" title="${esc(lab)}"><span class="shico">${icoHTML(id)}${c!==''&&+c?`<span class="shnc">${c}</span>`:''}${shEdit?`<span class="mschk">${on?lineIco('M5 12.5l4.5 4.5L19 7'):''}</span>`:''}</span><span class="shl">${esc(lab)}</span></button>`}).join('')}</div>`:'<p class="empty">No shortcuts. Click Edit to pick some.</p>'}</section>`}
-const homeDefs=()=>[...HOME_DEF,...(CFG.colCards||[]).map(c=>['cc:'+c.id,ccTitle(c),'collections']),...(CFG.taskCards||[]).map(c=>['tc:'+c.id,tcTitle(c),'tasks'])];
+/* Shortcuts can also go to a place inside a section ("section:place"): Series or Books in Collections, PDFs or
+   Wikipedia in Storage, a task list, Emotions in Journal, Gym in Health, Navidrome in Music… Edit lists them under
+   their section. */
+function shSubs(v){const S=[];
+ if(v==='collections')ctypesOrdered().forEach(t=>S.push([t.id,t.label,t.sym,t.emoji,t.color]));
+ if(v==='files')[['links','Links','link','🔗','#4a8fd9'],['images','Images','image','🖼️','#c9629b'],['pdfs','PDFs','file-pdf','📄','#d4605a'],['files','Files','folder-open','🗂️','#7a8794'],['wiki','Wikipedia','book-open','📖','#8a8f98'],['books','Books','books','📚','#b0794a']].forEach(x=>S.push(x));
+ if(v==='notes')[['categories','Categories','squares-four','🗂️','#6f7fb0'],['tags','Tags','tag','🏷️','#5fa57f'],['templates','Templates','copy','📋','#9a7fd0']].forEach(x=>S.push(x));
+ if(v==='journal')[['entries','Entries','notebook','📓','#9a5fa0'],['emotions','Emotions','heart','💗','#e0566f'],['questions','Questions','question','❓','#e07a3f']].forEach(x=>S.push(x));
+ if(v==='health')[['gym','Gym','barbell','🏋️','#4f9d7c'],['meditation','Meditation','flower-lotus','🧘','#9a7fd0'],['body','Body','person','🧍','#e0566f']].forEach(x=>S.push(x));
+ if(v==='music')muPages().forEach(p=>S.push(p.slice(0,5)));
+ if(v==='tasks')userLists().forEach(l=>S.push(['list.'+l.id,l.name,l.icon&&SYM[l.icon]?l.icon:'list-checks','📋',l.color||secColor('tasks')]));
+ if(v==='calendar')[['month','Month','calendar-blank','🗓️','#3f9aa5'],['week','Week','calendar','📅','#3f9aa5'],['day','Day','calendar-check','📆','#3f9aa5']].forEach(x=>S.push(x));
+ return S}
+const shSecs=()=>visTabs().map(t=>t[0]).filter(id=>id!=='today');
+const shAll=()=>shSecs().flatMap(v=>[v,...shSubs(v).map(x=>v+':'+x[0])]);
+const shInfo=id=>{const [v,sb]=id.split(/:(.*)/);if(!sb)return {v,lab:(TABS.find(t=>t[0]===v)||[0,v])[1],ico:icoHTML(v),col:secColor(v)};const x=shSubs(v).find(y=>y[0]===sb)||[sb,sb,'square','▫️',secColor(v)];return {v,sb,lab:x[1],ico:uiIco(SYM[x[2]]?x[2]:'square',x[3]),col:x[4]||secColor(v),sec:(TABS.find(t=>t[0]===v)||[0,v])[1]}};
+// opens a shortcut: the section, then the place inside it
+function shGo(id){const {v,sb}=shInfo(id);flushNote();hq='';view=v;
+ if(sb){if(v==='collections'){colSel=null;CD=null;colAdd=false;colType=sb;colStat='';colQ=''}
+  else if(v==='files'){stTab=sb;stQ='';stFolder=null;if(sb==='wiki'){WP.read=null}if(sb==='books'){FB.read=null;FB.det=null}}
+  else if(v==='notes'){nmode=sb;edN=null;ND=null;selCat=null}else if(v==='journal'){jtab=sb}else if(v==='health'){hv=sb;wkSel=null;WK=null;exSel=null}
+  else if(v==='music'){MU.tab=sb;CFG.muTab=sb;MU.album=null;MU.artist=null}else if(v==='tasks'&&sb.startsWith('list.')){curList=sb.slice(5);edL=false}else if(v==='calendar'){CFG.calView=sb;saveCfg()}}
+ else secHome(v);
+ window.scrollTo(0,0);render()}
+const shPicks=()=>{const ok=shAll();return CFG.homeShort?CFG.homeShort.filter(id=>ok.includes(id)):shSecs()};
+function shortCard(){const pk=shPicks(),cnt=CFG.navCounts!==false;
+ const tile=(id,on)=>{const x=shInfo(id),c=cnt&&!shEdit&&!x.sb?navCount(id):'';return `<button class="shtile ${shEdit&&!on?'off':''}${x.sb?' shsub':''}" ${shEdit?`data-act="shPick" aria-pressed="${on}"`:`data-act="shGo"`} data-v="${esc(id)}" ${on&&(shEdit||homeEdit)?`data-dnd="short" data-id="${esc(id)}"`:''} style="--tc:${vivid(x.col)}" title="${esc(x.sb?x.sec+' · '+x.lab:x.lab)}"><span class="shico">${x.ico}${c!==''&&+c?`<span class="shnc">${c}</span>`:''}${shEdit?`<span class="mschk">${on?lineIco('M5 12.5l4.5 4.5L19 7'):''}</span>`:''}</span><span class="shl" data-notr>${esc(x.lab)}</span>${x.sb?`<span class="shsec">${esc(x.sec)}</span>`:''}</button>`};
+ const head=`<div class="head" style="margin:0 0 10px"><h2 class="h2i" style="margin:0">${uiIco('squares-four','▦')}Shortcuts</h2><button class="${shEdit?'b':'x'}" data-act="shEdit" aria-pressed="${shEdit}">${shEdit?'Done':'Edit'}</button></div>`;
+ if(!shEdit)return `<section class="shcard">${head}${pk.length?`<div class="shgrid">${pk.map(id=>tile(id,true)).join('')}</div>`:'<p class="empty">No shortcuts. Click Edit to pick some.</p>'}</section>`;
+ // editing: what's on the card (drag to reorder), then every section with its places
+ const groups=shSecs().map(v=>{const ids=[v,...shSubs(v).map(x=>v+':'+x[0])].filter(id=>!pk.includes(id));return ids.length?`<p class="shglab">${esc((TABS.find(t=>t[0]===v)||[0,v])[1])}</p><div class="shgrid">${ids.map(id=>tile(id,false)).join('')}</div>`:''}).join('');
+ return `<section class="shcard">${head}<p class="meta" style="margin:-4px 0 10px">Tap to add or remove a shortcut. Drag the ones on the card to change their order.</p>${pk.length?`<div class="shgrid">${pk.map(id=>tile(id,true)).join('')}</div>`:''}${groups?`<div class="shmore">${groups}</div>`:''}</section>`}
+const homeDefs=()=>[...HOME_DEF,...(CFG.colCards||[]).map(c=>['cc:'+c.id,ccTitle(c),'collections']),...(CFG.muCards||[]).map(c=>['mc:'+c.id,mcTitle(c),'music']),...(CFG.taskCards||[]).map(c=>['tc:'+c.id,tcTitle(c),'tasks'])];
 // The collection card editor: ccEd = {id (null for a new card), title, type, status, fav, sort, limit}.
 let ccEd=null;
-const ccPanel=()=>tcEd?tcPanel():!ccEd?(secOn('collections')||secOn('tasks')?`<div class="row" style="margin:0 0 14px">${secOn('tasks')?`<button class="g" data-act="tcNew">${lineIco('M12 5v14M5 12h14')}Task list card</button>`:''}${secOn('collections')?`<button class="g" data-act="ccNew">${lineIco('M12 5v14M5 12h14')}Collection card</button>`:''}<span class="meta">Add cards that show a task list or collection items, with your own filters.</span></div>`:'')
+const ccPanel=()=>tcEd?tcPanel():mcEd?mcPanel():!ccEd?(secOn('collections')||secOn('tasks')||secOn('music')?`<div class="row" style="margin:0 0 14px">${secOn('tasks')?`<button class="g" data-act="tcNew">${lineIco('M12 5v14M5 12h14')}Task list card</button>`:''}${secOn('collections')?`<button class="g" data-act="ccNew">${lineIco('M12 5v14M5 12h14')}Collection card</button>`:''}${secOn('music')?`<button class="g" data-act="mxNew">${lineIco('M12 5v14M5 12h14')}Music card</button>`:''}<span class="meta">Add cards that show a task list, collection items or your music, with your own filters.</span></div>`:'')
  :(e=>{const sl=e.type&&e.type!=='all'?ctype(e.type).st:CSTATL,n=ccItems(e).length,segc=(f,o)=>`<div class="moods seg">${o.map(([v,l])=>`<button data-act="ccSet" data-f="${f}" data-val="${v}" class="${String(e[f]||'')===String(v)?'on':''}" aria-pressed="${String(e[f]||'')===String(v)}">${l}</button>`).join('')}</div>`;
  return `<section class="cced"><div class="head" style="margin:0 0 6px"><h2 style="margin:0">${e.id?'Edit collection card':'New collection card'}</h2><span class="meta">${n} item${n===1?'':'s'} match</span></div>
 <div class="ccgrid"><div>${L('Title')}<input id="ccTitle" value="${esc(e.title||'')}" placeholder="${esc(ccDefTitle(e))}" autocomplete="off"></div>
@@ -866,6 +1044,40 @@ const ccPanel=()=>tcEd?tcPanel():!ccEd?(secOn('collections')||secOn('tasks')?`<d
 <div>${L('Show up to')}${segc('limit',[['4','4'],['8','8'],['12','12'],['24','24']])}</div>
 <div class="ccsw"><div class="swrow"><span>Favorites only</span>${swBtn(!!e.fav,'data-act="ccSet" data-f="fav" data-val="'+(e.fav?'':'1')+'"','Favorites only')}</div></div></div>
 <div class="row" style="margin-top:16px"><button class="b tick" data-act="ccSave" aria-label="Save card" title="Save">${lineIco('M5 12.5l4.5 4.5L19 7')}</button><button class="g" data-act="ccCancel">Cancel</button>${e.id?`<span style="flex:1"></span><button class="x" data-act="ccDel">${armed==='cc:'+e.id?'Click again to delete':'Delete card'}</button>`:''}</div></section>`})(ccEd);
+/* Music cards on Home (CFG.muCards = [{id, title, kind, items}]), as many as you like: 'artists' shows 6 of the
+   artists you like, 'albums' 6 of the albums you like, picked at random (the dice picks others), and 'favs' the up to
+   6 artists, albums and playlists you choose for it. A tap plays one. Edit or delete them like the other cards. */
+let mcEd=null,MCPICK=null,MCPQ='',MCR={},MCROWS={};
+const MCKINDS=[['artists','Favorite artists'],['albums','Favorite albums'],['favs','Favorites']];
+const mcTitle=c=>c.title||(MCKINDS.find(k=>k[0]===c.kind)||MCKINDS[2])[1];
+function mcPool(kind){const out=[],nv=nvOn()&&muOnN(),lk=muLikes();
+ if(nv&&MU.nv.starred===null&&!MU.nv.starring)setTimeout(nvStarLoad,0);
+ if(kind==='artists'){if(nv)(MU.nv.starred&&MU.nv.starred.artists||[]).forEach(a=>out.push({src:'nv',kind:'artist',id:a.id,name:a.name||'',artist:`${a.albumCount||0} albums`,cover:a.coverArt||''}));
+  if(muOnL())Object.keys(lk.r).forEach(a=>out.push({src:'local',kind:'artist',id:a,name:a,artist:'Artist',cover:''}))}
+ if(kind==='albums'){if(nv)(MU.nv.starred&&MU.nv.starred.albums||[]).forEach(a=>out.push({src:'nv',kind:'album',id:a.id,name:/^\[unknown album\]$/i.test(a.name||'')?'Unknown album':a.name||'',artist:a.artist||'',cover:a.coverArt||''}));
+  if(muOnL())Object.keys(lk.a).forEach(k=>{const [al,ar]=k.split('\u0001');out.push({src:'local',kind:'album',id:k,name:al||'Other songs',artist:ar||'',cover:''})})}
+ return out}
+// the 6 shown: a random pick that stays put until the dice is pressed (or what's liked changes)
+function mcItems(c){if(c.kind==='favs')return (c.items||[]).slice(0,6);const pool=mcPool(c.kind),key=pool.map(muPinKey).sort().join(',');
+ let r=MCR[c.id];if(!r||r.key!==key){r=MCR[c.id]={key,order:pool.map(muPinKey).sort(()=>Math.random()-.5)}}
+ const m=Object.fromEntries(pool.map(x=>[muPinKey(x),x]));return r.order.map(k=>m[k]).filter(Boolean).slice(0,6)}
+function mcCard(c){const items=mcItems(c),id=c.id;MCROWS[id]=items;
+ const head=`<div class="head" style="margin:0 0 10px"><h2 class="h2i" style="margin:0">${c.kind==='favs'?uiIco('star','⭐'):heartIco(true)}<span data-notr>${esc(mcTitle(c))}</span></h2><span class="row" style="margin:0;gap:4px">${c.kind==='favs'?`<button class="cx musarr${MCPICK===id?' on':''}" data-act="mxPick" data-id="${esc(id)}" aria-pressed="${MCPICK===id}" aria-label="Choose" title="Choose what this card shows">${lineIco('M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4')}</button>`:`<button class="cx rbtn" data-act="mxDice" data-id="${esc(id)}" aria-label="Others" title="Show others">${uiIco('shuffle','🔀')}</button>`}</span></div>`;
+ const picker=MCPICK===id?mcPickList(c):'';
+ const empty=c.kind==='favs'?'Choose up to 6 artists, albums or playlists to keep here.':nvOn()||muDirs().length||MU.web.length?(c.kind==='artists'?'Artists you like show here. Open an artist in Music and tap Like.':'Albums you like show here. Open an album in Music and tap Like.'):'Add your music folders or connect Navidrome in Music first.';
+ return `<section class="mccard">${head}${picker}${items.length?`<div class="mcgrid">${items.map((it,i)=>`<div class="musit${it.kind==='artist'?' isart':''}" role="button" tabindex="0" data-act="muOpenIt" data-src="${it.src}" data-kind="${it.kind}" data-val="${esc(it.id)}" title="Open ${esc(it.name)}"><span class="mucov">${muSugCov(it)}<span class="muplays"><button class="musshuf" data-act="mxPlay" data-id="${esc(id)}" data-i="${i}" data-shuf="1" aria-label="Shuffle ${esc(it.name)}" title="Shuffle">${uiIco('shuffle','🔀')}</button><button class="musplay" data-act="mxPlay" data-id="${esc(id)}" data-i="${i}" aria-label="Play ${esc(it.name)}" title="Play">${lineIco('M8 5.5v13l10.5-6.5z')}</button></span></span><b data-notr>${esc(it.name)}</b><span class="meta" data-notr>${esc(it.kind==='playlist'?'Playlist':it.kind==='artist'?'Artist':it.artist)}</span></div>`).join('')}</div>`:`<p class="meta" style="margin:0">${empty}</p>${c.kind==='favs'&&MCPICK!==id?`<button class="g" style="margin-top:10px" data-act="mxPick" data-id="${esc(id)}">Choose…</button>`:''}`}</section>`}
+// a favorites card's picker: artists, albums and playlists, with a search; up to 6 picks
+let MCPROWS=[];
+function mcPickList(c){const kind=MCPKIND,q=fold(MCPQ.trim()),all=muPickRows(kind),rows=all.filter(r=>!q||fold(r.name+' '+r.artist).includes(q)).slice(0,80),sel=new Set((c.items||[]).map(muPinKey));MCPROWS=rows;
+ const kinds=[['artist','Artists'],['album','Albums'],['playlist','Playlists']],n=(c.items||[]).length;
+ return `<div class="mupkbox"><div class="mupkhead"><div class="moods seg" role="group" aria-label="What to choose">${kinds.map(([v,l])=>`<button class="${kind===v?'on':''}" aria-pressed="${kind===v}" data-act="mxPickKind" data-id="${esc(c.id)}" data-val="${v}">${l}</button>`).join('')}</div><span class="sbox" style="flex:1 1 160px;margin:0"><input id="mcpkq" data-id="${esc(c.id)}" value="${esc(MCPQ)}" placeholder="Search" aria-label="Search"></span><span class="meta">${n} of 6</span><button class="b mupkdone" data-act="mxPick" data-id="${esc(c.id)}">${lineIco('M5 12.5l4.5 4.5L19 7')}Done</button></div>
+<div class="mupickl">${rows.map((r,i)=>{const on=sel.has(muPinKey(r));return `<button class="mupickr${on?' on':''}" data-act="mxPickT" data-id="${esc(c.id)}" data-i="${i}" aria-pressed="${on}"><span class="mucov${r.kind==='artist'?' round':''}">${muSugCov(r)}</span><span class="mutx"><b data-notr>${esc(r.name)}</b>${r.artist?`<span class="meta" data-notr>${esc(r.artist)}</span>`:''}</span>${on?uiIco('check','✓'):lineIco('M12 5v14M5 12h14')}</button>`}).join('')}</div>${!rows.length?`<p class="meta" style="margin:4px 0 0">${q?'Nothing matches.':'Nothing here yet. Add your music in Music.'}</p>`:''}</div>`}
+let MCPKIND='artist';
+function mcPickT(c,it){const k=muPinKey(it),l=c.items||[];if(l.some(x=>muPinKey(x)===k))c.items=l.filter(x=>muPinKey(x)!==k);else{if(l.length>=6){toast('A favorites card holds 6. Remove one first.');return}c.items=[...l,{src:it.src,kind:it.kind,id:it.id,name:it.name||'',artist:it.artist||'',cover:it.cover||''}]}saveCfg();muCardPaint('mc:'+c.id)}
+const mcPanel=()=>{const e=mcEd;return `<section class="cced"><div class="head" style="margin:0 0 6px"><h2 style="margin:0">${e.id?'Edit music card':'New music card'}</h2></div>
+<div class="ccgrid"><div>${L('Title')}<input id="mcTitle" value="${esc(e.title||'')}" placeholder="${esc(mcTitle({kind:e.kind}))}" autocomplete="off"></div>
+<div>${L('Shows')}<div class="moods seg">${MCKINDS.map(([v,l])=>`<button data-act="mxSet" data-val="${v}" class="${e.kind===v?'on':''}" aria-pressed="${e.kind===v}">${l}</button>`).join('')}</div><p class="meta" style="margin:6px 0 0">${e.kind==='favs'?'Up to 6 artists, albums or playlists you choose on the card.':e.kind==='artists'?'6 of the artists you like, picked at random.':'6 of the albums you like, picked at random.'}</p></div></div>
+<div class="row" style="margin-top:16px"><button class="b tick" data-act="mxSave" aria-label="Save card" title="Save">${lineIco('M5 12.5l4.5 4.5L19 7')}</button><button class="g" data-act="mxCancel">Cancel</button>${e.id?`<span style="flex:1"></span><button class="x" data-act="mxDel">${armed==='mc:'+e.id?'Click again to delete':'Delete card'}</button>`:''}</div></section>`};
 // Task list cards: CFG.taskCards = [{id, title, list, when, done, add, sort, limit}]. tcEd is the open editor.
 let tcEd=null;
 const TCWHEN=[['any','Any date'],['overdue','Overdue'],['today','Today'],['week','Next 7 days'],['nodate','No date']],
@@ -1106,19 +1318,37 @@ function redraw(){const ids=['jt','jloc','qa0','tt','nb'],vs=ids.map(i=>$(i)&&$(
 // narrow windows get fewer so a column never gets thinner than about 260px.
 // Home columns: 2, 3 or 4, or Auto (the default): 4 when Home is at least 1750 px wide (a full-screen 2K monitor), else 3.
 const homeColsCfg=()=>[2,3,4].includes(+CFG.homeCols)?+CFG.homeCols:'auto';
-function layoutHome(want){const g=document.querySelector&&document.querySelector('.hgrid');if(!g||!g.children.length)return;if(want==='auto')want=g.clientWidth>=1750?4:3;
+/* Card widths (CFG.homeSpan[id], 1–4 columns; Home only): a wide card takes the run of columns where it sits highest,
+   and the columns it covers get a spacer of its height, so the cards around it never overlap. Card heights change
+   (pictures load, lists grow), so with wide cards the layout is redone when one does. */
+let HOMEN=3,homeRO=null,homeRT=null;
+function layoutHome(want){const g=document.querySelector&&document.querySelector('.hgrid');if(!g||!g.children.length)return;g.dataset.want=want;if(want==='auto')want=g.clientWidth>=1750?4:3;
  // columns: always the chosen number, however few cards there are (a single card keeps its column's width);
  // fewer only when they don't fit (one full-width column below 700px)
- const cards=[...g.children].filter(c=>!c.hidden),fit=g.clientWidth<700?1:Math.max(1,Math.min(want||3,Math.floor((g.clientWidth+16)/276))),n=fit,cw=(g.clientWidth-16*(n-1))/n;
- cards.forEach(c=>{c.style.flex='none';c.style.width=cw+'px'});
+ [...g.querySelectorAll('.hspc')].forEach(x=>x.remove());
+ // a relayout (already in columns) keeps the cards' first order
+ const cards=(g.querySelector(':scope>.hcol')&&g._order?g._order.filter(c=>g.contains(c)):[...g.children].filter(c=>!c.classList.contains('hcol'))).filter(c=>!c.hidden),fit=g.clientWidth<700?1:Math.max(1,Math.min(want||3,Math.floor((g.clientWidth+16)/276))),n=fit,cw=(g.clientWidth-16*(n-1))/n;
+ g._order=cards;if(view==='today'&&g.closest('#main'))HOMEN=n;
+ const spanOf=c=>view==='today'&&!boardMode()?Math.max(1,Math.min(n,+((CFG.homeSpan||{})[c.dataset.id])||1)):1,sp=cards.map(spanOf),wide=sp.some(x=>x>1);
+ cards.forEach((c,i)=>{c.style.flex='none';c.style.width=(cw*sp[i]+16*(sp[i]-1))+'px'});
  const hts=cards.map(c=>c.offsetHeight),cols=Array.from({length:n},()=>{const el=document.createElement('div');el.className='hcol';return{el,h:0}});
  // Keep cards in their column (CFG.homeFixed): each card goes to the column it was dropped in (CFG.homeColOf, clamped to
  // the column count); cards without one take the shortest column once and keep it.
  const fixed=CFG.homeFixed&&n>1&&view==='today'&&!boardMode();let fx=false;const map=CFG.homeColOf||{};
- cards.forEach((c,i)=>{const id=c.dataset.id;let col;if(fixed){let ci=map[id];if(!(ci>=0)){ci=cols.indexOf(cols.reduce((a,b)=>b.h<a.h?b:a));map[id]=ci;fx=true}col=cols[Math.min(n-1,ci)]}else col=i<n?cols[i]:cols.reduce((a,b)=>b.h<a.h?b:a);
-  c.style.flex='';c.style.width='';col.el.className='hcol';col.el.appendChild(c);col.h+=hts[i]+16});
+ const pad=(col,top)=>{const d=top-col.h;if(d>0){const x=document.createElement('div');x.className='hspc';x.style.marginBottom=(d-16)+'px';col.el.appendChild(x);col.h=top}};
+ cards.forEach((c,i)=>{const id=c.dataset.id,s=sp[i];let j;
+  if(s>1){if(fixed&&map[id]>=0)j=Math.min(n-s,map[id]);else{let best=Infinity;for(let k=0;k+s<=n;k++){const m=Math.max(...cols.slice(k,k+s).map(x=>x.h));if(m<best){best=m;j=k}}}
+   const top=Math.max(...cols.slice(j,j+s).map(x=>x.h));for(let k=j;k<j+s;k++)pad(cols[k],top);
+   c.style.flex='none';c.style.position='relative';c.style.zIndex='1';cols[j].el.appendChild(c);cols[j].h+=hts[i]+16;
+   for(let k=j+1;k<j+s;k++){const x=document.createElement('div');x.className='hspc';x.style.height=hts[i]+'px';cols[k].el.appendChild(x);cols[k].h+=hts[i]+16}
+   if(fixed&&!(map[id]>=0)){map[id]=j;fx=true}return}
+  let col;if(fixed){let ci=map[id];if(!(ci>=0)){ci=cols.indexOf(cols.reduce((a,b)=>b.h<a.h?b:a));map[id]=ci;fx=true}col=cols[Math.min(n-1,ci)]}else col=i<n&&!wide?cols[i]:cols.reduce((a,b)=>b.h<a.h?b:a);
+  c.style.flex='';c.style.width='';c.style.position='';c.style.zIndex='';col.el.className='hcol';col.el.appendChild(c);col.h+=hts[i]+16});
  g.classList.toggle('hfixed',!!fixed);if(fx){CFG.homeColOf=map;saveCfg()}
- g.append(...cols.map(c=>c.el))}
+ [...g.querySelectorAll(':scope>.hcol')].forEach(x=>x.remove());
+ g.append(...cols.map(c=>c.el));
+ // with wide cards, a card changing height redoes the layout (a moment later, once)
+ if(homeRO)homeRO.disconnect();if(wide&&window.ResizeObserver){const seen=new Map(cards.map((c,i)=>[c,hts[i]]));homeRO=new ResizeObserver(es=>{if(es.some(e=>seen.has(e.target)&&Math.abs(e.target.offsetHeight-seen.get(e.target))>2)){clearTimeout(homeRT);homeRT=setTimeout(()=>{const gg=document.querySelector('.hgrid');if(gg&&!document.body.classList.contains('dragging'))layoutHome(gg.dataset.want==='auto'?'auto':+gg.dataset.want||3)},120)}});cards.forEach(c=>homeRO.observe(c))}}
 const ncKey=()=>ncols()+'|'+Math.floor((availW()+16)/276)+'|'+(availW()>=700)+'|'+(availW()>=1750);
 let lastNC=ncKey();
 if(window.addEventListener)window.addEventListener('resize',()=>{const n=ncKey();if(n!==lastNC){lastNC=n;if(view==='notes'||view==='today'||view==='health')redraw()}});
@@ -1173,6 +1403,13 @@ const SETS=()=>[
  ['Show scrollbars','scroll bar hide scrolling appearance',()=>tog('scrollbars',!!CFG.scrollbars)],
  ['Language','language idioma english spanish español ingles',()=>seg('lang',[['en','English'],['es','Español']],CFG.lang==='es'?'es':'en')],
  ['Card colors','color color vibrant vivid soft muted bright saturated tiles side cards appearance',()=>seg('cardColors',[['soft','Soft'],['vibrant','Vibrant']],CFG.cardColors==='vibrant'?'vibrant':'soft')],
+ ['Music: radio and ambient sounds','music radio somafm ambient sounds page off',()=>tog('muRadio',muOnR(),'Radio and ambient sounds')],
+ ['Music: this computer','music local files folders songs page off',()=>tog('muLocal',muOnL(),'Your files')],
+ ['Player card in the cover’s colors','music player card cover color colour art tint background home',()=>tog('muCoverTint',!!CFG.muCoverTint,'Player card in the cover’s colors')],
+ ['Music: Navidrome','music navidrome subsonic server page off',()=>tog('muNav',muOnN(),'Navidrome')],
+ ['Import from StoryGraph','storygraph import books csv goodreads reading export library',()=>sgImportBtn()],
+ ['Same Home on all devices','home sync synced share layout cards same phone computer devices cloud',()=>tog('homeShared',!!CFG.homeShared,'Same Home on all devices')],
+ ['Home views','home views layout switch toggle board columns only',()=>seg('homeViews',[['both','Columns and Board'],['columns','Columns only'],['board','Board only']],homeViews())],
  ['Home layout','home layout board whiteboard free floating canvas columns sticky notes pinned messages images',()=>seg('homeLayout',[['columns','Columns'],['board','Board']],CFG.homeLayout==='board'?'board':'columns')],
  ['Home columns','layout cards grid width dashboard auto 2 3 4',()=>seg('homeCols',[['auto','Auto'],[2,'2'],[3,'3'],[4,'4']],homeColsCfg())],
  ['Health overview columns','layout cards grid width health 2 3 4',()=>seg('healthCols',[[2,'2'],[3,'3'],[4,'4']],+CFG.healthCols||2)],
@@ -1185,7 +1422,9 @@ const SETS=()=>[
  ['Collections fields','metadata properties platform downloaded store device netflix steam fields per type collections',colFieldSettings],
  ['Collections API keys','tmdb rawg movies games books series anime key connections catalog',colSettings],
  ['Commands','slash / shortcuts keywords words note task event project',cmdSettings],
+ ...(TAURI&&!/Android|iPhone|iPad/i.test(navigator.userAgent)?[['Note folders','note folders obsidian vault outside other folder markdown add folder notes path storage',()=>noteDirsBody(),'raw']]:[]),
  ['Where your data is kept','storage folder files location directory data save path disk vault app storage database markdown sqlite private inside',()=>(STORE_DB?'':storageBody())+storeModeBody(),'raw'],
+ ['Default list for new tasks','home tasks card add task default list new tasks go to inbox',()=>secOn('tasks')&&userLists().length?`<div class="swrow"><span>Tasks card: new tasks go to</span>${htListSel('htdef',htDefList())}</div>`:'<p class="meta">Make a task list first.</p>','raw'],
  ['Clock style','clock style home time classic modern digital analog flip minimal words elegant outline stacked watch',()=>seg('clockStyle',CLOCKS,clockSt())],
  ['Show weather on Home','weather show hide toggle forecast home card time clock',()=>swRow('Show weather on Home','wxShow',CFG.wxShow!==false)],
  ['Weather city','weather city location town forecast temperature home card time clock',()=>wxSettings()],
@@ -1194,6 +1433,7 @@ const SETS=()=>[
  ['AI question topics','journal questions topic focus friends family partner work money health emotions values growth',topicPick],
  ['Open Prodify on','start startup page home',()=>seg('start',visTabs().filter(t=>t[0]!=='settings').map(t=>[t[0],t[1]]),CFG.start)],
  ['Notes layout','cards panel list notes',()=>seg('notesView',[['cards','Cards'],['panel','Panel']],CFG.notesView)],
+ ['Note side in Panel','notes editor hide hidden show always open panel side',()=>seg('nEdShow',[['always','Always shown'],['open','Only when a note is open']],CFG.nEdShow==='open'?'open':'always')],
  ['Notes sort','order alphabetical date notes',()=>seg('notesSort',[['date','Date created'],['alpha','Alphabetical']],CFG.notesSort)],
  ['Open notes in','view edit mode read notes default',()=>seg('noteOpen',[['edit','Edit mode'],['view','View mode']],CFG.noteOpen||'view')],
  ['Show journal entries in Notes','journal entries notes list mix combine',()=>tog('jInNotes',CFG.jInNotes!==false)],
@@ -1212,7 +1452,7 @@ const SETS=()=>[
  ['Storage layout','storage links images pdfs cards list view layout files',()=>`<div class="pseg" role="group">${[['list','List'],['cards','Cards']].map(([v,l])=>`<button data-act="stViewSet" data-val="${v}" class="${(CFG.stView||'list')===v?'on':''}">${l}</button>`).join('')}</div>`],
  ['Storage sort','storage order newest oldest alphabetical a-z type links images pdfs',()=>`<div class="pseg" role="group">${STSORT.map(([v,l])=>`<button data-act="stSortSet" data-val="${v}" class="${(CFG.stSort||'new')===v?'on':''}">${l}</button>`).join('')}</div>`],
  ['Gym rest timer','rest timer seconds sets workout gym health countdown break',()=>`<div class="moods seg">${[['0','Off'],['60','1 min'],['90','1:30'],['120','2 min'],['180','3 min']].map(([v,l])=>`<button data-act="hl:rest" data-val="${v}" class="${String(CFG.rest??90)===v?'on':''}">${l}</button>`).join('')}</div>`],
- ['Add a Home card','home cards new collection card task list card custom dashboard filters',()=>`<div class="row" style="margin:0">${secOn('tasks')?'<button class="g" data-act="tcNew">+ Task list card</button>':''}${secOn('collections')?'<button class="g" data-act="ccNew">+ Collection card</button>':''}</div>`],
+ ['Add a Home card','home cards new collection card task list card custom dashboard filters',()=>`<div class="row" style="margin:0">${secOn('tasks')?'<button class="g" data-act="tcNew">+ Task list card</button>':''}${secOn('collections')?'<button class="g" data-act="ccNew">+ Collection card</button>':''}${secOn('music')?'<button class="g" data-act="mxNew">+ Music card</button>':''}</div>`],
  ['In-app reminder banner','reminders tasks integrations',()=>onOff('intRem')],
  ['Desktop notifications for reminders','notification reminders tasks integrations',()=>onOff('intNotif')],
  ['Calendar shows tasks and reminders','calendar tasks',()=>onOff('calTasks')],
@@ -1236,8 +1476,8 @@ const SETS=()=>[
  ...(innerWidth<=760?[['Phone tab bar','phone mobile tab bar bottom icons navigation more pick reorder sections',()=>'<button class="g" data-act="mEditOpen">Edit tab bar</button>','raw']]:[]),
  ['RetroAchievements','retroachievements retro achievements trophies games import sync username web api key emulator mastered beaten collections',()=>raSettings(),'raw'],
  ['Steam','steam achievements trophies games playtime library import sync profile web api key perfect collections',()=>smSettings(),'raw'],
- ['Prodify version','version about app release build update number',()=>verLine(),'raw'],
- ['Reset','reset settings erase delete wipe all data defaults',()=>`<div class="row" style="margin:0"><button class="g" data-act="resetCfg">Reset settings</button><button class="g" data-act="wipe">${armed==='wipe'?'Click again to erase everything':'Erase all notes, journal and tasks'}</button></div>`]];
+ ['Prodify version','version about app release build update number upgrade new',()=>updBox()+verLine(),'raw'],
+ ['Reset','reset settings erase delete wipe all data defaults',()=>`<div class="row" style="margin:0"><button class="g" data-act="resetCfg">Reset settings</button><button class="g" data-act="wipe">${armed==='wipe'?'Click again to erase your data':'Erase all notes, journal and tasks'}</button><button class="g gdanger" data-act="wipeAll">Delete everything…</button></div>`]];
 const plainRow=h=>h.replace(/ data-dnd="[^"]*"/,'').replace(/<span class="grip"[^>]*>⠿<\/span>/,'');
 function homeResults(){if(hq.startsWith('/'))return cmdHelp();const G=[hqSaveRow()],lim=5,more=(n,act)=>n>lim?`<button class="x" ${act}>See all ${n}</button>`:'';
  const on=secOn,nk=on('notes')?keys('notes/').filter(k=>hMatch(FS[k])):[];
@@ -1436,7 +1676,9 @@ setInterval(()=>{const c=$('hclockw');if(c){const st=clockSt(),k=clockKey(st);if
    - Pinned messages are kept in board.md:  - m-abc123: Ship it by Friday   (line breaks written as \n).
    Narrow windows (under 700 px) fall back to columns. */
 const HB=()=>{if(!CFG.homeBoard||!CFG.homeBoard.items)CFG.homeBoard={items:{},z:1};return CFG.homeBoard};
-const boardMode=()=>CFG.homeLayout==='board'&&availW()>=700;
+// Which Home views you use (Settings → Sections and Home): both, with the Columns / Board switch on Home, or just one.
+const homeViews=()=>['columns','board'].includes(CFG.homeViews)?CFG.homeViews:'both';
+const boardMode=()=>CFG.homeLayout==='board'&&homeViews()!=='columns'&&availW()>=700;
 // Columns and Board each have their own set of cards: hidden cards are CFG.homeOff in columns and CFG.boardOff on the board.
 const homeOffKey=()=>boardMode()?'boardOff':'homeOff',homeOff=()=>boardMode()&&Array.isArray(CFG.boardOff)?CFG.boardOff:(CFG.homeOff||[]);
 const STC={yellow:'#fde68a',lemon:'#fef08a',orange:'#fed7aa',peach:'#fecaca',pink:'#fbcfe8',rose:'#fecdd3',purple:'#ddd6fe',lavender:'#e9d5ff',blue:'#bfdbfe',sky:'#bae6fd',mint:'#a7f3d0',green:'#bbf7d0',lime:'#d9f99d',sand:'#e7e5e4',white:'#f8fafc'};
@@ -1522,7 +1764,7 @@ function hbFirst(){const B=HB(),g=document.querySelector('.hgrid'),W=Math.max(90
 /* Home pages, like virtual desktops: Columns and Board each have their own list of pages (CFG.homePages[view] =
    {cur, list:[{name, s}]}). The page on screen keeps using the usual settings (homeOrder, homeOff, homeBoard…);
    switching pages saves those into the page being left (s) and loads the other page's. */
-const HPK={columns:['homeOrder','homeColOf','homeOff','homeColors'],board:['homeBoard','boardOff','boardColors','hbZoom']};
+const HPK={columns:['homeOrder','homeColOf','homeOff','homeColors','homeSpan'],board:['homeBoard','boardOff','boardColors','hbZoom']};
 const hpView=()=>boardMode()?'board':'columns',hpGet=(v=hpView())=>{const P=(CFG.homePages||{})[v];return P&&P.list&&P.list.length?P:{cur:0,list:[{name:CFG.lang==='es'?'Inicio':'Home'}]}};
 const hpPut=(v,P)=>{CFG.homePages={...(CFG.homePages||{}),[v]:P}};
 const hpSnap=v=>{const o={};HPK[v].forEach(k=>{if(CFG[k]!==undefined)o[k]=JSON.parse(JSON.stringify(CFG[k]))});if(v==='board'&&!Array.isArray(o.boardOff))o.boardOff=[...(CFG.homeOff||[])];return o};
@@ -1618,28 +1860,515 @@ document.addEventListener('input',e=>{const t=e.target;if(!t.dataset)return;
 // Station logos (256 px) as listed in SomaFM's channels.json.
 const START={fluid:'fluid256.jpg',groovesalad:'groovesalad256.png',dronezone:'dronezone256.png',deepspaceone:'deepspaceone256.png',bossa:'bossa256.jpg',sonicuniverse:'sonicuniverse256.png'};
 const stArt=id=>`https://api.somafm.com/logos/256/${START[id]||id+'256.png'}`;
-const mpNow=()=>{const st=STATIONS.find(x=>x[0]===CFG.radio),amb=SNDS.filter(([id])=>sndVol(id)>0).map(x=>x[1]);
+// the song playing from Your music, else the radio and ambient sounds
+const mpNow=()=>{const t=muCur();return t?{st:null,amb:[],trk:t,title:t.title,sub:[t.artist,t.album].filter(Boolean).join(' · ')}:mpRadioNow()};
+const mpRadioNow=()=>{const st=STATIONS.find(x=>x[0]===CFG.radio),amb=SNDS.filter(([id])=>sndVol(id)>0).map(x=>x[1]);
  return{st,amb,title:st?st[1]:amb.length?'Ambient':'',sub:st?(SND.err.radio||(SND.on?(SND.now||'Connecting…'):'SomaFM')):amb.join(' · ')}};
-V.music=()=>{const n=mpNow();
+V.music=()=>{const n=mpRadioNow();
  const hero=`<section class="mhero sndwrap ${SND.on?'playing':''}"><span class="mhart">${n.st?`<img src="${stArt(n.st[0])}" alt="">`:uiIco('music-notes','🎵')}</span><div class="mhtxt"><span class="meta">${SND.on?'Now playing':n.title?'Paused':'Nothing playing'}</span><b data-notr>${esc(n.title||'Pick a station or a sound')}</b><span class="meta mhsub" data-notr>${esc(n.st?(SND.on?(SND.now||''):'SomaFM'):n.amb.join(' · '))}</span>${n.st&&n.amb.length?`<span class="meta" data-notr>+ ${esc(n.amb.join(' · '))}</span>`:''}</div>
 <div class="mhctl"><label class="sndmaster" title="Volume">${uiIco('speaker-high','🔊')}<input type="range" min="0" max="100" value="${Math.round(sndMaster()*100)}" data-sndm aria-label="Volume"></label><button class="sndplay mhplay" data-act="sndToggle" aria-label="${SND.on?'Pause':'Play'}" title="${SND.on?'Pause':'Play'}">${lineIco(SND.on?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button></div></section>`;
  const radio=`<section class="sndwrap"><div class="radhead"><h2 style="margin:0">Radio</h2><label class="sndmaster" title="Music volume">${uiIco('music-notes','🎵')}<input type="range" min="0" max="100" value="${Math.round((CFG.radioVol==null?.6:+CFG.radioVol)*100)}" data-radvol aria-label="Music volume"></label></div>
 <div class="mstations">${STATIONS.map(([id,l,d])=>`<button class="mst radst ${CFG.radio===id?'on':''}" data-station="${id}" data-act="radPick" data-val="${id}" aria-pressed="${CFG.radio===id}"><img src="${stArt(id)}" alt="" loading="lazy"><span><b>${l}</b><span>${d}</span></span><span class="mstbadge">${CFG.radio===id?(SND.on?'Playing':'Selected'):'Play'}</span></button>`).join('')}</div><p class="meta radnow" data-notr></p></section>`;
  const amb=`<section class="sndwrap"><h2>Ambient sounds</h2><p class="meta" style="margin:-4px 0 12px">Mix as many as you like, each with its own volume. They play together with the radio.</p><div class="sndgrid mgrid">${SNDS.map(([id,l,ic,em,,by])=>{const v=sndVol(id);return `<div class="sndt ${v>0?'on':''}" data-sndt="${id}"><button class="sndb" data-act="sndPick" data-val="${id}" aria-pressed="${v>0}" title="Recording by ${esc(by)} on Freesound (public domain)">${uiIco(ic,em)}<span>${l}</span></button><input type="range" min="0" max="100" value="${Math.round(v*100)}" data-snd="${id}" aria-label="${l} volume"></div>`}).join('')}</div></section>`;
- return `<h1>Music</h1><p class="sub">Radio and ambient sounds that keep playing while you use the rest of the app. Control them from the mini player.</p>${hero}${radio}${amb}
-<p class="meta sndhint">Needs an internet connection. Ambient recordings are public domain, from <a href="https://freesound.org" data-act="olink" data-v="https://freesound.org">Freesound</a>. Music by <a href="https://somafm.com" data-act="olink" data-v="https://somafm.com">SomaFM</a>, listener-supported radio: <a href="https://somafm.com/support/" data-act="olink" data-v="https://somafm.com/support/">support them</a>.</p>`};
+ const pg=muPages();if(!pg.some(x=>x[0]===MU.tab))MU.tab=(pg[0]||[''])[0];
+ return `<h1>Music</h1><p class="sub">Your songs, radio and ambient sounds, playing while you use the rest of the app. Control them from the mini player.</p>${pg.length>1?`<div class="sttabs">${tileBar('muTab',MU.tab,pg)}</div>`:''}${!pg.length?'<section><p class="empty">Radio, your files and Navidrome are all turned off. Turn one on in Settings → Notes, journal and more → Music.</p></section>':MU.tab==='radio'?hero+radio+amb+muRadioHint:MU.tab==='stats'?muStatsView():muSection()}`};
+const muRadioHint=`
+<p class="meta sndhint">Needs an internet connection. Ambient recordings are public domain, from <a href="https://freesound.org" data-act="olink" data-v="https://freesound.org">Freesound</a>. Music by <a href="https://somafm.com" data-act="olink" data-v="https://somafm.com">SomaFM</a>, listener-supported radio: <a href="https://somafm.com/support/" data-act="olink" data-v="https://somafm.com/support/">support them</a>.</p>`;
+/* ---------- Your music (Music section): local files and Navidrome ----------
+   - This computer: the folders you choose (kept per device, in `store`), scanned by the app's Rust side (music_scan),
+     played through the asset protocol. Titles, artists and albums come from the files' tags (ID3v2 in MP3s, Vorbis
+     comments in FLAC and Ogg), read a little at a time and remembered; until then from the folder names
+     (Artist/Album/01 Title.mp3). The web app plays files you pick, for this visit only.
+   - Navidrome (or any Subsonic server): your server address and user, with a token made from your password on this
+     device (md5 of password + salt, as the Subsonic API asks); the password itself is never kept. The app calls the
+     server through its Rust side (subsonic_call), the web app directly.
+   One queue for both, with previous and next; a track pauses the radio, ambient sounds keep playing. */
+const MUEXT=/\.(mp3|flac|ogg|oga|opus|m4a|aac|wav|webm)$/i;
+const nvFresh=()=>({allAlbums:null,rstar:new Set(),albums:null,busy:false,err:'',album:null,res:null,sq:'',kind:'newest',star:new Set(),astar:new Set(),starred:null,starring:false,lists:null,pl:null,artists:null,artist:null,songs:null});
+// Music's pages, each one can be turned off in Settings → Music
+const muOnR=()=>CFG.muRadio!==false,muOnL=()=>CFG.muLocal!==false,muOnN=()=>CFG.muNav!==false;
+const muPages=()=>[muOnR()&&['radio','Radio','radio','📻','#c9629b',''],muOnL()&&['local',TAURI?'This computer':'Your files','desktop','💻','#5b9bd5',''],muOnN()&&['nav','Navidrome','hard-drives','🗄️','#5fa57f',''],(muOnL()||muOnN())&&['stats','Stats','chart-bar','📊','#9a7fd0','']].filter(Boolean);
+let MU={tab:CFG.muTab||'radio',nav:'albums',artist:null,q:'',tracks:null,scanning:false,err:'',web:[],queue:[],i:-1,a:null,playing:false,album:null,nv:nvFresh()};
+const muKey=()=>'prodify.music'+(typeof USUF==='string'?USUF:'');
+const muStore=()=>{try{return JSON.parse(store.get(muKey())||'{}')||{}}catch(e){return {}}};
+const muSave=o=>store.set(muKey(),JSON.stringify(o));
+const muDirs=()=>muStore().dirs||[];
+const muRR=()=>{if(view==='music')rerenderKeep();else if(view==='today'&&typeof muCardPaint==='function')muCardPaint()};
+// "Artist/Album/01 - Title.mp3" inside a chosen folder → a first guess, until the tags are read
+function muGuess(path,root){const rel=path.slice(root.length).replace(/^[\\/]+/,'').split(/[\\/]/),f=rel.pop().replace(MUEXT,'');
+ let n='',t=f.replace(/^(\d{1,3})[\s.\-_]+/,(m,d)=>{n=+d;return ''}),artist=rel.length>=2?rel[rel.length-2]:'',album=rel.length?rel[rel.length-1]:'';
+ const m=t.match(/^(.+?)\s+-\s+(.+)$/);if(m&&!artist){artist=m[1];t=m[2]}else if(m&&fold(m[1])===fold(artist))t=m[2];
+ if(!artist&&/ - /.test(album)){const x=album.split(' - ');artist=x[0];album=x.slice(1).join(' - ')}
+ return {title:t||f,artist,album,n}}
+async function muScan(){if(!TAURI||MU.scanning)return;const dirs=muDirs();if(!dirs.length){MU.tracks=[];return}MU.scanning=true;MU.err='';muRR();
+ try{const fs=await TAURI.invoke('music_scan',{dirs}),tags=muStore().tags||{};
+  MU.tracks=fs.map(f=>{const root=dirs.find(d=>f.path.startsWith(d))||'',g=muGuess(f.path,root),t=tags[f.path];
+   return {src:'local',id:f.path,url:TAURI.convertFileSrc(f.path),...g,...(t&&t.m===f.mtime?t.v:{}),mtime:f.mtime,tagged:!!(t&&t.m===f.mtime)}});
+  muTagQueue()}
+ catch(e){MU.err=String(e&&e.message||e);MU.tracks=[]}finally{MU.scanning=false;muRR()}}
+async function muAddDir(){if(!TAURI)return;let p;try{p=await TAURI.invoke('pick_folder',{title:'Choose a folder of music'})}catch(e){toast(String(e&&e.message||e));return}if(!p)return;
+ const o=muStore();o.dirs=[...new Set([...(o.dirs||[]),p])];muSave(o);MU.tracks=null;muScan()}
+function muDelDir(d){const o=muStore();o.dirs=(o.dirs||[]).filter(x=>x!==d);muSave(o);MU.tracks=null;muScan();render()}
+// The web app: files picked from this computer, for this visit
+function muWebAdd(files){const add=[...files].filter(f=>MUEXT.test(f.name)||/^audio\//.test(f.type)).map(f=>{const rel=(f.webkitRelativePath||f.name);const g=muGuess(rel,'');return {src:'web',id:rel+'|'+f.size,url:URL.createObjectURL(f),file:f,...g,tagged:false}});
+ MU.web=[...MU.web,...add.filter(x=>!MU.web.some(y=>y.id===x.id))];muTagQueue();render();if(add.length)toast(`${add.length} song${add.length===1?'':'s'} added`)}
+/* Tags. ID3v2 (MP3): the frames TIT2, TPE1, TALB, TRCK in the tag at the start of the file. FLAC and Ogg: the Vorbis
+   comment block (TITLE=, ARTIST=, ALBUM=, TRACKNUMBER=). Only the start of the file is read. */
+async function muHead(t,n){if(t.file)return new Uint8Array(await t.file.slice(0,n).arrayBuffer());
+ const r=await fetch(t.url,{headers:{Range:`bytes=0-${n-1}`}});return new Uint8Array(await r.arrayBuffer()).slice(0,n)}
+function muTxt(b,enc){if(enc===1||enc===2){const be=enc===2||(b[0]===0xfe&&b[1]===0xff);return new TextDecoder(be?'utf-16be':'utf-16le').decode(b[0]===0xff||b[0]===0xfe?b.slice(2):b)}
+ return new TextDecoder(enc===3?'utf-8':'latin1').decode(b)}
+function muId3(b){if(b[0]!==0x49||b[1]!==0x44||b[2]!==0x33)return null;const v=b[3],syn=n=>(b[n]<<21)|(b[n+1]<<14)|(b[n+2]<<7)|b[n+3],end=Math.min(b.length,10+syn(6)),o={};
+ let p=10;if(b[5]&0x40)p+=v===4?syn(10):((b[10]<<24)|(b[11]<<16)|(b[12]<<8)|b[13])+4;
+ while(p+10<=end){const id=String.fromCharCode(b[p],b[p+1],b[p+2],b[p+3]);if(!/^[A-Z0-9]{4}$/.test(id))break;
+  const sz=v===4?syn(p+4):(b[p+4]<<24)|(b[p+5]<<16)|(b[p+6]<<8)|b[p+7];if(sz<=0||p+10+sz>end+1)break;
+  const k={TIT2:'title',TPE1:'artist',TALB:'album',TRCK:'n'}[id];if(k){const d=b.slice(p+11,p+10+sz);o[k]=muTxt(d,b[p+10]).replace(/\0.*$/s,'').trim()}p+=10+sz}
+ return o}
+function muVorbis(b){const s=new TextDecoder('utf-8').decode(b),o={};for(const [k,re] of [['title',/TITLE=([^\0-\x1f]+)/i],['artist',/\bARTIST=([^\0-\x1f]+)/i],['album',/\bALBUM=([^\0-\x1f]+)/i],['n',/TRACKNUMBER=([^\0-\x1f]+)/i]]){const m=s.match(re);if(m)o[k]=m[1].trim()}return Object.keys(o).length?o:null}
+let muTQ=[],muTRun=0,muTSaveT=null;
+function muTagQueue(){const all=[...(MU.tracks||[]),...MU.web].filter(t=>!t.tagged&&/\.(mp3|flac|ogg|oga|opus)$/i.test(t.file?t.file.name:t.id));muTQ=all;for(let i=muTRun;i<3;i++)muTagOne()}
+async function muTagOne(){const t=muTQ.shift();if(!t)return;muTRun++;
+ try{let b=await muHead(t,4096),o=null;
+  if(b[0]===0x49&&b[1]===0x44&&b[2]===0x33){const need=10+((b[6]<<21)|(b[7]<<14)|(b[8]<<7)|b[9]);if(need>b.length)b=await muHead(t,Math.min(need,512*1024));o=muId3(b)}
+  else{if(b.length>=4096)b=await muHead(t,96*1024);o=muVorbis(b)}
+  t.tagged=true;if(o){if(o.title)t.title=o.title;if(o.artist)t.artist=o.artist;if(o.album)t.album=o.album;if(o.n)t.n=parseInt(o.n)||t.n}
+  if(t.src==='local'){clearTimeout(muTSaveT);muTSaveT=setTimeout(()=>{const s=muStore(),tags={};for(const x of MU.tracks||[])if(x.tagged)tags[x.id]={m:x.mtime,v:{title:x.title,artist:x.artist,album:x.album,n:x.n}};s.tags=tags;muSave(s);muRR()},1500)}else muRR()}
+ catch(e){t.tagged=true}finally{muTRun--;if(muTQ.length)muTagOne()}}
+/* Navidrome / Subsonic */
+function md5(str){const b=new TextEncoder().encode(str),n=((b.length+8>>6)+1)*16,w=new Array(n).fill(0);for(let i=0;i<b.length;i++)w[i>>2]|=b[i]<<(i%4*8);w[b.length>>2]|=0x80<<(b.length%4*8);w[n-2]=b.length*8;
+ const K=[],S=[7,12,17,22,5,9,14,20,4,11,16,23,6,10,15,21];for(let i=0;i<64;i++)K[i]=Math.floor(Math.abs(Math.sin(i+1))*2**32)|0;
+ let [a0,b0,c0,d0]=[0x67452301,0xefcdab89|0,0x98badcfe|0,0x10325476];
+ for(let o=0;o<n;o+=16){let a=a0,bb=b0,c=c0,d=d0;for(let i=0;i<64;i++){let f,g;if(i<16){f=(bb&c)|(~bb&d);g=i}else if(i<32){f=(d&bb)|(~d&c);g=(5*i+1)%16}else if(i<48){f=bb^c^d;g=(3*i+5)%16}else{f=c^(bb|~d);g=7*i%16}
+   const t=d;d=c;c=bb;const x=(a+f+K[i]+w[o+g])|0,s=S[(i>>4)*4+i%4];bb=(bb+((x<<s)|(x>>>(32-s))))|0;a=t}a0=(a0+a)|0;b0=(b0+bb)|0;c0=(c0+c)|0;d0=(d0+d)|0}
+ return [a0,b0,c0,d0].map(v=>[0,8,16,24].map(s=>((v>>>s)&255).toString(16).padStart(2,'0')).join('')).join('')}
+const nvOn=()=>!!(CFG.navUrl&&CFG.navUser&&CFG.navTok&&CFG.navSalt);
+const nvBase=()=>String(CFG.navUrl||'').replace(/\/+$/,'');
+const nvAuth=()=>new URLSearchParams({u:CFG.navUser,t:CFG.navTok,s:CFG.navSalt,v:'1.16.1',c:'Prodify',f:'json'});
+const nvUrl=(m,p={})=>{const q=nvAuth();for(const [k,v] of Object.entries(p))q.set(k,String(v));return `${nvBase()}/rest/${m}?${q}`};
+async function nvCall(m,p){const u=nvUrl(m,p);const t=TAURI?await TAURI.invoke('subsonic_call',{url:u}):await (await fetch(u)).text();let j;try{j=JSON.parse(t)['subsonic-response']}catch(e){throw new Error('That address didn’t answer like a Navidrome server.')}
+ if(!j||j.status!=='ok')throw new Error(j&&j.error?(j.error.code===40?'Navidrome didn’t accept that user and password.':j.error.message||'Navidrome said no.'):'Navidrome said no.');return j}
+async function nvConnect(){const url=($('nvurl')||{}).value||'',user=($('nvuser')||{}).value||'',pw=($('nvpw')||{}).value||'';
+ if(!/^https?:\/\/[^\s/]+/i.test(url.trim())){toast('Type your server’s address, starting with http:// or https://');return}if(!user.trim()||!pw){toast('Type your user and password');return}
+ const salt=[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join('');
+ const keep={navUrl:CFG.navUrl,navUser:CFG.navUser,navTok:CFG.navTok,navSalt:CFG.navSalt};
+ Object.assign(CFG,{navUrl:url.trim().replace(/\/+$/,''),navUser:user.trim(),navTok:md5(pw+salt),navSalt:salt});MU.nv.busy=true;MU.nv.err='';muRR();
+ try{await nvCall('ping');saveCfg();MU.nv.albums=null;toast('Connected to Navidrome');nvLoad()}catch(e){Object.assign(CFG,keep);MU.nv.err=String(e&&e.message||e)}finally{MU.nv.busy=false;muRR()}}
+function nvOut(){['navUrl','navUser','navTok','navSalt'].forEach(k=>delete CFG[k]);saveCfg();MU.nv=nvFresh();render();toast('Disconnected from Navidrome')}
+const nvTrack=s=>(s.starred&&MU.nv.star.add(s.id),{src:'nv',id:s.id,title:s.title||'',artist:s.artist||'',album:s.album||'',n:s.track||0,dur:s.duration||0,cover:s.coverArt||'',url:nvUrl('stream',{id:s.id})});
+const nvCover=(id,size=300)=>id?nvUrl('getCoverArt',{id,size}):'';
+async function nvLoad(){if(!nvOn()||MU.nv.busy)return;MU.nv.busy=true;MU.nv.err='';muRR();
+ try{const j=await nvCall('getAlbumList2',{type:MU.nv.kind,size:60});MU.nv.albums=((j.albumList2||{}).album)||[]}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.albums=[]}finally{MU.nv.busy=false;muRR()}}
+async function nvAlbum(id){MU.nv.album={id,songs:null};muRR();window.scrollTo(0,0);try{const j=await nvCall('getAlbum',{id});MU.nv.album={id,info:j.album,songs:(j.album.song||[]).map(nvTrack)}}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.album=null}muRR()}
+async function nvSearch(q){q=String(q||'').trim();MU.nv.sq=q;if(!q){MU.nv.res=null;muRR();return}MU.nv.busy=true;muRR();
+ try{const j=await nvCall('search3',{query:q,songCount:40,albumCount:20,artistCount:0});const r=j.searchResult3||{};MU.nv.res={albums:r.album||[],songs:(r.song||[]).map(nvTrack)}}catch(e){MU.nv.err=String(e&&e.message||e)}finally{MU.nv.busy=false;muRR()}}
+/* Music → Stats, from the listening history: time listened, plays, different songs and artists, a day-by-day (or
+   month-by-month) chart, your streak, and the songs, artists and albums you played most. Tap a song to play it. */
+let MUST=null,MUSTROWS=[];
+function muHist(){if(MUST&&MUST.len===(FS[MUHK]||'').length)return MUST.rows;const rows=[];
+ for(const ln of String(FS[MUHK]||'').split('\n')){const m=ln.match(/^- (\d{4}-\d\d-\d\d) (\d\d:\d\d) · (\d+) · (\w+) · (.*)$/);if(!m)continue;const p=m[5].split(' · ');rows.push({d:m[1],tm:m[2],sec:+m[3],src:m[4],id:p[0]||'',title:p[1]||'',artist:p[2]||'',album:p[3]||''})}
+ MUST={len:(FS[MUHK]||'').length,rows};return rows}
+const muDur=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.round((s%3600)/60);return h?`${h} h ${m} min`:`${m} min`};
+const muLD=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;// a local date, YYYY-MM-DD
+function muStatsView(){const all=muHist(),per=MU.sp||'30',today=TD();
+ const from=per==='all'?'0000':(d=>{d.setDate(d.getDate()-(+per-1));return muLD(d)})(new Date());
+ const L=all.filter(r=>r.d>=from),sec=L.reduce((a,r)=>a+r.sec,0);
+ const seg=`<div class="moods seg" role="group" aria-label="Period">${[['7','7 days'],['30','30 days'],['365','This year'],['all','All time']].map(([v,l])=>`<button class="${per===v?'on':''}" aria-pressed="${per===v}" data-act="muSP" data-val="${v}">${l}</button>`).join('')}</div>`;
+ if(!all.length)return `<section class="musec mustats"><div class="head" style="margin:0 0 12px"><h2 style="margin:0">Your listening</h2></div><p class="empty">Play some music and your stats show up here: how long you listened, and the songs, artists and albums you play most. A song counts after 30 seconds.</p></section>`;
+ const top=(key,by)=>{const m={};for(const r of L){const k=key(r);if(!k)continue;const x=m[k]||(m[k]={k,r,n:0,s:0});x.n++;x.s+=r.sec}return Object.values(m).sort((a,b)=>(by==='s'?b.s-a.s:b.n-a.n)||b.s-a.s)};
+ const songs=top(r=>r.src+'|'+r.id,'n'),artists=top(r=>r.artist,'s'),albums=top(r=>r.album?r.album+'\u0001'+r.artist:'','n');
+ // the chart: per day for 7 or 30 days, per month otherwise
+ const days=per==='7'||per==='30',bins=[];
+ if(days){for(let i=+per-1;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=muLD(d);bins.push({k,l:i===0?'Today':d.toLocaleDateString(LOC(),{weekday:+per===7?'short':undefined,day:'numeric'}),s:0})}}
+ else{const ms=[...new Set(L.map(r=>r.d.slice(0,7)))].sort();const f=per==='365'?(()=>{const o=[];const d=new Date();for(let i=11;i>=0;i--){const x=new Date(d.getFullYear(),d.getMonth()-i,1);o.push(muLD(x).slice(0,7))}return o})():ms;f.forEach(k=>bins.push({k,l:new Date(k+'-15').toLocaleDateString(LOC(),{month:'short',year:per==='all'?'2-digit':undefined}),s:0}))}
+ const bi=Object.fromEntries(bins.map((b,i)=>[b.k,i]));for(const r of L){const i=bi[days?r.d:r.d.slice(0,7)];if(i!=null)bins[i].s+=r.sec}const mx=Math.max(1,...bins.map(b=>b.s));
+ // streak: days in a row with music, up to today (or yesterday)
+ const dd=new Set(all.map(r=>r.d));let st=0;const c=new Date();if(!dd.has(today))c.setDate(c.getDate()-1);while(dd.has(muLD(c))){st++;c.setDate(c.getDate()-1)}
+ MUSTROWS=songs.slice(0,10).map(x=>x.r);const amx=Math.max(1,...artists.slice(0,8).map(x=>x.s));
+ const tile=(v,l)=>`<div class="mustile"><b>${v}</b><span class="meta">${l}</span></div>`;
+ return `<section class="musec mustats"><div class="head" style="margin:0 0 12px;align-items:center;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Your listening</h2>${seg}</div>
+<div class="mustiles">${tile(muDur(sec),'Listened')}${tile(L.length,'Plays')}${tile(songs.length,'Different songs')}${tile(artists.length,'Artists')}${tile(st+(st===1?' day':' days'),'Streak')}</div>
+${L.length?`<div class="muchart" role="img" aria-label="Time listened">${bins.map(b=>`<div class="mucb" title="${esc(b.l)}: ${muDur(b.s)}"><i style="height:${Math.round(b.s/mx*100)}%"></i><span>${bins.length<=12||bins.indexOf(b)%Math.ceil(bins.length/10)===0?esc(b.l):''}</span></div>`).join('')}</div>
+<div class="mustop"><div><h3>Top songs</h3><ol class="mutl">${songs.slice(0,10).map((x,i)=>`<li><button class="mutlr" data-act="muStatPlay" data-i="${i}"><span class="mutln">${i+1}</span><span class="mutx"><b data-notr>${esc(x.r.title)}</b><span class="meta" data-notr>${esc(x.r.artist)}</span></span><span class="meta">${x.n}×</span></button></li>`).join('')}</ol></div>
+<div><h3>Top artists</h3><ol class="mutl">${artists.slice(0,8).map((x,i)=>`<li class="mutla"><span class="mutln">${i+1}</span><span class="mutx"><b data-notr>${esc(x.k)}</b><span class="mubar2"><i style="width:${Math.round(x.s/amx*100)}%"></i></span></span><span class="meta">${muDur(x.s)}</span></li>`).join('')}</ol>
+<h3>Top albums</h3><ol class="mutl">${albums.slice(0,6).map((x,i)=>`<li class="mutla"><span class="mutln">${i+1}</span><span class="mutx"><b data-notr>${esc(x.r.album)}</b><span class="meta" data-notr>${esc(x.r.artist)}</span></span><span class="meta">${x.n}×</span></li>`).join('')}</ol></div></div>`:`<p class="empty">Nothing played in this period.</p>`}</section>`}
+// a song from the stats: from your files, or from Navidrome
+function muStatPlay(r){if(!r)return;let t=null;
+ if(r.src==='nv'){if(!nvOn()){toast('Connect Navidrome in Music to play it');return}t={src:'nv',id:r.id,title:r.title,artist:r.artist,album:r.album,url:nvUrl('stream',{id:r.id})}}
+ else t=[...(MU.tracks||[]),...MU.web].find(x=>x.id===r.id);
+ if(!t){toast('That song isn’t on this device');return}muPlayList([t],0,false);rerenderKeep()}
+/* Progress: a thin bar with the time, kept up to date while the song plays; click it to jump */
+const muProgHTML=()=>{const a=MU.a,d=a&&isFinite(a.duration)?a.duration:0,c=a?a.currentTime:0;return `<div class="muprogw"><div class="muprog" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(d)}" aria-valuenow="${Math.round(c)}"><i style="width:${d?c/d*100:0}%"></i></div><span class="meta mutime">${muFmt(c)||'0:00'} / ${muFmt(d)||'–'}</span></div>`};
+function muProg(){const a=MU.a;if(!a)return;const d=isFinite(a.duration)?a.duration:0,c=a.currentTime;document.querySelectorAll('.muprogw').forEach(w=>{const i=w.querySelector('i');if(i)i.style.width=(d?c/d*100:0)+'%';const t=w.querySelector('.mutime');if(t)t.textContent=`${muFmt(c)||'0:00'} / ${muFmt(d)||'–'}`;const p=w.querySelector('.muprog');if(p){p.setAttribute('aria-valuenow',Math.round(c));p.setAttribute('aria-valuemax',Math.round(d))}})}
+document.addEventListener('click',e=>{const p=e.target.closest&&e.target.closest('.muprog');if(!p||!MU.a||!isFinite(MU.a.duration))return;const r=p.getBoundingClientRect();MU.a.currentTime=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*MU.a.duration;muProg()});
+/* The player */
+const muCur=()=>MU.queue[MU.i]||null;
+/* Shuffle or in order (MU.shuffle): shuffled, the song you picked plays first and the rest of the list follows in a
+   random order; back to in order, the list's own order returns, carrying on from the song playing. MU.orig keeps
+   the list in its own order. The queue can be reordered by hand (drag and drop) in either mode. */
+const muMix=l=>{l=l.slice();for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}return l};
+const muSame=(a,b)=>a&&b&&a.src===b.src&&a.id===b.id;
+function muPlayList(list,i,shuf){if(shuf!=null)MU.shuffle=!!shuf;MU.orig=list.slice();
+ if(MU.shuffle){const first=list[i];MU.queue=[first,...muMix(list.filter((_,k)=>k!==i))];MU.i=0}else{MU.queue=list.slice();MU.i=i}muStart()}
+function muShufT(){const cur=muCur();MU.shuffle=!MU.shuffle;
+ if(cur){if(MU.shuffle){MU.orig=MU.orig&&MU.orig.length?MU.orig:MU.queue.slice();MU.queue=[cur,...muMix(MU.queue.filter((t,k)=>k!==MU.i))];MU.i=0}
+  else if(MU.orig&&MU.orig.length){const j=MU.orig.findIndex(t=>muSame(t,cur));MU.queue=MU.orig.slice();MU.i=j<0?0:j}}
+ toast(MU.shuffle?'Shuffle on':'In order');muQRepaint()}
+// the queue: jump to a song, remove one, or drag one to a new place
+function muQMove(from,to){if(from===to||from<0||to<0||from>=MU.queue.length||to>=MU.queue.length)return;const cur=muCur(),l=MU.queue.slice(),[x]=l.splice(from,1);l.splice(to,0,x);MU.queue=l;MU.i=l.findIndex(t=>muSame(t,cur));if(!MU.shuffle)MU.orig=l.slice();muQRepaint()}
+function muQDel(i){if(i===MU.i||i<0||i>=MU.queue.length)return;const cur=muCur();MU.queue.splice(i,1);MU.i=MU.queue.findIndex(t=>muSame(t,cur));if(MU.orig){const t=MU.orig.findIndex(x=>!MU.queue.some(q=>muSame(q,x)));if(t>=0)MU.orig.splice(t,1)}muQRepaint()}
+function muQGo(i){if(i<0||i>=MU.queue.length)return;MU.i=i;muStart();muQRepaint()}
+const muQRepaint=()=>{if(view==='today')muCardPaint('music');else if(view==='music')rerenderKeep();mpPaint()};
+function muQueueHTML(){const q=MU.queue,i=MU.i;if(!q.length)return '';
+ const rows=q.map((t,k)=>`<li class="muqrow${k===i?' on':''}${k<i?' past':''}" draggable="true" data-qi="${k}"><span class="mugrip" aria-hidden="true">⠿</span><button class="muqt" data-act="muQGo" data-i="${k}" title="Play this one"><b data-notr>${esc(t.title)}</b><span class="meta" data-notr>${esc([t.artist,t.album].filter(Boolean).join(' · '))}</span></button>${k===i?`<span class="meta muqnow">${MU.playing?'Playing':'Paused'}</span>`:`<button class="x muqdel" data-act="muQDel" data-i="${k}" aria-label="Remove from the queue" title="Remove from the queue">${lineIco('M6 6l12 12M18 6L6 18')}</button>`}</li>`).join('');
+ return `<div class="muqueue"><div class="muqh"><b>Queue</b><span class="meta">${q.length} song${q.length===1?'':'s'} · ${MU.shuffle?'shuffled':'in order'} · drag to reorder</span></div><ol class="muql">${rows}</ol></div>`}
+// drag and drop in the queue
+let muDragI=-1;
+document.addEventListener('dragstart',e=>{const r=e.target.closest&&e.target.closest('.muqrow');if(!r)return;muDragI=+r.dataset.qi;r.classList.add('dragging');try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(muDragI))}catch(err){}});
+document.addEventListener('dragover',e=>{const r=e.target.closest&&e.target.closest('.muqrow');if(!r||muDragI<0)return;e.preventDefault();document.querySelectorAll('.muqrow.over').forEach(x=>x!==r&&x.classList.remove('over'));r.classList.add('over')});
+document.addEventListener('drop',e=>{const r=e.target.closest&&e.target.closest('.muqrow');if(!r||muDragI<0)return;e.preventDefault();const to=+r.dataset.qi,from=muDragI;muDragI=-1;muQMove(from,to)});
+document.addEventListener('dragend',()=>{muDragI=-1;document.querySelectorAll('.muqrow.over,.muqrow.dragging').forEach(x=>x.classList.remove('over','dragging'))});
+/* The music's own volume (CFG.muVol, 0–1) and mute (CFG.muMute), apart from the radio and ambient sounds: a slider and
+   a speaker button beside the player's controls, on the Music page and the Home card, kept in step with each other. */
+const muVolV=()=>CFG.muVol==null?.8:Math.max(0,Math.min(1,+CFG.muVol));
+const muVolNow=()=>CFG.muMute?0:Math.min(1,curve(muVolV()));
+const muVolIco=()=>CFG.muMute||muVolV()===0?uiIco('speaker-x','🔇'):muVolV()<.45?uiIco('speaker-low','🔉'):uiIco('speaker-high','🔊');
+const muVolHTML=()=>`<span class="muvol"><button class="mpbtn mpghost muvolb${CFG.muMute?' on':''}" data-act="muMute" aria-pressed="${!!CFG.muMute}" aria-label="${CFG.muMute?'Unmute':'Mute'}" title="${CFG.muMute?'Unmute':'Mute'}">${muVolIco()}</button><input type="range" min="0" max="100" value="${Math.round((CFG.muMute?0:muVolV())*100)}" data-muvol aria-label="Music volume"></span>`;
+function muVolPaint(){if(MU.a)MU.a.volume=muVolNow();document.querySelectorAll('.muvol').forEach(w=>{const b=w.querySelector('.muvolb'),r=w.querySelector('input');if(b){b.innerHTML=muVolIco();b.classList.toggle('on',!!CFG.muMute);b.setAttribute('aria-pressed',String(!!CFG.muMute));b.setAttribute('aria-label',CFG.muMute?'Unmute':'Mute');b.title=CFG.muMute?'Unmute':'Mute'}if(r&&document.activeElement!==r)r.value=Math.round((CFG.muMute?0:muVolV())*100)})}
+document.addEventListener('input',e=>{if(!e.target.dataset||e.target.dataset.muvol===undefined)return;CFG.muVol=e.target.value/100;CFG.muMute=false;muVolPaint();sndSave()});
+// the shuffle and queue buttons beside the player's controls
+const muModeBtns=()=>`<button class="mpbtn mpghost mumode${MU.shuffle?' on':''}" data-act="muShufT" aria-pressed="${!!MU.shuffle}" aria-label="Shuffle" title="${MU.shuffle?'Shuffle is on · click for in order':'In order · click to shuffle'}">${uiIco('shuffle','🔀')}</button><button class="mpbtn mpghost mumode${MU.qOpen?' on':''}" data-act="muQT" aria-pressed="${!!MU.qOpen}" aria-label="Queue" title="Queue">${uiIco('queue','📃')}</button>`;
+/* Listening history (music/history.md, synced like your other files): a song is logged once you've listened to 30
+   seconds of it (or half of a shorter one), with how long you listened. Navidrome also gets the play (scrobble). One
+   line per play: "- 2026-11-19 12:30 · 214 · nv · id · title · artist · album". */
+const MUHK='music/history.md';
+const muLogSafe=x=>String(x||'').replace(/·/g,'-').replace(/\s+/g,' ').trim();
+function muLogFlush(){const L=MU.lt;MU.lt=null;if(!L||!L.t)return;const dur=L.dur||0;if(!(L.sec>=30||(dur&&L.sec>=dur*.5&&L.sec>=8)))return;const t=L.t,d=new Date(L.at);
+ const line=`- ${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())} · ${Math.round(L.sec)} · ${t.src==='nv'?'nv':'local'} · ${muLogSafe(t.id)} · ${muLogSafe(t.title)} · ${muLogSafe(t.artist)} · ${muLogSafe(t.album)}`;
+ FS[MUHK]=(FS[MUHK]||'# Listening history\n\n')+line+'\n';save();MUST=null;
+ if(t.src==='nv')nvCall('scrobble',{id:t.id,submission:'true',time:L.at}).catch(()=>{})}
+addEventListener('beforeunload',()=>{try{muLogFlush()}catch(e){}});
+function muStart(){const t=muCur();if(!t)return;muLogFlush();if(MU.a){MU.a.pause();MU.a.removeAttribute('src');MU.a.load()}
+ if(CFG.radio&&SND.radio)radioStop(true);
+ const a=new Audio(t.url);a.volume=muVolNow();MU.a=a;
+ MU.lt={t,at:Date.now(),sec:0,last:0,dur:t.dur||0};
+ a.addEventListener('ended',()=>{if(MU.a===a){muLogFlush();muNext(true)}});a.addEventListener('timeupdate',()=>{if(MU.a!==a)return;muProg();const L=MU.lt;if(L&&L.t===t&&!a.paused){const dt=a.currentTime-L.last;if(dt>0&&dt<5)L.sec+=dt;L.last=a.currentTime;if(isFinite(a.duration))L.dur=a.duration}});a.addEventListener('seeked',()=>{if(MU.lt&&MU.a===a)MU.lt.last=a.currentTime});a.addEventListener('loadedmetadata',()=>{if(MU.a===a)muProg()});a.addEventListener('error',()=>{if(MU.a!==a)return;MU.playing=false;toast(`Couldn’t play “${t.title}”`);muPaint()});
+ a.addEventListener('playing',()=>{if(MU.a===a){MU.playing=true;muPaint()}});a.addEventListener('pause',()=>{if(MU.a===a){MU.playing=false;muPaint()}});
+ a.play().catch(()=>{});MU.playing=true;muPaint();muCardPaint('music');
+ if(t.src==='nv')nvCall('scrobble',{id:t.id,submission:'false'}).catch(()=>{})}
+function muToggle(){if(!MU.a){if(muCur())muStart();return}if(MU.a.paused)MU.a.play().catch(()=>{});else MU.a.pause()}
+function muNext(auto){if(MU.i<MU.queue.length-1){MU.i++;muStart();muRR()}else if(!auto){MU.i=0;muStart()}else{MU.playing=false;muPaint()}}
+function muPrev(){if(MU.a&&MU.a.currentTime>4){MU.a.currentTime=0;return}if(MU.i>0){MU.i--;muStart();muRR()}}
+function muClose(){muLogFlush();if(MU.a){MU.a.pause();MU.a.removeAttribute('src');MU.a.load()}MU.a=null;MU.queue=[];MU.orig=null;MU.i=-1;MU.qOpen=false;MU.playing=false;muPaint();if(view==='music')render()}
+function muPaint(){sndPaint();document.querySelectorAll('[data-mutrk]').forEach(r=>{const t=muCur(),on=!!t&&r.dataset.mutrk===t.src+'|'+t.id;r.classList.toggle('on',on);r.classList.toggle('playing',on&&MU.playing)});
+ document.querySelectorAll('.muhero,.muhome').forEach(h=>{const t=muCur();if(!t)return;const b=h.querySelector('[data-act="muToggle"]');if(b)b.innerHTML=lineIco(MU.playing?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z');const x=h.querySelector('.mutt');if(x)x.textContent=t.title;const y=h.querySelector('.muta');if(y)y.textContent=[t.artist,t.album].filter(Boolean).join(' · ')})}
+const muArt=t=>t&&t.src==='nv'&&t.cover?`<img src="${esc(nvCover(t.cover,120))}" alt="">`:uiIco('music-notes','🎵');
+const muFmt=s=>s?`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`:'';
+/* The library: a sidebar picks what to show (albums, with Navidrome's lists under it; artists; songs; playlists;
+   liked albums; liked songs), for the source chosen above it. Likes: on Navidrome they're its stars (star/unstar),
+   shared with its other apps; for files on this device they're kept with the music folders (`store`). */
+const MUNAV=[['albums','Albums','vinyl-record','💿'],['artists','Artists','microphone-stage','🎤'],['songs','Songs','music-note','🎵'],['playlists','Playlists','playlist','📃'],['likedArtists','Liked artists','heart','❤️'],['likedAlbums','Liked albums','heart','❤️'],['likedSongs','Liked songs','heart','❤️']];
+const NVKINDS=[['alphabeticalByName','All'],['random','Random'],['newest','Recently added'],['recent','Recently played'],['frequent','Most played']];
+const muLikes=()=>{const l=muStore().likes||{};return {s:l.s||{},a:l.a||{},r:l.r||{}}};
+const muAlbKey=t=>(t.album||'')+'\u0001'+(t.artist||'');
+function muLiked(t){if(!t)return false;return t.src==='nv'?MU.nv.star.has(t.id):!!muLikes().s[t.id]}
+function muArtLiked(src,id){return src==='nv'?MU.nv.rstar.has(id):!!muLikes().r[id]}
+async function muArtLike(src,id){const on=!muArtLiked(src,id);
+ if(src==='nv'){on?MU.nv.rstar.add(id):MU.nv.rstar.delete(id);rerenderKeep();try{await nvCall(on?'star':'unstar',{artistId:id});nvStarLoad(true)}catch(e){on?MU.nv.rstar.delete(id):MU.nv.rstar.add(id);toast(String(e&&e.message||e))}}
+ else{const o=muStore(),l=o.likes||(o.likes={s:{},a:{}});l.r=l.r||{};if(on)l.r[id]=TD();else delete l.r[id];muSave(o)}
+ rerenderKeep()}
+const muArtLikeBtn=(src,id)=>`<button class="g mualk ${muArtLiked(src,id)?'on':''}" data-act="muArtLike" data-src="${src}" data-val="${esc(id)}" aria-pressed="${muArtLiked(src,id)}">${heartIco(muArtLiked(src,id))}${muArtLiked(src,id)?'Liked':'Like'}</button>`;
+const muArtHead=(name,sub,src,id)=>`<div class="muarth"><div><h2 data-notr>${esc(name)}</h2><p class="meta">${sub}</p></div>${muArtLikeBtn(src,id)}</div>`;
+function muAlbLiked(src,id){return src==='nv'?MU.nv.astar.has(id):!!muLikes().a[id]}
+async function muLike(t){if(!t)return;const on=!muLiked(t);
+ if(t.src==='nv'){on?MU.nv.star.add(t.id):MU.nv.star.delete(t.id);muLikePaint();try{await nvCall(on?'star':'unstar',{id:t.id});nvStarLoad(true)}catch(e){on?MU.nv.star.delete(t.id):MU.nv.star.add(t.id);toast(String(e&&e.message||e))}}
+ else{const o=muStore(),l=o.likes||(o.likes={s:{},a:{}});l.s=l.s||{};if(on)l.s[t.id]={t:t.title,a:t.artist,al:t.album,d:TD()};else delete l.s[t.id];muSave(o)}
+ muLikePaint();if(MU.nav==='likedSongs'&&view==='music')rerenderKeep();muCardPaint('music')}
+async function muAlbLike(src,id){const on=!muAlbLiked(src,id);
+ if(src==='nv'){on?MU.nv.astar.add(id):MU.nv.astar.delete(id);try{await nvCall(on?'star':'unstar',{albumId:id});nvStarLoad(true)}catch(e){on?MU.nv.astar.delete(id):MU.nv.astar.add(id);toast(String(e&&e.message||e))}}
+ else{const o=muStore(),l=o.likes||(o.likes={s:{},a:{}});l.a=l.a||{};if(on)l.a[id]=TD();else delete l.a[id];muSave(o)}
+ rerenderKeep()}
+// hearts on screen follow without a re-render
+function muLikePaint(){document.querySelectorAll('[data-mulike]').forEach(b=>{const t=b.dataset.mulike==='cur'?muCur():MUROWS[+b.dataset.mulike];const on=muLiked(t);b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));b.innerHTML=heartIco(on)})}
+const muHeart=(i,t,cls='')=>`<button class="mulk ${cls} ${muLiked(t)?'on':''}" data-act="muLikeI" data-mulike="${i}" aria-pressed="${muLiked(t)}" aria-label="Like" title="Like">${heartIco(muLiked(t))}</button>`;
+function muRows(list){const t=muCur();MUROWS=list;return `<div class="murows">${list.map((x,i)=>`<div class="murow ${t&&t.src===x.src&&t.id===x.id?'on'+(MU.playing?' playing':''):''}" role="button" tabindex="0" data-act="muPlay" data-i="${i}" data-mutrk="${esc(x.src+'|'+x.id)}"><span class="mun">${x.n||''}</span><span class="mut"><b data-notr>${esc(x.title)}</b><span class="meta" data-notr>${esc([x.artist,x.album].filter(Boolean).join(' · '))}</span></span><span class="meta mud">${muFmt(x.dur)}</span>${muHeart(i,x)}</div>`).join('')}</div>`}
+let MUROWS=[];// the list on screen, for muPlay and the hearts
+// a round play button shows on a cover when the pointer is over it (albums and artists, as on Home)
+const muCovPlay=(src,kind,id,name)=>`<span class="muplays"><button class="musshuf" data-act="muCardPlay" data-src="${src}" data-kind="${kind}" data-val="${esc(id)}" data-shuf="1" aria-label="Shuffle ${esc(name||'')}" title="Shuffle">${uiIco('shuffle','🔀')}</button><button class="musplay" data-act="muCardPlay" data-src="${src}" data-kind="${kind}" data-val="${esc(id)}" aria-label="Play ${esc(name||'')}" title="Play">${lineIco('M8 5.5v13l10.5-6.5z')}</button></span>`;
+const muAlbCard=(k,al,ar,n,cov)=>`<div class="mucard" role="button" tabindex="0" data-act="muAlbum" data-val="${esc(k)}"><span class="mucov">${cov||uiIco('vinyl-record','💿')}${muCovPlay('local','album',k,al)}</span><b data-notr>${esc(al||'Other songs')}</b><span class="meta" data-notr>${esc(ar||'')}${n!=null?(ar?' · ':'')+n:''}</span></div>`;
+const muAlbHead=(title,sub,cov,src,id,kind='album')=>`<div class="mualb"><span class="mucov big">${cov||uiIco('vinyl-record','💿')}</span><div><h2 style="margin:0" data-notr>${esc(title)}</h2><p class="meta" data-notr>${esc(sub)}</p><div class="row" style="margin:10px 0 0;gap:6px"><button class="b" data-act="muPlay" data-i="0">${lineIco('M8 5.5v13l10.5-6.5z')}Play</button><button class="g" data-act="muShuffle">${uiIco('shuffle','🔀')}Shuffle</button>${id&&kind==='album'?`<button class="g mualk ${muAlbLiked(src,id)?'on':''}" data-act="muAlbLike" data-src="${src}" data-val="${esc(id)}" aria-pressed="${muAlbLiked(src,id)}">${heartIco(muAlbLiked(src,id))}${muAlbLiked(src,id)?'Liked':'Like'}</button>`:''}${id?`<button class="g mupinb ${muPinned(src,kind,id)?'on':''}" data-act="muPinPage" data-src="${src}" data-kind="${kind}" data-val="${esc(id)}" data-name="${esc(title)}" data-artist="${esc(String(sub).split(' · ')[0])}" aria-pressed="${muPinned(src,kind,id)}">${uiIco('push-pin','📌')}${muPinned(src,kind,id)?'Pinned to Home':'Pin to Home'}</button>`:''}</div></div></div>`;
+// over a list of songs: how many, Play all and Shuffle
+const muListHead=n=>n?`<div class="mulisth"><span class="meta">${n} song${n===1?'':'s'}</span><button class="b" data-act="muPlay" data-i="0">${lineIco('M8 5.5v13l10.5-6.5z')}Play all</button><button class="g" data-act="muShuffle">${uiIco('shuffle','🔀')}Shuffle</button></div>`:'';
+const muBack=(act,lab)=>`<div class="muahead"><button class="x" data-act="${act}" data-val="">${lineIco('M15 5l-7 7 7 7')}${lab}</button></div>`;
+const muEmpty=t=>`<p class="empty">${t}</p>`;
+/* This device's files */
+function muLocalView(){const all=[...(MU.tracks||[]),...MU.web],q=fold(MU.q.trim());
+ if(TAURI&&MU.tracks===null&&!MU.scanning)setTimeout(muScan,0);
+ const dirs=muDirs();
+ const head=TAURI?`<div class="row mudirs">${dirs.map(d=>`<span class="chip mudir" title="${esc(d)}">${uiIco('folder','📁')}<span data-notr>${esc(d.split(/[\\/]/).filter(Boolean).pop()||d)}</span><button class="x" data-act="muDelDir" data-val="${esc(d)}" aria-label="Stop using this folder" title="Stop using this folder">${lineIco('M6 6l12 12M18 6L6 18')}</button></span>`).join('')}<button class="g" data-act="muAddDir">${lineIco('M12 5v14M5 12h14')}Add a music folder</button>${dirs.length?`<button class="x" data-act="muRescan" ${MU.scanning?'disabled':''}>${MU.scanning?'Looking for songs…':'Look again'}</button>`:''}</div>`
+  :`<div class="row mudirs"><label class="g mupick">${lineIco('M12 5v14M5 12h14')}Add songs<input type="file" accept="audio/*,.mp3,.flac,.ogg,.opus,.m4a,.wav" multiple hidden data-mufiles></label><label class="g mupick">${uiIco('folder','📁')}Add a folder<input type="file" webkitdirectory multiple hidden data-mufiles></label><span class="meta">In the browser they play for this visit only. The desktop app keeps your music folders.</span></div>`;
+ if(!all.length)return head+(MU.scanning?'<p class="meta">Looking for songs…</p>':MU.err?`<p class="meta mirerr">${esc(MU.err)}</p>`:muEmpty(TAURI?(dirs.length?'No songs found in these folders. Prodify plays MP3, FLAC, Ogg, Opus, M4A and WAV files.':'Add the folder where you keep your music. Prodify finds the songs in it and in the folders inside.'):'Add songs from this computer to play them here.'));
+ if(q){const l=all.filter(t=>fold(t.title+' '+t.artist+' '+t.album).includes(q)).slice(0,300);return head+(l.length?muRows(l):muEmpty(`No songs match “${esc(MU.q.trim())}”.`))}
+ const albs={};for(const t of all)(albs[muAlbKey(t)]=albs[muAlbKey(t)]||[]).push(t);
+ const sortAlb=ks=>ks.sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'}));
+ const trackSort=(a,b)=>(a.n||999)-(b.n||999)||a.title.localeCompare(b.title);
+ const grid=ks=>ks.length?`<div class="mugrid">${ks.map(k=>{const [al,ar]=k.split('\u0001');return muAlbCard(k,al,ar,albs[k].length)}).join('')}</div>`:'';
+ if(MU.album&&albs[MU.album]){const l=albs[MU.album].slice().sort(trackSort),f=l[0]||{};
+  return head+muBack('muAlbum',MU.artist?esc(MU.artist):MUNAVL())+muAlbHead(f.album||'Other songs',`${f.artist||''} · ${l.length} song${l.length===1?'':'s'}`,'','local',MU.album)+muRows(l)}
+ const lk=muLikes();
+ if(MU.nav==='artists'||MU.nav==='likedArtists'){
+  if(MU.artist){const ks=sortAlb(Object.keys(albs).filter(k=>k.split('\u0001')[1]===MU.artist)),songs=all.filter(t=>t.artist===MU.artist);
+   return head+muBack('muArtist',MUNAVL())+muArtHead(MU.artist,`${ks.length} album${ks.length===1?'':'s'} · ${songs.length} song${songs.length===1?'':'s'}`,'local',MU.artist)+grid(ks)}
+  const ar={};for(const t of all){const a=t.artist||'';if(MU.nav==='likedArtists'&&!lk.r[a])continue;ar[a]=(ar[a]||0)+1}
+  if(MU.nav==='likedArtists'&&!Object.keys(ar).length)return head+muEmpty('Artists you like show here. Open an artist and tap Like.');
+  return head+`<div class="muarts">${Object.keys(ar).sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'})).map(a=>`<div class="muart" role="button" tabindex="0" data-act="muArtist" data-val="${esc(a)}"><span class="muav">${esc((a||'?').trim()[0]||'?').toUpperCase()}${muCovPlay('local','artist',a,a)}</span><b data-notr>${esc(a||'Unknown artist')}</b><span class="meta">${ar[a]}</span></div>`).join('')}</div>`}
+ if(MU.nav==='songs')return head+muListHead(Math.min(all.length,1500))+muRows(all.slice().sort((a,b)=>(a.artist||'').localeCompare(b.artist||'')||(a.album||'').localeCompare(b.album||'')||trackSort(a,b)).slice(0,1500));
+ if(MU.nav==='likedSongs'){const l=all.filter(t=>lk.s[t.id]);return head+(l.length?muListHead(l.length)+muRows(l):muEmpty('Songs you like show here. Tap the heart next to a song.'))}
+ if(MU.nav==='likedAlbums'){const ks=sortAlb(Object.keys(albs).filter(k=>lk.a[k]));return head+(ks.length?grid(ks):muEmpty('Albums you like show here. Open an album and tap Like.'))}
+ if(MU.nav==='playlists')return head+muEmpty('Playlists come from your Navidrome server. Your liked songs work as a playlist here too.')+(Object.keys(lk.s).length?`<button class="g" data-act="muNav" data-val="likedSongs">${heartIco(true)}Liked songs</button>`:'');
+ const ks=sortAlb(Object.keys(albs));
+ return head+`<p class="meta" style="margin:0 0 10px">${all.length} song${all.length===1?'':'s'} · ${ks.length} album${ks.length===1?'':'s'}</p>${grid(ks)}`}
+const MUNAVL=()=>(MUNAV.find(x=>x[0]===MU.nav)||MUNAV[0])[1];
+/* Navidrome */
+async function nvStarLoad(quiet){if(MU.nv.starring)return;MU.nv.starring=true;const was=MU.nv.starred?JSON.stringify([[...MU.nv.star],[...MU.nv.astar],[...MU.nv.rstar]]):'';let changed=false;
+ try{const r=(await nvCall('getStarred2')).starred2||{};MU.nv.starred={albums:r.album||[],songs:(r.song||[]).map(nvTrack),artists:r.artist||[]};MU.nv.star=new Set((r.song||[]).map(s=>s.id));MU.nv.astar=new Set((r.album||[]).map(a=>a.id));MU.nv.rstar=new Set((r.artist||[]).map(a=>a.id));
+  changed=JSON.stringify([[...MU.nv.star],[...MU.nv.astar],[...MU.nv.rstar]])!==was}
+ catch(e){if(!quiet)MU.nv.err=String(e&&e.message||e)}finally{MU.nv.starring=false;if(changed||!quiet){muRR();muLikePaint()}}}
+async function nvLists(quiet){const was=JSON.stringify(MU.nv.lists||null);try{MU.nv.lists=((await nvCall('getPlaylists')).playlists||{}).playlist||[]}catch(e){if(!quiet){MU.nv.err=String(e&&e.message||e);MU.nv.lists=[]}}if(!quiet||JSON.stringify(MU.nv.lists)!==was)muRR()}
+async function nvPlaylist(id,play){MU.nv.pl={id,songs:null};if(!play){muRR();window.scrollTo(0,0)}
+ try{const p=(await nvCall('getPlaylist',{id})).playlist||{};MU.nv.pl={id,info:p,songs:(p.entry||[]).map(nvTrack)};if(play&&MU.nv.pl.songs.length)muPlayList(MU.nv.pl.songs,0)}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.pl=null}muRR()}
+async function nvArtists(){try{const ix=((await nvCall('getArtists')).artists||{}).index||[];MU.nv.artists=ix.flatMap(i=>i.artist||[])}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.artists=[]}muRR()}
+async function nvArtist(id){MU.nv.artist={id,albums:null};muRR();window.scrollTo(0,0);try{const a=(await nvCall('getArtist',{id})).artist||{};MU.nv.artist={id,info:a,albums:a.album||[]}}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.artist=null}muRR()}
+async function nvSongs(){try{const r=(await nvCall('search3',{query:'',songCount:500,albumCount:0,artistCount:0})).searchResult3||{};MU.nv.songs=(r.song||[]).map(nvTrack)}catch(e){MU.nv.err=String(e&&e.message||e);MU.nv.songs=[]}muRR()}
+const nvAlbCard=a=>`<div class="mucard" role="button" tabindex="0" data-act="nvAlbum" data-val="${esc(a.id)}"><span class="mucov">${a.coverArt?`<img src="${esc(nvCover(a.coverArt))}" alt="" loading="lazy">`:uiIco('vinyl-record','💿')}${muCovPlay('nv','album',a.id,a.name)}</span><b data-notr>${esc(/^\[unknown album\]$/i.test(a.name||'')?'Unknown album':a.name||'')}</b><span class="meta" data-notr>${esc([a.artist,a.year].filter(Boolean).join(' · '))}</span></div>`;
+/* Right-click a song (in a list, in the queue, or the one playing on the Home card): play it next, add it to the
+   queue, like it, or add it to one of your Navidrome playlists (or a new one, typed in the menu). Songs from your
+   files can't go in a playlist: playlists live on Navidrome. */
+let MUCTX=null;// {t, q (its place in the queue, or -1)}
+function muCtx(){const {t,q}=MUCTX||{};if(!t)return '';const nv=t.src==='nv'&&nvOn(),lists=MU.nv.lists||[];
+ return `<p class="ctxlab" data-notr>${esc(t.title)}</p>${q===MU.i&&q>=0?'':`<button role="menuitem" data-ctx="munext">Play next</button><button role="menuitem" data-ctx="muqadd">Add to queue</button>`}
+<button role="menuitem" data-ctx="mulike">${muLiked(t)?'Unlike':'Like'}</button>${q>=0&&q!==MU.i?'<button role="menuitem" class="danger" data-ctx="muqdel">Remove from the queue</button>':''}<hr class="ctxhr">
+<p class="ctxlab">Add to playlist</p>${!nv?'<p class="ctxnote">Playlists are on your Navidrome server, so only its songs can go in one.</p>':`${lists.map(p=>`<button role="menuitem" data-ctx="mupl" data-v="${esc(p.id)}"><span data-notr>${esc(p.name||'')}</span></button>`).join('')}${MU.nv.lists?'':'<p class="ctxnote">Loading your playlists…</p>'}<div class="ctxnewpl">${lineIco('M12 5v14M5 12h14')}<input id="ctxplname" placeholder="New playlist" aria-label="New playlist with this song" maxlength="120" autocomplete="off"></div>`}`}
+async function muToPl(t,id,name){try{if(id)await nvCall('updatePlaylist',{playlistId:id,songIdToAdd:t.id});else{const j=await nvCall('createPlaylist',{name,songId:t.id});id=(j.playlist||{}).id}
+  const p=(MU.nv.lists||[]).find(x=>x.id===id);toast(`Added to “${name||(p&&p.name)||'playlist'}”`);await nvLists(true);if(MU.nv.pl&&MU.nv.pl.id===id)nvPlaylist(id);muRR()}catch(e){toast(String(e&&e.message||e))}}
+function muCtxAct(k,c){const a=c.dataset.ctx,{t,q}=MUCTX||{};if(a!=='ctxplname')closeCtx();if(!t)return;
+ if(a==='munext'){if(!MU.queue.length){muPlayList([t],0,false);return}MU.queue.splice(MU.i+1,0,{...t});if(MU.orig&&!MU.shuffle)MU.orig=MU.queue.slice();toast('Plays next');muQRepaint()}
+ else if(a==='muqadd'){if(!MU.queue.length){muPlayList([t],0,false);return}MU.queue.push({...t});if(MU.orig)MU.orig.push({...t});toast('Added to the queue');muQRepaint()}
+ else if(a==='mulike')muLike(t);
+ else if(a==='muqdel')muQDel(q);
+ else if(a==='mupl')muToPl(t,c.dataset.v)}
+// right-click on a song row, a queue row or the player on the Home card
+document.addEventListener('contextmenu',async e=>{const el=e.target.closest&&e.target.closest('.murow,.muqrow,section[data-id="music"] .muhnow,.muhero .mutx');if(!el)return;e.preventDefault();e.stopImmediatePropagation();
+ let t=null,q=-1;if(el.classList.contains('murow'))t=MUROWS[+el.dataset.i];else if(el.classList.contains('muqrow')){q=+el.dataset.qi;t=MU.queue[q]}else{t=muCur();q=MU.i}
+ if(!t)return;MUCTX={t,q};const x=e.clientX,y=e.clientY;if(t.src==='nv'&&nvOn()&&!MU.nv.lists)nvLists(true).then(()=>{if(ctxK==='mu:song'){const m=$('ctx');if(m)ctxSet(m)}});openCtx('mu:song',x,y)},true);
+document.addEventListener('keydown',e=>{if(e.target.id!=='ctxplname')return;e.stopPropagation();if(e.key==='Enter'){e.preventDefault();const name=e.target.value.trim();if(!name)return;const t=MUCTX&&MUCTX.t;closeCtx();if(t)muToPl(t,null,name)}else if(e.key==='Escape')closeCtx()},true);
+/* A new playlist on Navidrome: the last card in Playlists, shaped like the others; it turns into a name field, and the
+   new (empty) playlist opens once it's made. */
+const nvNewPlCard=()=>MU.nv.newPl?`<div class="mucard munewpl on"><span class="mucov munewcov">${uiIco('playlist','📃')}</span><input id="nvplname" placeholder="Playlist name" aria-label="Playlist name" maxlength="120" autocomplete="off"><span class="row" style="margin:4px 0 0;gap:4px"><button class="b" data-act="nvPlCreate" ${MU.nv.creating?'disabled':''}>${MU.nv.creating?'Creating…':'Create'}</button><button class="x" data-act="nvPlNew" data-val="">Cancel</button></span></div>`
+ :`<button class="mucard munewpl" data-act="nvPlNew" data-val="1"><span class="mucov munewcov">${lineIco('M12 5v14M5 12h14')}</span><b>New playlist</b><span class="meta">On your Navidrome server</span></button>`;
+async function nvPlCreate(){const i=$('nvplname'),name=String(i&&i.value||'').trim();if(!name){toast('Give the playlist a name');if(i)i.focus();return}MU.nv.creating=true;muRR();
+ try{const j=await nvCall('createPlaylist',{name});MU.nv.newPl=false;await nvLists(true);const id=(j.playlist||{}).id||((MU.nv.lists||[]).find(p=>p.name===name)||{}).id;toast(`Playlist “${name}” created`);if(id)nvPlaylist(id)}
+ catch(e){toast(String(e&&e.message||e))}finally{MU.nv.creating=false;muRR()}}
+const nvPlCard=p=>`<div class="mucard" role="button" tabindex="0" data-act="nvPl" data-val="${esc(p.id)}"><button class="mupin${muPinned('nv','playlist',p.id)?' on':''}" data-act="muPlPin" data-val="${esc(p.id)}" aria-pressed="${muPinned('nv','playlist',p.id)}" aria-label="Pin to Home" title="${muPinned('nv','playlist',p.id)?'Pinned to Home':'Pin to Home'}">${uiIco('push-pin','📌')}</button><span class="mucov">${p.coverArt?`<img src="${esc(nvCover(p.coverArt))}" alt="" loading="lazy">`:uiIco('playlist','📃')}</span><b data-notr>${esc(p.name||'')}</b><span class="meta">${p.songCount||0} song${p.songCount===1?'':'s'}</span></div>`;
+function muNavView(){
+ if(!nvOn())return `<div class="nvcon"><p class="meta" style="margin:0 0 10px">Play the music on your Navidrome server (other Subsonic servers work too). Your password isn’t kept: this device keeps a token made from it.</p>
+<div class="nvform"><input id="nvurl" placeholder="https://music.example.com" aria-label="Server address" autocomplete="url" value="${esc(CFG.navUrl||'')}"><input id="nvuser" placeholder="User" aria-label="User" autocomplete="username" value="${esc(CFG.navUser||'')}"><input id="nvpw" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password"><button class="b" data-act="nvConnect" ${MU.nv.busy?'disabled':''}>${MU.nv.busy?'Connecting…':'Connect'}</button></div>${MU.nv.err?`<p class="meta mirerr">${esc(MU.nv.err)}</p>`:''}</div>`;
+ if(MU.nv.starred===null&&!MU.nv.starring)setTimeout(nvStarLoad,0);
+ const err=MU.nv.err?`<p class="meta mirerr">${esc(MU.nv.err)}</p>`:'',load='<p class="meta">Loading…</p>';
+ if(MU.nv.album){const A=MU.nv.album,inf=A.info||{};
+  return muBack('nvAlbum',MU.nv.artist?esc(MU.nv.artist.info&&MU.nv.artist.info.name||'Artist'):MUNAVL())+(A.songs===null?load:muAlbHead(inf.name||'',`${[inf.artist,inf.year].filter(Boolean).join(' · ')} · ${A.songs.length} song${A.songs.length===1?'':'s'}`,inf.coverArt?`<img src="${esc(nvCover(inf.coverArt,400))}" alt="">`:'','nv',A.id)+muRows(A.songs))+err}
+ if(MU.nv.res){const al=MU.nv.res.albums,sg=MU.nv.res.songs;
+  return err+(al.length?`<h2>Albums</h2><div class="mugrid">${al.map(nvAlbCard).join('')}</div>`:'')+(sg.length?`<h2>Songs</h2>${muRows(sg)}`:'')+(!al.length&&!sg.length?muEmpty(`Nothing on your server matches “${esc(MU.nv.sq)}”.`):'')}
+ const v=MU.nav;
+ if(v==='artists'||v==='likedArtists'){
+  if(MU.nv.artist){const A=MU.nv.artist;return muBack('nvArtist',MUNAVL())+(A.albums===null?load:muArtHead(A.info.name||'',`${A.albums.length} album${A.albums.length===1?'':'s'}`,'nv',A.id)+`<div class="mugrid">${A.albums.map(nvAlbCard).join('')}</div>`)+err}
+  const arl=v==='likedArtists'?(MU.nv.starred?MU.nv.starred.artists.filter(a=>MU.nv.rstar.has(a.id)):null):MU.nv.artists;
+  if(!arl){if(v==='artists')setTimeout(nvArtists,0);return load}
+  if(v==='likedArtists'&&!arl.length)return err+muEmpty('Artists you like show here. Open an artist and tap Like.');
+  return err+(arl.length?`<div class="muarts">${arl.map(a=>`<div class="muart" role="button" tabindex="0" data-act="nvArtist" data-val="${esc(a.id)}"><span class="muav">${a.coverArt?`<img src="${esc(nvCover(a.coverArt,120))}" alt="" loading="lazy">`:esc((a.name||'?').trim()[0]||'?').toUpperCase()}${muCovPlay('nv','artist',a.id,a.name)}</span><b data-notr>${esc(a.name||'')}</b><span class="meta">${a.albumCount||0}</span></div>`).join('')}</div>`:muEmpty('No artists here yet.'))}
+ if(v==='songs'){if(!MU.nv.songs){setTimeout(nvSongs,0);return load}return err+(MU.nv.songs.length?muListHead(MU.nv.songs.length)+muRows(MU.nv.songs):muEmpty('No songs here yet.'))}
+ if(v==='playlists'){
+  if(MU.nv.pl){const P=MU.nv.pl,inf=P.info||{};return muBack('nvPl','Playlists')+(P.songs===null?load:muAlbHead(inf.name||'',`${P.songs.length} song${P.songs.length===1?'':'s'}${inf.comment?' · '+inf.comment:''}`,inf.coverArt?`<img src="${esc(nvCover(inf.coverArt,400))}" alt="">`:uiIco('playlist','📃'),'nv',P.id,'playlist')+muRows(P.songs))+err}
+  if(!MU.nv.lists){setTimeout(nvLists,0);return load}
+  return err+`<div class="mugrid"><button class="mucard" data-act="muNav" data-val="likedSongs"><span class="mucov mulikedcov">${heartIco(true)}</span><b>Liked songs</b><span class="meta">${MU.nv.starred?MU.nv.starred.songs.length:''}</span></button>${MU.nv.lists.map(nvPlCard).join('')}${nvNewPlCard()}</div>`}
+ if(v==='likedSongs'){if(!MU.nv.starred)return load;const l=MU.nv.starred.songs.filter(t=>MU.nv.star.has(t.id));return err+(l.length?muListHead(l.length)+muRows(l):muEmpty('Songs you like show here. Tap the heart next to a song.'))}
+ if(v==='likedAlbums'){if(!MU.nv.starred)return load;const l=MU.nv.starred.albums.filter(a=>MU.nv.astar.has(a.id));return err+(l.length?`<div class="mugrid">${l.map(nvAlbCard).join('')}</div>`:muEmpty('Albums you like show here. Open an album and tap Like.'))}
+ if(MU.nv.albums===null&&!MU.nv.busy)setTimeout(nvLoad,0);
+ return err+(MU.nv.albums===null||MU.nv.busy&&!MU.nv.albums.length?load:MU.nv.albums.length?`<div class="mugrid">${MU.nv.albums.map(nvAlbCard).join('')}</div>`:muEmpty('No albums here yet.'))}
+function muSide(search){const nv=MU.tab==='nav'&&nvOn();
+ return `<div class="mubar"><div class="moods seg mutabs" role="group" aria-label="Your music">${MUNAV.map(([v,l,ic,em])=>{const on=MU.nav===v;return `<button class="${on?'on':''}" data-act="muNav" data-val="${v}" aria-pressed="${on}">${v.startsWith('liked')?heartIco(true):uiIco(ic,em)}<span>${l}</span></button>`}).join('')}</div>${search}${cardSz('mu')}</div>${nv&&MU.nav==='albums'&&!MU.nv.album&&!MU.nv.res?`<div class="musub" role="group" aria-label="Which albums">${NVKINDS.map(([k,kl])=>`<button class="chip ${MU.nv.kind===k?'on':''}" data-act="nvKind" data-val="${k}" aria-pressed="${MU.nv.kind===k}">${kl}</button>`).join('')}</div>`:''}`}
+function muSection(){const t=muCur();
+ const search=MU.tab==='local'||nvOn()?`<span class="sbox secsearch musearch"><input id="muq" value="${esc(MU.tab==='nav'?MU.nv.sq||'':MU.q)}" placeholder="${MU.tab==='nav'?'Search your server (Enter)':'Search your songs'}" aria-label="Search your music">${(MU.tab==='nav'?MU.nv.sq:MU.q)?`<button class="sclr" data-act="muSClear" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span>`:'';
+ const now=t?`<div class="muhero"><span class="mucov">${muArt(t)}</span><div class="mutx"><b class="mutt" data-notr>${esc(t.title)}</b><span class="meta muta" data-notr>${esc([t.artist,t.album].filter(Boolean).join(' · '))}</span></div><div class="muctl">${muHeart('cur',t)}<button class="mpbtn" data-act="muPrev" aria-label="Previous" title="Previous">${lineIco('M18 6l-8 6 8 6zM6 6v12')}</button><button class="sndplay" data-act="muToggle" aria-label="Play or pause" title="Play or pause">${lineIco(MU.playing?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button><button class="mpbtn" data-act="muNext" aria-label="Next" title="Next">${lineIco('M6 6l8 6-8 6zM18 6v12')}</button>${muModeBtns()}${muVolHTML()}<button class="x" data-act="muClose" aria-label="Stop" title="Stop">${lineIco('M6 6l12 12M18 6L6 18')}</button></div>${muProgHTML()}</div>${MU.qOpen?muQueueHTML():''}`:'';
+ const showSide=MU.tab==='local'||nvOn();
+ return `<section class="musec" style="--csz:${cardSzV('mu')}">${now}<div class="mulib">${showSide?muSide(search):''}<div class="mumain">${MU.tab==='nav'?muNavView():muLocalView()}</div></div>${MU.tab==='nav'&&nvOn()?`<p class="meta musfoot" data-notr>${esc(CFG.navUser)} · ${esc(nvBase().replace(/^https?:\/\//,''))} · <button class="x" data-act="nvOut">Disconnect</button></p>`:''}</section>`}
+// a random order of the list on screen
+function muShuffle(){if(!MUROWS.length)return;muPlayList(MUROWS,Math.floor(Math.random()*MUROWS.length),true);muHomeRR()}
+/* Home → Music: what's playing, with previous, play/pause, next and like; with nothing playing, your liked songs or a
+   shuffle of your music in one tap. Home → Playlists: your Navidrome playlists and liked songs, played in one tap. */
+async function muQuick(kind){
+ if(kind==='liked'){if(MU.tab==='nav'||nvOn()&&!(MU.tracks||[]).length){if(!MU.nv.starred)await nvStarLoad();const l=(MU.nv.starred||{songs:[]}).songs.filter(t=>MU.nv.star.has(t.id));if(l.length){muPlayList(l,0);return muHomeRR()}}
+  const lk=muLikes(),l=[...(MU.tracks||[]),...MU.web].filter(t=>lk.s[t.id]);if(l.length){muPlayList(l,0);return muHomeRR()}toast('No liked songs yet');return}
+ // shuffle
+ let l=[...(MU.tracks||[]),...MU.web];
+ if(!l.length&&nvOn()){try{l=(((await nvCall('getRandomSongs',{size:50})).randomSongs||{}).song||[]).map(nvTrack)}catch(e){toast(String(e&&e.message||e));return}}
+ if(!l.length){view='music';render();toast('Add your music first');return}
+ MUROWS=l;muShuffle()}
+/* Settings → Music → "Player card in the cover's colors": the Home Music card takes the main color of the song's
+   cover (Navidrome covers), worked out once per cover from a small copy of it. */
+const MUCC={};
+function muTint(t){if(!CFG.muCoverTint||!t||t.src!=='nv'||!t.cover)return '';const k=t.cover;if(k in MUCC)return MUCC[k]||'';MUCC[k]=null;
+ const img=new Image();img.crossOrigin='anonymous';img.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=24;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,24,24);const d=x.getImageData(0,0,24,24).data;
+   // colorful, mid-bright pixels count most, so a cover's main color wins over its black or white
+   let r=0,g=0,b=0,w=0;for(let i=0;i<d.length;i+=4){const R=d[i],G=d[i+1],B=d[i+2],mx=Math.max(R,G,B),mn=Math.min(R,G,B),sat=mx?(mx-mn)/mx:0,lum=(mx+mn)/510,wt=.15+sat*(1-Math.abs(lum-.5)*1.6);if(wt<=0)continue;r+=R*wt;g+=G*wt;b+=B*wt;w+=wt}
+   if(w)MUCC[k]=`rgb(${Math.round(r/w)},${Math.round(g/w)},${Math.round(b/w)})`;muCardPaint('music')}catch(e){}};img.src=nvCover(k,120);return ''}
+function muHomeCard(){const t=muCur();if(TAURI&&MU.tracks===null&&!MU.scanning&&muDirs().length)setTimeout(muScan,0);if(nvOn()&&MU.nv.starred===null&&!MU.nv.starring)setTimeout(nvStarLoad,0);
+ const head=`<div class="head" style="margin:0 0 10px"><h2 class="h2i" style="margin:0">${uiIco('music-notes','🎵')}Music</h2><button class="x" data-act="nav" data-v="music">Open Music</button></div>`;
+ if(!t)return `<section class="muhome">${head}<p class="meta" style="margin:0 0 10px">Nothing playing.</p><div class="row" style="margin:0;gap:6px;flex-wrap:wrap"><button class="g" data-act="muQuick" data-val="liked">${heartIco(true)}Liked songs</button><button class="g" data-act="muQuick" data-val="shuffle">${uiIco('shuffle','🔀')}Shuffle my music</button></div></section>`;
+ const tint=muTint(t);
+ return `<section class="muhome${tint?' mutint':''}"${tint?` style="--mucc:${tint}"`:''}>${head}<div class="muhnow"><span class="mucov">${muArt(t)}</span><div class="muhr"><div class="mutx"><b class="mutt" data-notr>${esc(t.title)}</b><span class="meta muta" data-notr>${esc([t.artist,t.album].filter(Boolean).join(' · '))}</span></div>
+<div class="muhctl"><button class="mpbtn mpghost" data-act="muPrev" aria-label="Previous" title="Previous">${lineIco('M18 6l-8 6 8 6zM6 6v12')}</button><button class="mpbtn" data-act="muToggle" aria-label="Play or pause" title="Play or pause">${lineIco(MU.playing?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button><button class="mpbtn mpghost" data-act="muNext" aria-label="Next" title="Next">${lineIco('M6 6l8 6-8 6zM18 6v12')}</button>${muModeBtns()}<span class="sp"></span>${muVolHTML()}${muHeart('cur',t,'big')}</div>${muProgHTML()}</div></div>${MU.qOpen?muQueueHTML():''}</section>`}
+/* Home → Music suggestions: what you pinned first, then albums picked at random from your music (Navidrome's
+   random albums and your playlists, or albums from your music folders). The dice button picks other ones; a tap
+   plays one; the pin keeps it on the card (CFG.muPins, synced with your settings). Albums can be pinned from their
+   page in Music too. */
+let MSUG=null,msugBusy=false;
+const muPins=()=>Array.isArray(CFG.muPins)?CFG.muPins:[];
+const muPinKey=p=>p.src+'|'+p.kind+'|'+p.id;
+const muPinned=(src,kind,id)=>muPins().some(p=>p.src===src&&p.kind===kind&&p.id===id);
+function muPinT(it){const k=muPinKey(it),l=muPins();CFG.muPins=l.some(p=>muPinKey(p)===k)?l.filter(p=>muPinKey(p)!==k):[...l,{src:it.src,kind:it.kind,id:it.id,name:it.name||'',artist:it.artist||'',cover:it.cover||''}].slice(-12);saveCfg();muHomeRR()}
+function muLocalAlbums(){const all=[...(MU.tracks||[]),...MU.web],m={};for(const t of all){const k=muAlbKey(t);if(!m[k])m[k]={src:'local',kind:'album',id:k,name:t.album||'Other songs',artist:t.artist||'',cover:''}}return Object.values(m)}
+async function muSugLoad(){if(msugBusy)return;msugBusy=true;const out=[];
+ try{if(nvOn()&&muOnN()){const [al,pl]=await Promise.allSettled([nvCall('getAlbumList2',{type:'random',size:8}),MU.nv.lists?Promise.resolve(null):nvCall('getPlaylists')]);
+   if(pl.status==='fulfilled'&&pl.value)MU.nv.lists=(pl.value.playlists||{}).playlist||[];
+   for(const p of (MU.nv.lists||[]).slice().sort(()=>Math.random()-.5).slice(0,2))out.push({src:'nv',kind:'playlist',id:p.id,name:p.name||'',artist:`${p.songCount||0} songs`,cover:p.coverArt||''});
+   if(al.status==='fulfilled')for(const a of ((al.value.albumList2||{}).album||[]))out.push({src:'nv',kind:'album',id:a.id,name:/^\[unknown album\]$/i.test(a.name||'')?'Unknown album':a.name||'',artist:a.artist||'',cover:a.coverArt||''})}
+  if(muOnL()){const l=muLocalAlbums().sort(()=>Math.random()-.5).slice(0,8);out.push(...l)}}
+ catch(e){}finally{msugBusy=false}
+ MSUG=out.sort(()=>Math.random()-.5);muCardPaint('musug')}
+const muSugCov=it=>it.kind==='artist'&&!(it.src==='nv'&&it.cover)?`<span class="muav mukav">${esc((it.name||'?').trim()[0]||'?').toUpperCase()}</span>`:it.kind==='liked'?`<span class="mulikedcov mulkfill">${heartIco(true)}</span>`:it.src==='nv'&&it.cover?`<img src="${esc(nvCover(it.cover,240))}" alt="" loading="lazy">`:it.kind==='playlist'?uiIco('playlist','📃'):uiIco('vinyl-record','💿');
+// The songs of a liked list, playlist, album or artist (an artist: from up to 6 of their albums on Navidrome)
+async function muItemSongs(it){
+ if(it.kind==='liked'){if(nvOn()&&muOnN()){if(!MU.nv.starred)await nvStarLoad(true);const l=(MU.nv.starred||{songs:[]}).songs.filter(t=>MU.nv.star.has(t.id));if(l.length)return l}const lk=muLikes();return muPkLib().filter(t=>lk.s[t.id])}
+ if(it.kind==='artist'){if(it.src!=='nv')return muPkLib().filter(t=>t.artist===it.id);const l=[],als=((await nvCall('getArtist',{id:it.id})).artist||{}).album||[];for(const a of als.slice(0,6)){try{l.push(...(((await nvCall('getAlbum',{id:a.id})).album||{}).song||[]).map(nvTrack))}catch(e){}}return l}
+ if(it.src==='nv'&&it.kind==='playlist')return (((await nvCall('getPlaylist',{id:it.id})).playlist||{}).entry||[]).map(nvTrack);
+ if(it.src==='nv')return (((await nvCall('getAlbum',{id:it.id})).album||{}).song||[]).map(nvTrack);
+ return muPkLib().filter(t=>muAlbKey(t)===it.id).sort((a,b)=>(a.n||999)-(b.n||999)||a.title.localeCompare(b.title))}
+// Play (in order; artists always shuffled) or shuffle what a cover stands for
+async function muSugPlay(it,shuf){try{const l=await muItemSongs(it);
+ if(!l.length){toast(it.kind==='liked'?'No liked songs yet':it.kind==='artist'?(it.src==='nv'?'No songs from this artist':'This artist isn’t on this device'):it.src==='nv'?'Nothing to play here':'This album isn’t on this device');return}
+ if(shuf||it.kind==='artist'){MUROWS=l;muShuffle()}else{muPlayList(l,0);muHomeRR()}}catch(e){toast(String(e&&e.message||e))}}
+function muSugCard(){if(TAURI&&MU.tracks===null&&!MU.scanning&&muDirs().length)setTimeout(muScan,0);
+ if(MSUG===null&&!msugBusy)setTimeout(muSugLoad,0);
+ const pins=muPins().filter(p=>p.kind==='liked'||(p.src==='nv'?nvOn()&&muOnN():muOnL())),pk=new Set(pins.map(muPinKey)),rest=(MSUG||[]).filter(x=>!pk.has(muPinKey(x)));
+ const items=[...pins.map(p=>({...p,pin:true})),...rest].slice(0,Math.max(16,pins.length));
+ const head=`<div class="head" style="margin:0 0 10px"><h2 class="h2i" style="margin:0">${uiIco('vinyl-record','💿')}Music for you</h2><span class="row" style="margin:0;gap:4px"><button class="cx musarr" data-act="muSugScroll" data-val="-1" aria-label="Back" title="Back" disabled>${lineIco('M15 5l-7 7 7 7')}</button><button class="cx musarr" data-act="muSugScroll" data-val="1" aria-label="More" title="More">${lineIco('M9 5l7 7-7 7')}</button><button class="cx musarr${MSPICK?' on':''}" data-act="muSugPick" aria-pressed="${MSPICK}" aria-label="Pin playlists" title="Pin playlists">${uiIco('push-pin','📌')}</button><button class="cx rbtn${msugBusy?' spin':''}" data-act="muSugNew" aria-label="Other suggestions" title="Other suggestions" ${msugBusy?'disabled':''}>${uiIco('shuffle','🔀')}</button></span></div>`;
+ if(!items.length)return `<section>${head}${MSPICK?muPickList():''}<p class="meta" style="margin:0">${MSUG===null||msugBusy?'Finding something to play…':nvOn()||muDirs().length||MU.web.length?'Nothing to suggest yet.':'Add your music folders or connect Navidrome in Music, and suggestions show up here.'}</p></section>`;
+ MSUGROWS=items;
+ return `<section class="musug">${head}${MSPICK?muPickList():''}<div class="musgrid">${items.map((it,i)=>`<div class="musit${it.pin?' pinned':''}${it.kind==='artist'?' isart':''}" role="button" tabindex="0" data-act="muOpenIt" data-src="${it.src}" data-kind="${it.kind}" data-val="${esc(it.id)}" title="Open ${esc(it.name)}"><span class="mucov">${muSugCov(it)}<span class="muplays"><button class="musshuf" data-act="muSugPlay" data-i="${i}" data-shuf="1" aria-label="Shuffle ${esc(it.name)}" title="Shuffle">${uiIco('shuffle','🔀')}</button><button class="musplay" data-act="muSugPlay" data-i="${i}" aria-label="Play ${esc(it.name)}" title="Play">${lineIco('M8 5.5v13l10.5-6.5z')}</button></span></span><b data-notr>${esc(it.name)}</b><span class="meta" data-notr>${esc(it.kind==='playlist'?'Playlist · '+it.artist:it.kind==='artist'?'Artist':it.artist)}</span><button class="mupin${it.pin?' on':''}" data-act="muSugPin" data-i="${i}" aria-pressed="${!!it.pin}" aria-label="${it.pin?'Unpin':'Pin to this card'}" title="${it.pin?'Unpin':'Pin to this card'}">${uiIco('push-pin','📌')}</button></div>`).join('')}</div></section>`}
+const muHomeRR=()=>view==='today'?muCardPaint():rerenderKeep();
+let MSUGROWS=[];
+/* In step with Navidrome: likes and playlists changed in its other apps show up here. While Music (on Navidrome) or
+   Home is on screen and Prodify is in front, they're asked again every 45 seconds and when the window comes back;
+   the page redraws only if something changed. An open playlist is refreshed too. */
+async function nvSyncNow(){if(!nvOn()||!muOnN()||document.hidden)return;if(!(view==='today'||view==='music'&&MU.tab==='nav'))return;
+ nvStarLoad(true);if(MU.nv.lists||view==='today')nvLists(true);
+ if(view==='music'&&MU.nv.pl&&MU.nv.pl.songs){try{const p=(await nvCall('getPlaylist',{id:MU.nv.pl.id})).playlist||{},songs=(p.entry||[]).map(nvTrack);if(MU.nv.pl&&MU.nv.pl.id===p.id&&JSON.stringify(songs.map(x=>x.id))!==JSON.stringify(MU.nv.pl.songs.map(x=>x.id))){MU.nv.pl={id:p.id,info:p,songs};muRR()}}catch(e){}}}
+setInterval(()=>{if(document.hasFocus())nvSyncNow()},45000);addEventListener('focus',()=>setTimeout(nvSyncNow,400));
+/* Song changes, likes, picks and plays redraw only the Music card they affect: redrawing all of Home made other
+   cards (the collection covers) lay themselves out again for a moment. Elsewhere, or while arranging Home, the page
+   redraws as before. */
+function muCardPaint(...ids){if(view!=='today')return;if(homeEdit){rerenderKeep();return}
+ for(const id of ids.length?ids:['music','musug',...(CFG.muCards||[]).map(c=>'mc:'+c.id)]){const el=document.querySelector(`#main section[data-id="${id}"]`);if(!el)continue;
+  const mc=id.startsWith('mc:')&&(CFG.muCards||[]).find(x=>'mc:'+x.id===id),html=id==='music'?muHomeCard():mc?mcCard(mc):muSugCard(),m=html.match(/^<section([^>]*)>([\s\S]*)<\/section>$/);if(!m){rerenderKeep();return}
+  const tv=(m[1].match(/--mucc:([^;"]+)/)||[])[1];if(tv)el.style.setProperty('--mucc',tv);else el.style.removeProperty('--mucc');
+  const cls=(m[1].match(/class="([^"]*)"/)||[])[1]||'',keep=[...el.classList].filter(c=>c==='dragcard'||c==='hcolored');el.className=[cls,...keep].filter(Boolean).join(' ');el.innerHTML=m[2];
+  if(CFG.lang==='es')i18nRun(el);hydrateImgs();if(id==='musug')el.querySelectorAll('.musgrid').forEach(muSugArr)}}
+/* The pin picker (📌 on the card): your playlists and Liked songs, each with a pin, so the ones you play most stay on
+   the card. */
+let MSPICK=false,MSPICKROWS=[],MSPQ='';// false, or which kind the picker shows: 'playlist', 'album' or 'artist'
+const muPkLib=()=>[...(MU.tracks||[]),...MU.web];
+async function nvAllAlbums(){try{MU.nv.allAlbums=((await nvCall('getAlbumList2',{type:'alphabeticalByName',size:500})).albumList2||{}).album||[]}catch(e){MU.nv.allAlbums=[]}muHomeRR()}
+function muPickRows(kind){const nv=nvOn()&&muOnN(),loc=muOnL(),out=[];
+ if(kind==='playlist'){out.push({src:'liked',kind:'liked',id:'liked',name:'Liked songs',artist:'',cover:''});if(nv){if(!MU.nv.lists)setTimeout(nvLists,0);(MU.nv.lists||[]).forEach(p=>out.push({src:'nv',kind:'playlist',id:p.id,name:p.name||'',artist:`${p.songCount||0} songs`,cover:p.coverArt||''}))}}
+ if(kind==='album'){if(loc)out.push(...muLocalAlbums());if(nv){if(!MU.nv.allAlbums)setTimeout(nvAllAlbums,0);(MU.nv.allAlbums||[]).forEach(a=>out.push({src:'nv',kind:'album',id:a.id,name:/^\[unknown album\]$/i.test(a.name||'')?'Unknown album':a.name||'',artist:a.artist||'',cover:a.coverArt||''}))}}
+ if(kind==='artist'){if(loc){const m={};muPkLib().forEach(t=>{if(t.artist)m[t.artist]=(m[t.artist]||0)+1});Object.keys(m).sort((a,b)=>a.localeCompare(b)).forEach(a=>out.push({src:'local',kind:'artist',id:a,name:a,artist:`${m[a]} songs`,cover:''}))}
+  if(nv){if(!MU.nv.artists)setTimeout(nvArtists,0);(MU.nv.artists||[]).forEach(a=>out.push({src:'nv',kind:'artist',id:a.id,name:a.name||'',artist:`${a.albumCount||0} albums`,cover:a.coverArt||''}))}}
+ return out}
+function muPickList(){const kind=MSPICK===true?'playlist':MSPICK,q=fold(MSPQ.trim()),all=muPickRows(kind),rows=all.filter(r=>!q||fold(r.name+' '+r.artist).includes(q)).slice(0,80);MSPICKROWS=rows;
+ const loading=kind==='playlist'?nvOn()&&muOnN()&&!MU.nv.lists:kind==='album'?nvOn()&&muOnN()&&!MU.nv.allAlbums:nvOn()&&muOnN()&&!MU.nv.artists;
+ const kinds=[['artist','Artists'],['album','Albums'],['playlist','Playlists']];
+ return `<div class="mupkbox"><div class="mupkhead"><div class="moods seg" role="group" aria-label="What to pin">${kinds.map(([v,l])=>`<button class="${kind===v?'on':''}" aria-pressed="${kind===v}" data-act="muPickKind" data-val="${v}">${l}</button>`).join('')}</div><span class="sbox" style="flex:1 1 160px;margin:0"><input id="mupkq" value="${esc(MSPQ)}" placeholder="Search" aria-label="Search what to pin"></span><button class="b mupkdone" data-act="muSugPick">${lineIco('M5 12.5l4.5 4.5L19 7')}Done</button></div>
+${loading?'<p class="meta">Loading…</p>':''}${!rows.length&&!loading?`<p class="meta" style="margin:4px 0 0">${q?'Nothing matches.':kind==='playlist'?'No playlists yet.':'Nothing here yet. Add your music in Music.'}</p>`:''}<div class="mupickl">${rows.map((r,i)=>{const on=muPinned(r.src,r.kind,r.id);return `<button class="mupickr${on?' on':''}" data-act="muPickPin" data-i="${i}" aria-pressed="${on}"><span class="mucov${r.kind==='artist'?' round':''}">${muSugCov(r)}</span><span class="mutx"><b data-notr>${esc(r.name)}</b>${r.artist?`<span class="meta" data-notr>${esc(r.artist)}</span>`:''}</span>${uiIco('push-pin','📌')}</button>`}).join('')}</div>${all.length>rows.length&&!q?`<p class="meta" style="margin:6px 0 0">Search to find more.</p>`:''}</div>`}
+// the arrows turn off at each end of the row
+function muSugArr(g){const sec=g.closest('section');if(!sec)return;const [l,r]=sec.querySelectorAll('.musarr'),end=g.scrollWidth-g.clientWidth-2;if(l)l.disabled=g.scrollLeft<=2;if(r)r.disabled=g.scrollLeft>=end;sec.classList.toggle('musfits',end<=0)}
+document.addEventListener('scroll',e=>{if(e.target.classList&&e.target.classList.contains('musgrid'))muSugArr(e.target)},true);
+let msArrF=0;setTimeout(()=>{const m=$('main');if(m)new MutationObserver(()=>{if(!msArrF)msArrF=requestAnimationFrame(()=>{msArrF=0;document.querySelectorAll('.musgrid').forEach(muSugArr)})}).observe(m,{childList:true,subtree:true})},0);addEventListener('resize',()=>document.querySelectorAll('.musgrid').forEach(muSugArr));
+function muPlHomeCard(){const head=`<div class="head" style="margin:0 0 10px"><h2 class="h2i" style="margin:0">${uiIco('playlist','📃')}Playlists</h2><button class="x" data-act="muPlOpen">All</button></div>`;
+ const liked=`<button class="muplrow" data-act="muQuick" data-val="liked"><span class="mucov mulikedcov">${heartIco(true)}</span><span class="mutx"><b>Liked songs</b><span class="meta">${nvOn()&&MU.nv.starred?MU.nv.starred.songs.length+' songs':Object.keys(muLikes().s).length+' songs'}</span></span>${lineIco('M8 5.5v13l10.5-6.5z')}</button>`;
+ if(!nvOn())return `<section>${head}<div class="mupls">${liked}</div><p class="meta" style="margin:10px 0 0">Connect your Navidrome server in Music to see its playlists here.</p></section>`;
+ if(!MU.nv.lists){setTimeout(nvLists,0);return `<section>${head}<p class="meta">Loading…</p></section>`}
+ return `<section>${head}<div class="mupls">${liked}${MU.nv.lists.slice(0,6).map(p=>`<button class="muplrow" data-act="nvPlPlay" data-val="${esc(p.id)}" title="Play ${esc(p.name||'')}"><span class="mucov">${p.coverArt?`<img src="${esc(nvCover(p.coverArt,120))}" alt="" loading="lazy">`:uiIco('playlist','📃')}</span><span class="mutx"><b data-notr>${esc(p.name||'')}</b><span class="meta">${p.songCount||0} songs</span></span>${lineIco('M8 5.5v13l10.5-6.5z')}</button>`).join('')}</div></section>`}
+// song rows are role=button: Enter and Space play them
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList&&(e.target.classList.contains('murow')||e.target.classList.contains('musit')||e.target.matches('.mucard[role=button],.muart[role=button]'))){e.preventDefault();e.target.click()}});
+document.addEventListener('input',e=>{if(e.target.id!=='mcpkq')return;MCPQ=e.target.value;const p=e.target.selectionStart;muCardPaint('mc:'+e.target.dataset.id);const i=$('mcpkq');if(i){i.focus();i.setSelectionRange(p,p)}});
+document.addEventListener('input',e=>{if(e.target.id!=='mupkq')return;MSPQ=e.target.value;const p=e.target.selectionStart;muHomeRR();const i=$('mupkq');if(i){i.focus();i.setSelectionRange(p,p)}});
+document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.mufiles!==undefined){muWebAdd(e.target.files);e.target.value=''}});
+document.addEventListener('input',e=>{if(e.target.id!=='muq')return;if(MU.tab==='nav'){if(!e.target.value.trim()&&MU.nv.res){MU.nv.res=null;MU.nv.sq='';render();const i=$('muq');if(i)i.focus()}return}MU.q=e.target.value;MU.album=null;const p=e.target.selectionStart;render();const i=$('muq');if(i){i.focus();i.setSelectionRange(p,p)}});
+document.addEventListener('keydown',e=>{if(e.target.id==='nvplname'){if(e.key==='Enter'){e.preventDefault();nvPlCreate()}else if(e.key==='Escape'){MU.nv.newPl=false;rerenderKeep()}}});
+document.addEventListener('keydown',e=>{if(e.target.id==='muq'&&e.key==='Enter'&&MU.tab==='nav'){e.preventDefault();MU.nv.album=null;nvSearch(e.target.value)}if(e.target.id==='nvpw'&&e.key==='Enter'){e.preventDefault();nvConnect()}});
+// The sidebar on the section you're in: back to its home, with nothing open
+function secHome(v){
+ if(v==='tasks'){curList=null;edL=false}
+ else if(v==='notes'){edN=null;nNew=false;ND=null}
+ else if(v==='journal')edJ=null;
+ else if(v==='projects'){curP=null;edP=false}
+ else if(v==='habits')edH=null;
+ else if(v==='hobbies'||v==='skills'){Object.assign(PU[v],{sel:null,add:false,ed:false,ico:false,del:false})}
+ else if(v==='collections'){colSel=null;colAdd=false;colStatsOn=false;colQuotes=false}
+ else if(v==='health'){wkSel=null;exSel=null}
+ else if(v==='files'){WP.read=null;FB.read=null;FB.det=null;FB.dl=null}
+ else if(v==='music'){MU.album=null;MU.nv.album=null}}
+/* Always within reach: when the page's back button scrolls out of sight, a copy of it stays at the top; and once
+   you're a screen or so down, a button to go back to the top sits above the + button. */
+let fuiRaf=0;
+function floatUI(){fuiRaf=0;const main=$('main');if(!main)return;
+ const orig=main.querySelector('.backhome,.circ.backnote');let fb=$('floatback'),tt=$('totop');
+ const navTop=CFG.navLayout==='top'&&$('nav')?Math.max(0,$('nav').getBoundingClientRect().bottom):0;
+ if(orig&&orig.offsetParent&&orig.getBoundingClientRect().bottom<navTop+4&&!ONB){
+  if(!fb){fb=document.createElement('button');fb.id='floatback';fb.className='backhome floatback';fb.addEventListener('click',()=>{const o=$('main').querySelector('.backhome,.circ.backnote');if(o)o.click()});document.body.appendChild(fb)}
+  const lab=orig.getAttribute('aria-label')||orig.title||'Back';if(fb._src!==orig.innerHTML){fb.innerHTML=orig.innerHTML;fb._src=orig.innerHTML;fb.setAttribute('aria-label',lab)}
+  fb.style.left=Math.max(8,orig.getBoundingClientRect().left)+'px';fb.style.top=(navTop+12)+'px';fb.hidden=false}
+ else if(fb)fb.hidden=true;
+ const show=scrollY>innerHeight*.8&&!ONB;
+ if(show&&!tt){tt=document.createElement('button');tt.id='totop';tt.className='totop';tt.title='Back to the top';tt.setAttribute('aria-label','Back to the top');tt.innerHTML=lineIco('M12 19V5M6 11l6-6 6 6');tt.addEventListener('click',()=>window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));document.body.appendChild(tt);if(CFG.lang==='es')i18nRun(tt)}
+ if(tt){tt.classList.toggle('on',show);// above the + button (and the page's own round button, if any), centered on it
+  const bs=[...document.querySelectorAll('.qcbtn,.fab')].filter(x=>!x.hidden&&getComputedStyle(x).display!=='none'&&getComputedStyle(x).visibility!=='hidden').map(x=>x.getBoundingClientRect()).filter(r=>r.width&&r.right>innerWidth-160);
+  if(bs.length){const top=Math.min(...bs.map(r=>r.top)),r=bs.find(r=>r.top===top);tt.style.bottom=(innerHeight-top+12)+'px';tt.style.right=(innerWidth-(r.left+r.right)/2-20)+'px'}}}
+const floatSoon=()=>{if(!fuiRaf)fuiRaf=requestAnimationFrame(floatUI)};
+addEventListener('scroll',floatSoon,{passive:true});addEventListener('resize',floatSoon);
+setTimeout(()=>{const m=$('main');if(m)new MutationObserver(floatSoon).observe(m,{childList:true})},0);
 /* Mini player: pinned to the bottom of the sidebar (or the bottom of the screen with the top bar or on phones) while a
    station or sound is chosen. Play/pause, what's playing, and a click on the title opens Music. */
 function mpPaint(){let m=$('mplayer');const n=mpNow(),show=!!n.title&&secOn('music')&&!PWLOCK&&!ONB;
  if(!show){if(m)m.remove();document.body.classList.remove('mpon');return}
  if(!m){m=document.createElement('div');m.id='mplayer';m.className='mplayer';document.body.appendChild(m)}
- document.body.classList.add('mpon');m.classList.toggle('playing',SND.on);
- const art=n.st?`<img src="${stArt(n.st[0])}" alt="">`:uiIco((SNDS.find(x=>x[1]===n.amb[0])||[])[2]||'music-notes','🎵');
- m.innerHTML=`<button class="mpart" data-act="nav" data-v="music" title="Open Music" aria-label="Open Music">${art}</button><button class="mptxt" data-act="nav" data-v="music" title="Open Music"><b data-notr>${esc(n.title)}</b><span data-notr>${esc(n.sub||'')}</span></button><button class="mpbtn" data-act="sndToggle" aria-label="${SND.on?'Pause':'Play'}" title="${SND.on?'Pause':'Play'}">${lineIco(SND.on?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button>`;
+ const on=n.trk?MU.playing:SND.on;document.body.classList.add('mpon');m.classList.toggle('playing',on);
+ const art=n.trk?muArt(n.trk):n.st?`<img src="${stArt(n.st[0])}" alt="">`:uiIco((SNDS.find(x=>x[1]===n.amb[0])||[])[2]||'music-notes','🎵');
+ m.classList.toggle('mptrk',!!n.trk);const play=`<button class="mpbtn" data-act="${n.trk?'muToggle':'sndToggle'}" aria-label="${on?'Pause':'Play'}" title="${on?'Pause':'Play'}">${lineIco(on?'M8 5v14M16 5v14':'M8 5.5v13l10.5-6.5z')}</button>`,top=`<button class="mpart" data-act="nav" data-v="music" title="Open Music" aria-label="Open Music">${art}</button><button class="mptxt" data-act="nav" data-v="music" title="Open Music"><b data-notr>${esc(n.title)}</b><span data-notr>${esc(n.sub||'')}</span></button>`;
+ // a song: the cover and title, then like, previous, play/pause and next under them
+ m.innerHTML=n.trk?`<div class="mprow">${top}</div><div class="mpctl">${muHeart('cur',n.trk,'mplk')}<button class="mpbtn mpghost" data-act="muPrev" aria-label="Previous" title="Previous">${lineIco('M18 6l-8 6 8 6zM6 6v12')}</button>${play}<button class="mpbtn mpghost" data-act="muNext" aria-label="Next" title="Next">${lineIco('M6 6l8 6-8 6zM18 6v12')}</button></div>`:top+play;
  if(CFG.lang==='es')i18nRun(m);mpPlace()}
 // Follows the sidebar: its width in the side layouts, a small floating bar otherwise.
-function mpPlace(){const m=$('mplayer'),nav=$('nav');if(!m||!nav)return;const r=nav.getBoundingClientRect(),side=CFG.navLayout!=='top'&&innerWidth>760&&r.height>innerHeight*.6&&r.width<innerWidth*.5;
- m.classList.toggle('mpside',side);if(side&&r.width>0&&!(CFG.navAuto&&r.left<-10)){m.style.left=(r.left+10)+'px';m.style.width=Math.max(150,r.width-20)+'px';m.style.display=''}else if(side){m.style.display='none'}else{m.style.left='';m.style.width='';m.style.display=''}}
+function mpPlace(){const m=$('mplayer'),nav=$('nav');if(!m||!nav)return;const r=nav.getBoundingClientRect(),side=CFG.navLayout!=='top'&&innerWidth>760&&r.height>innerHeight*.6&&r.width<innerWidth*.5,auto=side&&navAutoOn();
+ m.classList.toggle('mpside',side);m.classList.toggle('mpauto',auto);
+ if(!side){m.style.left='';m.style.width='';m.style.bottom='';m.style.display='';return}
+ // in the sidebar it sits just above the account card, at the same width (the card leaves room for it). With the
+ // sidebar auto-hidden, it's placed where it is when the sidebar shows, and slides in and out with it (CSS).
+ const dx=auto?8-r.left:0,card=nav.querySelector('.navacct'),cr=card&&card.offsetParent?card.getBoundingClientRect():null;
+ nav.style.setProperty('--mph',m.offsetHeight+'px');
+ if(cr&&cr.width>0){m.style.left=(cr.left+dx)+'px';m.style.width=Math.max(150,cr.width)+'px';m.style.bottom=(innerHeight-cr.top+10)+'px'}
+ else{m.style.bottom='';m.style.left=(r.left+dx+10)+'px';m.style.width=Math.max(150,r.width-20)+'px'}
+ m.style.display=''}
 window.addEventListener('resize',()=>mpPlace());
 /* Home greeting: one of the 10 for this hour (greetings.js). Each hour has its own shuffled order of its 10 greetings,
    and every day moves 3 places along it: the message stays put for the hour, differs from the one shown at the same
@@ -1649,7 +2378,9 @@ function greetPick(){const d=new Date(),hr=d.getHours(),t=TD(),L=(typeof GREET!=
  if(!L)return (hr<12?'Good morning':hr<18?'Good afternoon':'Good evening')+(CFG.name?', '+CFG.name:'');
  const ord=[...Array(10).keys()].sort((x,z)=>greetHash(hr+':'+x)-greetHash(hr+':'+z)),day=Math.round(pd(t).getTime()/864e5);
  return L[hr][ord[(day*3)%10]].replace('{n}',CFG.name?', '+CFG.name:'')}
-V.today=()=>{const t=TD(),hr=new Date().getHours(),g=greetPick(),T=secOn('tasks')?tasks():[],E=events(),
+// Home's title is the time (it used to be a greeting), kept current every few seconds
+setInterval(()=>document.querySelectorAll('.hclock').forEach(h=>{const c=clock();if(h.textContent!==c)h.textContent=c}),5000);
+V.today=()=>{const t=TD(),hr=new Date().getHours(),T=secOn('tasks')?tasks():[],E=events(),
  open=T.filter(x=>!x.done).sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1),dueN=open.filter(x=>x.due&&x.due<=t).length,
  dot=c=>`<span class="dot" style="background:var(${c});margin-top:6px"></span>`,
  card=(title,link,body)=>`<section><div class="head" style="margin:0 0 8px"><h2 style="margin:0">${title}</h2>${link?`<button class="x" data-act="nav" data-v="${link}">View all</button>`:''}</div>${body}</section>`,C={};
@@ -1658,8 +2389,9 @@ V.today=()=>{const t=TD(),hr=new Date().getHours(),g=greetPick(),T=secOn('tasks'
  C.weather=wxCard();
  C.shortcuts=shortCard();
  C.sounds=sndCard();
+ C.music=secOn('music')&&(muOnL()||muOnN())?muHomeCard():'';C.musug=secOn('music')&&(muOnL()||muOnN())?muSugCard():'';
  C.question=qBox();
- C.tasks=card(`Tasks · ${dueN} due`,'tasks',`<div class="row" style="margin:0 0 8px"><input id="tt" placeholder="Add a task" aria-label="Add a task"><button class="b tick" data-act="addT" aria-label="Add task" title="Add task">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div>${open.slice(0,6).map(taskRow).join('')||'<p class="empty">No open tasks.</p>'}${open.length>6?`<p class="meta" style="margin:8px 0 0">+${open.length-6} more</p>`:''}`);
+ C.tasks=card(`Tasks · ${dueN} due`,'tasks',`<div class="row htadd" style="margin:0 0 8px"><input id="tt" placeholder="Add a task" aria-label="Add a task">${userLists().length?htListSel('tl',htDefList(),'class="htlsel" title="List for the new task"'):''}<button class="b tick" data-act="addT" aria-label="Add task" title="Add task">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div>${open.slice(0,6).map(taskRow).join('')||'<p class="empty">No open tasks.</p>'}${open.length>6?`<p class="meta" style="margin:8px 0 0">+${open.length-6} more</p>`:''}`);
  const hs=habits();
  C.habits=card('Habits today','habits',chainStrip(t,1)+hs.map(x=>habitItem(x,t)).join('')||'<p class="empty">No habits yet. Add one in Habits.</p>');
  // tasks have their own Home card, so Coming up lists them only when that card is hidden (no duplicates)
@@ -1676,6 +2408,7 @@ V.today=()=>{const t=TD(),hr=new Date().getHours(),g=greetPick(),T=secOn('tasks'
  // Collection items being read, watched or played, as small covers.
  const ip=colKeys().map(colRead).filter(x=>x.status==='doing').sort((a,b)=>(b.started||'').localeCompare(a.started||'')||alpha(a.title,b.title));
  C.collections=`<section><div class="head" style="margin:0 0 8px"><h2 style="margin:0">In progress</h2><span class="row" style="margin:0;gap:6px"><button class="cx rbtn ${ipAdd?'on':''}" data-act="ipAddT" aria-label="Add something you’re reading, watching or playing" title="Add to In progress">${lineIco(ipAdd?'M6 6l12 12M18 6L6 18':'M12 5v14M5 12h14')}</button><button class="x" data-act="col:inprog">View all</button></span></div>${ipAdd?ipFinder():''}${ip.length?`<div class="minis">${ip.slice(0,8).map(colMini).join('')}</div>${ip.length>8?`<p class="meta" style="margin:8px 0 0">+${ip.length-8} more</p>`:''}`:colSuggest()}${colGoalMini()}</section>`;
+ if(secOn('music'))(CFG.muCards||[]).forEach(c=>{C['mc:'+c.id]=mcCard(c)});
  (CFG.colCards||[]).forEach(c=>{const its=ccItems(c),n=+c.limit||8;C['cc:'+c.id]=`<section><div class="head" style="margin:0 0 8px"><h2 style="margin:0" data-notr>${esc(ccTitle(c))}</h2><button class="x" data-act="ccView" data-id="${esc(c.id)}">View all</button></div>${its.length?`<div class="minis">${its.slice(0,n).map(colMini).join('')}</div>${its.length>n?`<p class="meta" style="margin:8px 0 0">+${its.length-n} more</p>`:''}`:'<p class="empty">Nothing here yet.</p>'}</section>`});
  (CFG.taskCards||[]).forEach(c=>{const its=tcItems(c),n=+c.limit||6,l=getList(c.list||'all'),sv=curList;curList=c.list;
   const add=c.add!==false&&c.list!=='completed'?`<div class="row" style="margin:0 0 8px"><input data-tca="${esc(c.id)}" placeholder="Add a task" aria-label="Add a task to ${esc(l.name)}"><button class="b tick" data-act="tcAdd" data-id="${esc(c.id)}" aria-label="Add task" title="Add task">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div>`:'';
@@ -1685,17 +2418,31 @@ V.today=()=>{const t=TD(),hr=new Date().getHours(),g=greetPick(),T=secOn('tasks'
  C.timers=tmCard();
  C.meditate=(()=>{const busy=MT.run||MT.left<MT.dur,dm=Math.round(MT.dur/60),ws=weekStart(t);return `<section class="medcard"><div class="head" style="margin:0 0 8px"><h2 style="margin:0">Meditation</h2><button class="x" data-act="goSub" data-v="health" data-sub="meditation">View all</button></div><div class="medstats"><div><b>${medFmt(medTotal(t))}</b><span class="meta">today</span></div><div><b>${medStreak()}</b><span class="meta">day streak</span></div><div><b>${medFmt(medDays().filter(d=>d>=ws).reduce((a,d)=>a+medTotal(d),0))}</b><span class="meta">this week</span></div></div>${busy?`<div class="row" style="margin:10px 0 0"><button class="b medgo" data-act="medFsOpen">${lineIco('M8 5.5v13l10.5-6.5z')}${MT.run?'Back to session':'Resume'} · ${mClock(MT.left)}</button></div>`:`<p class="meta tmlab0 medlab0">Length · minutes</p><div class="medpick">${[3,5,10,15,20,30].map(m=>`<button data-act="medDur" data-val="${m}" class="${dm===m?'on':''}" aria-pressed="${dm===m}">${m}</button>`).join('')}</div><button class="b medgo" data-act="medFsStart">${lineIco('M8 5.5v13l10.5-6.5z')}Start ${dm} min</button>`}</section>`})();
  C.otd=onThisDay()||'<section><h2>On this day</h2><p class="empty">Nothing written 1 month, 6 months or 1 year ago today yet. Keep journaling and memories show up here.</p></section>';
+ // RetroAchievements: totals from the games in Games, and the ones played most recently with their progress
+ C.ra=(()=>{const gs=colKeys().map(colRead).filter(x=>x.type==='game'&&x.raId),on=raOn();
+  const head=`<div class="head" style="margin:0 0 8px"><h2 class="h2i" style="margin:0">${uiIco('trophy','🏆')}RetroAchievements</h2>${on?`<button class="cx rbtn${raBusy?' spin':''}" data-act="raSync" aria-label="Sync with RetroAchievements" title="${raBusy?'Syncing…':'Sync now'}" ${raBusy?'disabled':''}>${lineIco('M4 12a8 8 0 0 1 14-5.3M20 4v5h-5M20 12a8 8 0 0 1-14 5.3M4 20v-5h5')}</button>`:''}</div>`;
+  if(!gs.length)return `<section>${head}<p class="empty">${on?'No games with achievements yet. Play something with RetroAchievements and sync.':'Connect your RetroAchievements account to see your progress here.'}</p>${on?'':'<button class="g" data-act="raConnect">Connect RetroAchievements</button>'}</section>`;
+  const got=gs.reduce((a,x)=>a+x.raGot,0),aw=r=>gs.filter(x=>r.test(x.raAward)).length,rec=[...gs].sort((a,b)=>(b.raPlayed||'').localeCompare(a.raPlayed||'')).slice(0,4);
+  return `<section>${head}<div class="rastats"><div><b>${got}</b><span class="meta">Achievements</span></div><div><b>${gs.length}</b><span class="meta">Games</span></div><div><b>${aw(/mastered|completed/)}</b><span class="meta">Mastered</span></div><div><b>${aw(/beaten/)}</b><span class="meta">Beaten</span></div></div>
+<div class="ralist">${rec.map(x=>{const pc=x.raTotal?Math.round(x.raGot/x.raTotal*100):0,al=raAwardLabel(x.raAward);return `<button class="rarow" data-act="col:open" data-k="${esc(x.k)}" data-colk="${esc(x.k)}"><span class="racov">${cimg(x)}</span><span class="ratx"><b data-notr>${esc(x.title)}</b><span class="rabar"><i style="width:${pc}%"></i></span><span class="meta">${x.raGot} of ${x.raTotal} · ${pc}%${al?` · <span class="raaw">${al}</span>`:''}${x.raPlayed?` · ${fmt(x.raPlayed.slice(0,10))}`:''}</span></span></button>`}).join('')}</div></section>`})();
+ C.wiki=(()=>{const d=new Date().toISOString().slice(0,10);if(!WPF||WPF.d!==d||WPF.host!==wikiHost())setTimeout(wikiFeed,0);if(wikiOn()&&WP.lists===null&&!WP.busy&&wkApp())setTimeout(wikiLoad,0);
+  const ps=wikiPicks(),lab={tfa:'Featured today',trend:'Most read today',saved:'From your Saved'};
+  return `<section><div class="head" style="margin:0 0 8px"><h2 class="h2i" style="margin:0">${uiIco('book-open','📖')}Wikipedia to read</h2><button class="cx rbtn" data-act="wkMore" aria-label="Other suggestions" title="Other suggestions">${lineIco('M4 12a8 8 0 0 1 14-5.3M20 4v5h-5M20 12a8 8 0 0 1-14 5.3M4 20v-5h5')}</button></div>
+${ps.length?`<div class="wkhome">${ps.map(p=>{const s=WP.sum[p.project+'|'+p.title]||{};return `<button class="wkhrow" data-act="wkHome" data-val="${esc(p.project+'|'+p.title)}"><span class="wkhimg">${s.img?`<img src="${esc(s.img)}" alt="" loading="lazy">`:uiIco('article','📄')}</span><span class="wkhtx"><span class="wkhk ${p.kind}">${lab[p.kind]}</span><b data-notr>${esc(p.title)}</b>${s.desc?`<span class="meta" data-notr>${esc(s.desc)}</span>`:''}</span></button>`}).join('')}</div>`:`<p class="empty">${WPF&&WPF.err?'Wikipedia couldn’t be reached.':'Loading today’s articles…'}</p>`}</section>`})();
+ C.wikisearch=`<section><div class="head" style="margin:0 0 8px"><h2 class="h2i" style="margin:0">${uiIco('magnifying-glass','🔎')}Search Wikipedia</h2>${HWS.res&&HWS.res.length?'<button class="x" data-act="hwsAll">All results</button>':''}</div>
+<div class="row" style="margin:0;gap:6px"><span class="sbox" style="flex:1;margin:0"><input id="hwks" value="${esc(HWS.q)}" placeholder="An article, or es:título" aria-label="Search Wikipedia">${HWS.q?`<button class="sclr" data-act="hwsClear" aria-label="Clear" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span><button class="g" data-act="hwsGo" ${HWS.busy?'disabled':''}>${HWS.busy?'…':'Search'}</button></div>
+${HWS.err?`<p class="meta mirerr">${esc(HWS.err)}</p>`:HWS.res?(HWS.res.length?`<div class="wkhome" style="margin-top:8px">${HWS.res.map(p=>{const s=WP.sum[p.project+'|'+p.title]||{};return `<button class="wkhrow" data-act="wkHome" data-val="${esc(p.project+'|'+p.title)}"><span class="wkhimg">${s.img?`<img src="${esc(s.img)}" alt="" loading="lazy">`:uiIco('article','📄')}</span><span class="wkhtx"><b data-notr>${esc(p.title)}</b>${s.desc||s.ext?`<span class="meta" data-notr>${esc(s.desc||s.ext)}</span>`:''}</span></button>`}).join('')}</div>`:`<p class="empty" style="margin-top:8px">Nothing on Wikipedia matches “${esc(HWS.q)}”.</p>`):''}</section>`;
  C.readlater=(()=>{const l=stRead('links').filter(x=>x.later);return `<section><div class="head" style="margin:0 0 8px"><h2 class="h2i" style="margin:0">${uiIco('bookmark-simple','🔖')}Read later <span class="meta">${l.length}</span></h2>${l.length?`<button class="x" data-act="goSub" data-v="files" data-sub="links" data-later="1">View all</button>`:''}</div>${l.length?l.slice(0,5).map(x=>`<div class="rlrow">${stFavicon(x)}<button class="rlt" data-act="stOpen" data-val="${esc(x.url)}" title="${esc(x.url)}"><b data-notr>${esc(x.title)}</b><span class="meta" data-notr>${esc(host(x.url))}</span></button><button class="cx rbtn" data-act="rlDone" data-val="${esc(x.url)}" aria-label="Mark as read" title="Mark as read">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div>`).join(''):'<p class="empty">Nothing to read. Right-click a link in Storage and choose Read later.</p>'}</section>`})();
  C.body=(()=>{const l=bodyRead(),td2=l.find(x=>x.d===t)||{},last=k=>[...l].reverse().find(x=>x[k]!=null);return `<section><div class="head" style="margin:0 0 8px"><h2 style="margin:0">Body</h2><button class="x" data-act="goSub" data-v="health" data-sub="body">Log</button></div><div class="bodymini">${BODYF.map(([k,lab,u,col])=>{const x=last(k),vals=l.slice(-14).map(y=>y[k]!=null?y[k]:null);return `<div style="--bc:${col}"><span class="meta">${lab}${td2[k]!=null?' · today':''}</span><b>${x?+x[k].toFixed(1):'–'} <small>${u}</small></b>${vals.filter(v=>v!=null).length>1?spark(vals,col,120,28):''}</div>`}).join('')}</div></section>`})();
  C.week=card('This week','insights',`<div class="hs" style="margin-top:0">${mv.map(m=>`<span class="hd" ${m?`style="background:var(${MOOD[m-1][1]})"`:''}></span>`).join('')}</div><div class="stats"><div><b>${mm.length?(mm.reduce((a,b)=>a+b,0)/mm.length).toFixed(1):'–'}</b><span class="meta">Avg mood</span></div><div><b>${st}</b><span class="meta">Journal streak</span></div><div><b>${AT.filter(x=>x.done&&x.doneOn>=wk).length}</b><span class="meta">Tasks done</span></div><div><b>${Math.max(0,...hs.map(x=>hStats(x).streak))}</b><span class="meta">Best habit streak</span></div></div>`);
- const avail=id=>(!homeSec(id)||secOn(homeSec(id)))&&(id!=='question'||CFG.prompts),
+ const avail=id=>(!homeSec(id)||secOn(homeSec(id)))&&(id!=='question'||CFG.prompts)&&(id!=='ra'||raOn()||colKeys().some(k=>/\nra_id:/.test(FS[k]))),// the RetroAchievements card shows once it's connected
   shown=homeList().filter(id=>avail(id)&&!homeOff().includes(id)),
   hidden=homeList().filter(id=>avail(id)&&homeOff().includes(id)),lab=id=>homeDefs().find(x=>x[0]===id)[1],
   wrap=id=>C[id].replace(/^<section([^>]*)>/,(m,a)=>`<section${hcAttrs(a,id)} data-dnd="home" data-id="${id}">`+(homeEdit?`<div class="hbar"><span class="hbgrip" title="Drag to move" aria-label="Drag to move">⠿</span><span class="hbbtns"><button class="hbb hccol" data-act="hcColor" data-id="${esc(id)}" title="Card color" aria-label="Card color"><span class="dot" style="background:${hcColor(id)}"></span></button>${id.startsWith('cc:')||id.startsWith('tc:')?`<button class="hbb" data-act="${id[0]}cEdit" data-id="${esc(id.slice(3))}" title="Edit card" aria-label="Edit card">${lineIco('M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4')}</button>`:''}<button class="hbb" data-act="tgl" data-g="home" data-id="${id}" title="Hide card" aria-label="Hide card">${lineIco('M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.6 3.4M6.6 6.6C3.6 8.4 2 12 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2')}</button></span></div>`:''));
- return `<div class="head" style="margin:0 0 4px;align-items:flex-start"><div><h1 data-notr>${esc(g)}</h1><p class="sub">${fmt(t,{weekday:'long',month:'long',day:'numeric'})}</p></div><span class="row" style="margin:0;gap:8px">${availW()>=700?`<div class="moods seg hlay" role="group" aria-label="Home layout">${[['columns','Columns','M4 4h7v16H4zM13 4h7v16h-7z','Cards in columns'],['board','Board','M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z','Put cards, notes and images anywhere']].map(([v,l,ic,tt])=>{const on=(boardMode()?'board':'columns')===v;return `<button data-act="homeLayout" data-val="${v}" class="${on?'on':''}" aria-pressed="${on}" title="${tt}">${lineIco(ic)}${l}</button>`}).join('')}</div>`:''}<button class="circ${homeEdit?' on':''}" data-act="homeEdit" aria-pressed="${homeEdit}" aria-label="${homeEdit?'Done':'Customize Home'}" title="${homeEdit?'Done':'Customize Home'}">${homeEdit?lineIco('M5 12.5l4.5 4.5L19 7'):lineIco('M4 7h9M19 7h1M4 17h1M11 17h9M14 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M5 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0')}</button></span></div>
-${searchBar()}${hq.trim()?`<div id="hres" class="hres">${homeResults()}</div>`:`${hpBar()}${homeEdit?`<section class="hcust" aria-label="Customize Home"><div class="hctool"><span class="hcgrp">${secOn('tasks')?`<button class="g hcb" data-act="tcNew" title="A card that shows a task list, with your own filters">${lineIco('M12 5v14M5 12h14')}Task list card</button>`:''}${secOn('collections')?`<button class="g hcb" data-act="ccNew" title="A card that shows collection items, with your own filters">${lineIco('M12 5v14M5 12h14')}Collection card</button>`:''}</span><span class="hcgrp"><button class="g hcb" data-act="homeReset" title="Card order, columns, colors${boardMode()?', positions, sizes and zoom':''} go back to the default">${lineIco('M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4')}Reset ${boardMode()?'board':'Home'}</button>${shown.length?`<button class="g hcb" data-act="homeHideAll" title="Hide every card on this page">${lineIco('M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.6 3.4M6.6 6.6C3.6 8.4 2 12 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2')}Hide all cards</button>`:''}</span></div>
+ return `<div class="head" style="margin:0 0 4px;align-items:flex-start"><div><h1 class="hclock" data-notr>${clock()}</h1><p class="sub">${fmt(t,{weekday:'long',month:'long',day:'numeric'})}</p></div><span class="row" style="margin:0;gap:8px">${availW()>=700&&homeViews()==='both'?`<div class="moods seg hlay" role="group" aria-label="Home layout">${[['columns','Columns','M4 4h7v16H4zM13 4h7v16h-7z','Cards in columns'],['board','Board','M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z','Put cards, notes and images anywhere']].map(([v,l,ic,tt])=>{const on=(boardMode()?'board':'columns')===v;return `<button data-act="homeLayout" data-val="${v}" class="${on?'on':''}" aria-pressed="${on}" title="${tt}">${lineIco(ic)}${l}</button>`}).join('')}</div>`:''}<button class="circ${homeEdit?' on':''}" data-act="homeEdit" aria-pressed="${homeEdit}" aria-label="${homeEdit?'Done':'Customize Home'}" title="${homeEdit?'Done':'Customize Home'}">${homeEdit?lineIco('M5 12.5l4.5 4.5L19 7'):lineIco('M4 7h9M19 7h1M4 17h1M11 17h9M14 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M5 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0')}</button></span></div>
+${searchBar()}${hq.trim()?`<div id="hres" class="hres">${homeResults()}</div>`:`${hpBar()}${homeEdit?`<section class="hcust" aria-label="Customize Home"><div class="hctool"><span class="hcgrp">${secOn('tasks')?`<button class="g hcb" data-act="tcNew" title="A card that shows a task list, with your own filters">${lineIco('M12 5v14M5 12h14')}Task list card</button>`:''}${secOn('collections')?`<button class="g hcb" data-act="ccNew" title="A card that shows collection items, with your own filters">${lineIco('M12 5v14M5 12h14')}Collection card</button>`:''}${secOn('music')?`<button class="g hcb" data-act="mxNew" title="A card with your favorite artists, albums or playlists">${lineIco('M12 5v14M5 12h14')}Music card</button>`:''}</span><span class="hcgrp"><button class="g hcb" data-act="homeReset" title="Card order, columns, colors${boardMode()?', positions, sizes and zoom':''} go back to the default">${lineIco('M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4')}Reset ${boardMode()?'board':'Home'}</button>${shown.length?`<button class="g hcb" data-act="homeHideAll" title="Hide every card on this page">${lineIco('M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.6 3.4M6.6 6.6C3.6 8.4 2 12 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2')}Hide all cards</button>`:''}</span></div>
 ${!boardMode()?`<div class="hcfix"><div class="swrow hccols"><span>Columns</span>${seg('homeCols',[['auto','Auto'],[2,'2'],[3,'3'],[4,'4']],homeColsCfg())}</div>${swRow('Keep cards in the column you put them','homeFixed',!!CFG.homeFixed)}</div>`:''}
-${hidden.length?`<p class="hclab">Hidden cards <span class="meta">· click one to bring it back</span></p><div class="hchid">${[...hidden].sort((x,y)=>{const n=id=>(i18nText(lab(id))||lab(id)).replace(/^[^\p{L}\p{N}]+/u,'');return n(x).localeCompare(n(y),CFG.lang==='es'?'es':'en',{sensitivity:'base'})}).map(id=>`<button data-act="tgl" data-g="home" data-id="${id}" title="Show ${esc(lab(id))}" style="--hc:${hcCol(id)}"><span class="hchico">${hcIco(id)}</span>${lab(id)}<span class="hchadd">${lineIco('M12 5v14M5 12h14')}</span></button>`).join('')}${hidden.length>1?`<button class="hshowall" data-act="homeShowAll">Show all</button>`:''}</div>`:`<p class="meta hclab">Every card is on this page.</p>`}</section>${tcEd||ccEd?ccPanel():''}`:''}
+${hidden.length?`<p class="hclab">Hidden cards <span class="meta">· click one to bring it back</span></p><div class="hchid">${[...hidden].sort((x,y)=>{const n=id=>(i18nText(lab(id))||lab(id)).replace(/^[^\p{L}\p{N}]+/u,'');return n(x).localeCompare(n(y),CFG.lang==='es'?'es':'en',{sensitivity:'base'})}).map(id=>`<button data-act="tgl" data-g="home" data-id="${id}" title="Show ${esc(lab(id))}" style="--hc:${hcCol(id)}"><span class="hchico">${hcIco(id)}</span>${lab(id)}<span class="hchadd">${lineIco('M12 5v14M5 12h14')}</span></button>`).join('')}${hidden.length>1?`<button class="hshowall" data-act="homeShowAll">Show all</button>`:''}</div>`:`<p class="meta hclab">Every card is on this page.</p>`}</section>${tcEd||ccEd||mcEd?ccPanel():''}`:''}
 ${!homeEdit&&focusHides()?`<div class="fmfocus">${wrap('focus')}<p class="meta fmhint">Focus mode is on. The other cards come back when your focus tasks are done.</p></div>`:(boardMode()?hbView(shown,wrap):`<div class="hgrid">${shown.map(wrap).join('')||'<p class="empty">All cards are hidden. Click Customize to bring some back.</p>'}</div>`)}`}`};
 /* Notes: "cards" shows a grid of notes; "panel" shows a vertical list with the open note beside it.
    Either can be sorted by date created (newest first) or alphabetically by title. */
@@ -1712,7 +2459,8 @@ function archiveNote(k){const base=k.replace(/^[^/]+\//,'').slice(0,-3),dir=isAr
 const isTplKey=k=>k.startsWith('templates/');
 const tplName=k=>k.slice(10,-3);
 // Notes without a first line show their creation time, like Obsidian's default note names ("2026-10-20 00.52").
-const noteTitle=k=>{if(isJE(k)&&FS[k]){const e=jeRead(k),h=(e.body.match(/^#\s+(.+)$/m)||[])[1];return h||`Journal · ${fmt(e.date)}${e.time?' '+e.time:''}`}const l=noteLines(k)[0];if(l)return l.replace(/^#+\s*/,'');const m=k.match(/(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})/);return m?`${m[1]} ${m[2]}.${m[3]}`:k.replace(/^[^/]+\//,'').slice(0,-3).replace(/ \d{4}-\d{2}-\d{2}( \d+)?$/,'')};
+const noteTitle=k=>{if(isExtK(k)){const l=FS[k]&&noteLines(k)[0];return l&&/^#\s/.test(l)?l.replace(/^#+\s*/,''):k.split('/').pop().slice(0,-3)}/* a note folder's file: its heading, else its file name */
+ if(isJE(k)&&FS[k]){const e=jeRead(k),h=(e.body.match(/^#\s+(.+)$/m)||[])[1];return h||`Journal · ${fmt(e.date)}${e.time?' '+e.time:''}`}const l=noteLines(k)[0];if(l)return l.replace(/^#+\s*/,'');const m=k.match(/(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})/);return m?`${m[1]} ${m[2]}.${m[3]}`:k.replace(/^[^/]+\//,'').slice(0,-3).replace(/ \d{4}-\d{2}-\d{2}( \d+)?$/,'')};
 // The created property, else a date in the file name.
 const noteDate=k=>{const c=FS[k]&&readNote(FS[k]).fm.created;if(/^\d{4}-\d{2}-\d{2}/.test(c||''))return String(c).slice(0,10);return (k.match(/(\d{4}-\d{2}-\d{2})/)||[])[1]||''};
 const byDate=ks=>ks.slice().sort((a,b)=>noteDate(b).localeCompare(noteDate(a))||alpha(noteTitle(a),noteTitle(b)));
@@ -1733,7 +2481,9 @@ const catFiles=sc=>sc==='journal'?keys('journal/'):keys('notes/');
 const catBase=(c,sc)=>{const f=String(c).toLowerCase();return catList(sc).find(b=>b.name.toLowerCase()===f)};
 const catIco=(c,sc)=>{const b=catBase(c,sc);return symbols()?sym(b&&b.sym||'folder'):esc(b&&b.emoji||'📁')};
 // All categories: the saved ones plus any used in notes, with the notes in each.
-const allCats=(sc='notes')=>{const ix=sc==='journal'?propIndexOf(keys('journal/'),'categories'):propIndex('categories');for(const b of catList(sc))if(!ix.has(b.name.toLowerCase()))ix.set(b.name.toLowerCase(),{name:b.name,keys:[]});return ix};
+const allCats=(sc='notes')=>{const ix=sc==='journal'?propIndexOf(keys('journal/'),'categories'):propIndex('categories');
+ if(sc==='notes')for(const d of extDirs()){const ks=keys(EXTP+d.id+'/');if(!ks.length)continue;const id=d.name.toLowerCase(),e=ix.get(id)||{name:d.name,keys:[]};e.keys=[...new Set([...e.keys,...ks])];ix.set(id,e)}/* each note folder is a category */
+for(const b of catList(sc))if(!ix.has(b.name.toLowerCase()))ix.set(b.name.toLowerCase(),{name:b.name,keys:[]});return ix};
 // Renames (to) or removes (to null) a category in every note and template.
 function catRewrite(from,to,sc='notes'){const f=from.toLowerCase();for(const k of sc==='journal'?keys('journal/'):[...keys('notes/'),...keys('templates/')]){const n=readNote(FS[k]),c=n.fm.categories;
  if(!Array.isArray(c)||!c.some(x=>x.toLowerCase()===f))continue;n.fm.categories=to?[...new Set(c.map(x=>x.toLowerCase()===f?to:x))]:c.filter(x=>x.toLowerCase()!==f);FS[k]=writeNote(n)}ND=null}
@@ -1756,7 +2506,7 @@ function propIndexOf(ks,p){const m=new Map();for(const k of ks)for(const c of re
 function propIndex(p){const m=new Map();for(const k of keys('notes/'))for(const c of readNote(FS[k]).fm[p]||[]){const id=c.toLowerCase();if(!m.has(id))m.set(id,{name:c,keys:[]});m.get(id).keys.push(k)}return m}
 // Notes views, shown as small tiles in the same style as the section cards: [id, label, symbol, emoji, color, count].
 const nmodes=()=>[['notes','Notes','note','📝','#d4a43a',keys('notes/').length],['categories','Categories','squares-four','🗂️','#6f7fb0',allCats().size],
- ['tags','Tags','tag','🏷️','#5fa57f',propIndex('tags').size],['templates','Templates','copy','📋','#9a7fd0',keys('templates/').length],['archive','Archived','archive','📦','#7a8794',keys('archive/').length],['trash','Trash','trash','🗑️','#a07870',keys('trash/').length]];
+ ['tags','Tags','tag','🏷️','#5fa57f',propIndex('tags').size],['templates','Templates','copy','📋','#9a7fd0',keys('templates/').length],['archive','Archived','archive','📦','#7a8794',keys('archive/').length],['trash','Trash','trash','🗑️','#a07870',trashKeys('notes').length]];
 // Tile bar used by Notes, Journal and Collections. items: [id, label, symbol, emoji, color, count]; act is the click action;
 // with dnd, tiles other than "all" can be dragged to reorder (drag group dnd).
 const tileBar=(act,cur,items,dnd)=>`<div class="ntabs" role="tablist">${items.map(([v,t,ic,em,c,n])=>`<button class="ntab ${cur===v?'on':''}" role="tab" aria-selected="${cur===v}" data-act="${act}" data-val="${v}" style="--tc:${vivid(c)}"${dnd&&v!=='all'?` data-dnd="${dnd}" data-id="${v}" title="Drag to reorder"`:''}><span class="nti">${symbols()?sym(ic):em}</span><span class="ntl">${t}</span>${n===''||n==null?'':`<span class="ntc">${n}</span>`}</button>`).join('')}</div>`;
@@ -1958,7 +2708,7 @@ const lockCheck=async pw=>!!(CFG.lock&&pw&&await lockHash(pw,CFG.lock.salt)===CF
 const lockOn=()=>!!(ACCT||(CFG.lock&&CFG.lock.hash)),lockIdleMin=()=>ACCT?+CFG.accIdle||0:+((CFG.lock||{}).idle)||0;
 /* Account actions. The first unlock decrypts every file into FS (accLoad); later unlocks (after Lock now or idle) only
    check the password, since the data key is still in memory. */
-let lockRec=false,ACCUI=null,ACCRK='',accBusy=false,accEncOn=true,accViaRec=false;
+let lockRec=false,ACCUI=null,ACCRK='',accBusy=false,accEncOn=true,accViaRec=false,accPwOn=false;
 async function accLoad(raw){const plain={},bad=[],r2={};DISKK={};NHK=null;
  for(const dk in raw){const r=raw[dk];let k=dk,t=r;
   if(isEncT(r)){try{t=await decText(r)}catch(e){bad.push(dk);continue}if(dk.startsWith('enc/')){const i=t.indexOf('\n');k=t.slice(0,i);t=t.slice(i+1)}}
@@ -1970,7 +2720,7 @@ async function accLoad(raw){const plain={},bad=[],r2={};DISKK={};NHK=null;
 async function accUnlock(secret,rec){const k=await accKey(secret,rec);if(!k)return false;
  if(!ACCREADY){DKRAW=k;DK=await aesKey(k);await accLoad(BOOTRAW);accAfterLoad()}return true}
 // What startup does with the files, run again once they're decrypted.
-function accAfterLoad(){cloudSoon(1500);if(ACCT&&!ACCT.kid&&DKRAW)keyId().then(k=>{ACCT.kid=k;FS[ACCK]=accText(ACCT);save()});try{trashPurge()}catch(e){}try{if(CFG.prompts){const u=allQ().find(x=>!x.a.length);if(u)curQ=u.q}}catch(e){}if(NEEDW.size)save();setTimeout(()=>{try{bkAuto()}catch(e){}},2000)}
+function accAfterLoad(){cloudSoon(1500);extRefresh().catch(()=>{});if(ACCT&&!ACCT.kid&&DKRAW)keyId().then(k=>{ACCT.kid=k;FS[ACCK]=accText(ACCT);save()});try{trashPurge()}catch(e){}try{if(CFG.prompts){const u=allQ().find(x=>!x.a.length);if(u)curQ=u.q}}catch(e){}if(NEEDW.size)save();setTimeout(()=>{try{bkAuto()}catch(e){}},2000)}
 // Rewrites every attachment (and the automatic backups) in the form the account asks for: encrypted or plain.
 async function accConvertExtra(on){let n=0;
  const names=TAURI?await TAURI.invoke('list_attachments'):[...new Set(Object.values(FS).flatMap(t=>[...String(t).matchAll(/attachments\/([^)\s"'<>]+)/g)].map(m=>decodeURIComponent(m[1]))))];
@@ -1993,7 +2743,7 @@ function usersInit(){if(!USERS.length)USERS=[{id:'main',name:uBest(),dir:TAURI?B
 // A first user still called the placeholder "Me" takes the account's name as soon as there is one.
 function uAutoName(){const m=USERS.find(x=>x.main),b=uBest();if(m&&m.name==='Me'&&b!=='Me'){m.name=b;userSave()}}
 // Data of the user's own (anything beyond the templates and question list every new space starts with).
-const hasOwnData=()=>Object.keys(FS).some(k=>k!==ACCK&&!k.startsWith('templates/')&&k!=='questions.md');
+const hasOwnData=()=>Object.keys(FS).some(k=>k!==ACCK&&!isExtK(k)&&!k.startsWith('templates/')&&k!=='questions.md');
 // Adds a user with their own (empty) folder and returns their id, or '' with a toast when it can't.
 function userCreate(nm,dirPick){const dir=TAURI?(dirPick||userDefDir(nm)):'';usersInit();
  if(TAURI&&USERS.some(u=>u.dir===dir)){toast('That folder already belongs to a user');return ''}if(TAURI&&dir===BOOT.dir){toast('Pick a different folder');return ''}
@@ -2098,9 +2848,11 @@ ${UADD?`<div class="accpanel">${L('Name')}<input id="uname" value="${esc(UADD.na
 ${USERS.length>1?swRow('Ask who’s using Prodify when it opens','u:ask',store.get('prodify.ask')!=='0'):''}</section>`};
 // When the space already has data, creating an account asks: lock this data, or start fresh as a separate user.
 let accFresh=false,accNameDraft='';
-const accChoice=(fresh,act,cloud)=>`<p class="meta" style="margin:8px 0 6px">This ${TAURI?'folder':'browser'} already has notes and files.</p><div class="onbacc accchoice" role="radiogroup" aria-label="What happens to what’s here">
-<button class="onbopt ${fresh?'':'on'}" role="radio" aria-checked="${!fresh}" data-act="${act}" data-val="0"><span class="onboptico">${lineIco('M8 7l4-4 4 4M12 3v12M5 13v6h14v-6')}</span><span class="onbopttx"><b>Merge them into the account</b><span class="meta">The notes, tasks and files already here become the account’s${cloud?' and sync to your other devices':''}.</span></span><span class="onbradio"></span></button>
-<button class="onbopt ${fresh?'on':''}" role="radio" aria-checked="${fresh}" data-act="${act}" data-val="1"><span class="onboptico">${lineIco('M12 5v14M5 12h14')}</span><span class="onbopttx"><b>Keep them separate</b><span class="meta">The account starts empty, as a new user with its own ${TAURI?'folder':'storage'}. What’s here stays as it is, as its own user.</span></span><span class="onbradio"></span></button></div>`;
+/* What happens to what's already here when an account is set up: 0 merge it in, 1 keep it as its own user (the account
+   starts in a new, empty space), 2 delete it (cloud only: this device then starts from the cloud). */
+const accChoice=(m,act,cloud)=>{m=cloud?+m||0:(+m===1?1:0);return `<p class="meta" style="margin:8px 0 6px">This ${TAURI?'folder':'browser'} already has notes and files.</p><div class="onbacc accchoice" role="radiogroup" aria-label="What happens to what’s here">
+<button class="onbopt ${m===0?'on':''}" role="radio" aria-checked="${m===0}" data-act="${act}" data-val="0"><span class="onboptico">${lineIco('M8 7l4-4 4 4M12 3v12M5 13v6h14v-6')}</span><span class="onbopttx"><b>Merge them into the account</b><span class="meta">The notes, tasks and files already here become the account’s${cloud?' and sync to your other devices':''}.</span></span><span class="onbradio"></span></button>
+<button class="onbopt ${m===1?'on':''}" role="radio" aria-checked="${m===1}" data-act="${act}" data-val="1"><span class="onboptico">${lineIco('M12 5v14M5 12h14')}</span><span class="onbopttx"><b>Keep them separate</b><span class="meta">The account starts empty, as a new user with its own ${TAURI?'folder':'storage'}. What’s here stays as it is, as its own user.</span></span><span class="onbradio"></span></button>${cloud?`<button class="onbopt ${m===2?'on':''}" role="radio" aria-checked="${m===2}" data-act="${act}" data-val="2"><span class="onboptico">${lineIco('M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3')}</span><span class="onbopttx"><b>Delete what’s here</b><span class="meta">The notes, tasks and files on this ${TAURI?'device':'browser'} are deleted, and it starts with what’s in the cloud account.</span></span><span class="onbradio"></span></button>`:''}</div>`};
 // Settings → Account: create a local account (optionally encrypted), or manage the one there is.
 const accField=(id,lab,ac,type)=>`${L(lab)}<input type="${type||'password'}" id="${id}" autocomplete="${ac}" aria-label="${esc(lab)}" ${accBusy?'disabled':''}>`;
 // Settings → Account: one account per user, local or Prodify Cloud. Without one, pick the kind; with notes already
@@ -2109,25 +2861,55 @@ let accKind=null;
 const ICLOUD='M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.1 9.3 4.5 4.5 0 0 0 7 18z',IDEVICE='M4 5h16v11H4zM9 20h6M12 16v4';
 const accKindCards=k=>`<div class="onbacc" role="radiogroup" aria-label="Account type">
 <button class="onbopt ${k==='local'?'on':''}" role="radio" aria-checked="${k==='local'}" data-act="accKind" data-val="local"><span class="onboptico">${lineIco(IDEVICE)}</span><span class="onbopttx"><b>Local account</b><span class="meta">Everything stays ${TAURI?'on your devices':'in this browser'}: no email, no server. Protect it with a password and encrypt it if you like.</span></span><span class="onbradio"></span></button>
-<button class="onbopt ${k==='cloud'?'on':''}" role="radio" aria-checked="${k==='cloud'}" data-act="accKind" data-val="cloud"><span class="onboptico">${lineIco(ICLOUD)}</span><span class="onbopttx"><b>Prodify Cloud account</b><span class="meta">Sign in with your email and sync across your devices. Everything is encrypted before it’s uploaded.</span></span><span class="onbradio"></span></button></div>`;
-const cloudPlans=m=>`<div class="cplans">${[['free','Free','100 MB'],['basic','Basic','5 GB'],['pro','Pro','50 GB']].map(([id,l,sz])=>`<div class="cplan ${m&&m.plan===id?'on':''}"><b>${l}</b><span>${sz}</span>${m&&m.plan===id?'<span class="meta">Your plan</span>':id==='free'?'<span class="meta">Included</span>':'<span class="meta">Coming soon</span>'}</div>`).join('')}</div>`;
+<button class="onbopt ${k==='cloud'?'on':''}" role="radio" aria-checked="${k==='cloud'}" data-act="accKind" data-val="cloud"><span class="onboptico">${lineIco(ICLOUD)}</span><span class="onbopttx"><b>Prodify Cloud account${cloudClosedTag()}</b><span class="meta">Sign in with your email and sync across your devices. Everything is encrypted before it’s uploaded.</span></span><span class="onbradio"></span></button></div>`;
+/* Plans (the server's GET /billing/catalog has the same prices). A paid plan is bought on the payment provider's page
+   (cloudBuy opens it in the browser); the new plan shows up on the next sync. Yearly is two months free. */
+const PLANS_UI=[['free','Free','1 GB',null],['plus','Plus','20 GB',{month:'€0.99',year:'€9.99'}],['pro','Pro','100 GB',{month:'€2.99',year:'€29.99'}]];
+let planPer='year';
+const cloudPlansOld=m=>`<div class="cplans">${[['free','Free','100 MB'],['basic','Basic','5 GB'],['pro','Pro','50 GB']].map(([id,l,sz])=>`<div class="cplan ${m&&(m.plan===id||(id==='basic'&&m.plan==='plus'))?'on':''}"><b>${l}</b><span>${sz}</span>${m&&m.plan===id?'<span class="meta">Your plan</span>':id==='free'?'<span class="meta">Included</span>':'<span class="meta">Coming soon</span>'}</div>`).join('')}</div>`;
+const cloudPlans=m=>{if(!PAY_ON)return cloudPlansOld(m);const cur=m?(m.plan==='basic'?'plus':m.plan):'',paid=cur&&cur!=='free',signed=!!m;
+ return `<div class="cplanbar"><span class="meta">${signed?'Plans':'Prodify Cloud plans'}</span>${seg('planPer',[['month','Monthly'],['year','Yearly · 2 months free']],planPer).replace(/data-act="set" data-s="planPer"/g,'data-act="planPer"')}</div>
+<div class="cplans">${PLANS_UI.map(([id,l,sz,pr])=>`<div class="cplan ${cur===id?'on':''}"><b>${l}</b><span>${sz}</span><span class="cprice">${pr?`${pr[planPer]}<em>/${planPer==='year'?'year':'month'}</em>`:'Free'}</span>${cur===id?`<span class="meta">Your plan${paid&&m.planUntil?` · renews ${fmt(new Date(m.planUntil).toISOString().slice(0,10))}`:''}</span>`:signed&&pr?`<button class="${cur==='free'||id==='pro'?'b':'g'} cbuy" data-act="planBuy" data-v="${id}_${planPer}">${cur==='pro'?'Switch':'Upgrade'}</button>`:`<span class="meta">${id==='free'?'Included':'Sign in to upgrade'}</span>`}</div>`).join('')}</div>
+${paid?`<div class="row" style="margin:8px 0 0"><button class="x" data-act="planManage">Manage subscription…</button></div>`:''}`};
+// Buying (a plan, or themes): the server makes a checkout on the payment provider and the browser opens it.
+async function cloudBuy(item){try{const r=await cloudJson('POST','/billing/checkout',{item});if(r.url){openLink(r.url);toast('Finish paying in your browser. Prodify updates on its own afterwards.');setTimeout(()=>cloudSoon(15000),100)}}
+ catch(e){toast(e.message||'Couldn’t open the checkout')}}
+
 const cloudServer=()=>`<details class="cadv"><summary class="meta">Server</summary><div class="row" style="margin:6px 0 0"><input id="cloudurl" value="${esc(cloudUrl())}" placeholder="https://prodify-cloud.example.workers.dev" autocomplete="off" spellcheck="false" aria-label="Server address"><button class="g" data-act="cloudUrlSave">Save</button></div></details>`;
 // Signing in to Prodify Cloud: email and password, or an emailed code; then the authenticator code if two-step is on.
-const cloudOutForm=(c,dis)=>`${!cloudUrl()?'<p class="meta">Prodify Cloud isn’t available in this version yet.</p>'+cloudServer()
- :CLOUDUI&&CLOUDUI.step==='code'?`<div class="accpanel"><p style="margin:0 0 6px">We sent a 6-digit code to <b data-notr>${esc(CLOUDUI.email)}</b>.</p>${CLOUDUI.dev?`<p class="meta" style="margin:0 0 6px">Test server: your code is <b data-notr>${esc(CLOUDUI.dev)}</b></p>`:''}<input id="cloudcode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" aria-label="Code"><div class="row"><button class="b" data-act="cloudVerify" ${dis}>Sign in</button><button class="g" data-act="cloudCancel">Back</button></div></div>`
+/* Whether Prodify Cloud takes new accounts (GET /status), asked once when a sign-in form shows. While it doesn't, the
+   forms say so: people with an account sign in as usual. */
+let CLOUDST=null;
+async function cloudStatus(){if(CLOUDST||!cloudUrl())return;CLOUDST={signups:true};try{const r=await fetch(cloudUrl()+'/status');if(r.ok)CLOUDST=await r.json()}catch(e){}
+ if(CLOUDST.signups===false){if(ONB)onbShow();else rerenderKeep()}}
+const cloudClosed=()=>{if(!CLOUDST)setTimeout(cloudStatus,0);return !!CLOUDST&&CLOUDST.signups===false};
+const cloudClosedNote=()=>cloudClosed()?`<p class="cloudclosed">${lineIco('M12 8v5M12 16h.01M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z')}<span><b>New Prodify Cloud accounts are paused for now</b> while we get it ready. If you already have an account, sign in as usual.</span></p>`:'';
+const cloudClosedTag=()=>cloudClosed()?' <span class="onbtag">New accounts paused</span>':'';
+// Encryption in a browser only works on a secure page (HTTPS, or localhost): a self-hosted server reached over plain
+// http:// can't be used from its web app, only from the desktop and phone apps.
+const CRYPTO_OK=!!(window.crypto&&crypto.subtle),NOCRYPTO='Signing in needs a secure page: open this web app over HTTPS (or use the Prodify app). Browsers only allow the encryption Prodify Cloud uses on HTTPS.';
+const cloudOutForm=(c,dis)=>`${!CRYPTO_OK?`<p class="meta mirerr" style="margin:0 0 10px">${NOCRYPTO}</p>`:''}${!cloudUrl()?'<p class="meta">Prodify Cloud isn’t available in this version yet.</p>'+cloudServer()
+ :CLOUDUI&&CLOUDUI.step==='code'?`<div class="accpanel"><p style="margin:0 0 6px">We sent a 6-digit code to <b data-notr>${esc(CLOUDUI.email)}</b>.</p>${CLOUDUI.dev?`<p class="meta" style="margin:0 0 6px">Test server: your code is <b data-notr>${esc(CLOUDUI.dev)}</b></p>`:''}${CLOUDUI.logged?'<p class="meta" style="margin:0 0 6px">This server doesn’t send email: its admin finds your code in the server log.</p>':''}<input id="cloudcode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" aria-label="Code"><div class="row"><button class="b" data-act="cloudVerify" ${dis}>Sign in</button><button class="g" data-act="cloudCancel">Back</button></div></div>`
  :CLOUDUI&&CLOUDUI.step==='mfa'?`<div class="accpanel"><p style="margin:0 0 6px">Type the 6-digit code from your authenticator app.</p><input id="cloudmfa" inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="123456" aria-label="Authenticator code"><p class="meta" style="margin:6px 0 0">Lost your phone? Type one of your backup codes instead.</p><div class="row"><button class="b" data-act="cloudMfa" ${dis}>Sign in</button><button class="g" data-act="cloudCancel">Back</button></div></div>`
- :`<div class="cloudin"><input id="cloudemail" type="email" value="${esc(c.email||'')}" placeholder="you@example.com" autocomplete="email" aria-label="Email"><input id="cloudpass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password"><div class="row" style="margin:0"><button class="b" data-act="cloudLogin" ${dis}>${cloudBusy?'Signing in…':'Sign in'}</button><button class="g" data-act="cloudStart" ${dis}>Email me a code</button></div></div><p class="meta" style="margin:6px 0 0">New, or forgot your password? Have a sign-in code emailed to you. Free includes 100 MB.</p>${cloudServer()}`}${cloudErr?`<p class="meta mirerr">${esc(cloudErr)}</p>`:''}`;
+ :`${cloudClosedNote()}<div class="cloudin"><input id="cloudemail" type="email" value="${esc(c.email||'')}" placeholder="you@example.com" autocomplete="email" aria-label="Email"><input id="cloudpass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password"><div class="row" style="margin:0"><button class="b" data-act="cloudLogin" ${dis}>${cloudBusy?'Signing in…':'Sign in'}</button><button class="g" data-act="cloudStart" ${dis}>Email me a code</button></div></div><p class="meta" style="margin:6px 0 0">${cloudClosed()?'Forgot your password? Have a sign-in code emailed to you.':'New, or forgot your password? Have a sign-in code emailed to you. Free includes 1 GB.'}</p>${cloudServer()}`}${cloudErr?`<p class="meta mirerr">${esc(cloudErr)}</p>`:''}`;
 const accSettings=()=>{const a=ACCT,dis=accBusy?'disabled':'',c=CFG.cloud||{},m=c.me,cdis=cloudBusy?'disabled':'',cl=cloudOn();
  if(ACCUI==='recovery')return `<section class="accsec"><h2>Your recovery key</h2><p class="meta" style="margin:0 0 10px">Write it down or keep it somewhere safe, away from this computer. If you forget your password, it’s the only way back in${a&&a.enc?': without either, nobody can open your encrypted data, not even you':''}. It isn’t shown again.</p>
 <p class="rkey" data-notr>${esc(ACCRK)}</p><div class="row"><button class="g" data-act="accCopyRk">${lineIco('M8 8h11v11H8zM5 16V5h11')}Copy</button><button class="b" data-act="accRkDone">I’ve saved it</button></div></section>`;
- if(!a&&!cl){const legacy=CFG.lock&&CFG.lock.hash,own=hasOwnData(),fresh=own&&accFresh,nm=`${L('Your name')}<input type="text" id="accname" value="${esc(accNameDraft)}" autocomplete="name" aria-label="Your name" ${dis}>`;
+ // A local account without a password is just your name (CFG.localAcct): nothing to unlock, nothing encrypted.
+ if(!a&&!cl&&CFG.localAcct&&!accKind){const nm=(CFG.name||'').trim()||'Me';return `<section class="accsec"><h2>Account</h2><div class="acchead"><span class="accav">${esc(nm[0].toUpperCase())}</span><div class="accwho"><b data-notr>${esc(nm)}</b><span class="meta"><span class="acckind">${lineIco(IDEVICE)}Local account</span> · no password</span></div></div>
+<div class="row accbtns"><button class="g" data-act="accAddPw">Add a password…</button><button class="g" data-act="accKind" data-val="cloud">Move to Prodify Cloud…</button><button class="x" data-act="accLocalDel">Remove account</button></div>
+<p class="meta" style="margin:10px 0 0">Prodify opens without asking for anything. Add a password to lock it, and to encrypt your data if you like.</p></section>`}
+ if(!a&&!cl){const legacy=CFG.lock&&CFG.lock.hash,own=hasOwnData(),cm=own?+accFresh||0:0,fresh=cm===1,nm=`${L('Your name')}<input type="text" id="accname" value="${esc(accNameDraft)}" autocomplete="name" aria-label="Your name" ${dis}>`;
   const freshGo=`${nm}<p class="meta" style="margin:8px 0 0">Prodify opens a new, empty space for this account. Your current notes and files stay as they are, as their own user. ${accKind==='cloud'?'You sign in or create the cloud account there.':'You choose the account’s password there.'}</p><div class="row" style="margin-top:12px"><button class="b" data-act="accFreshGo" ${dis}>Start fresh</button></div>`;
-  const body=accKind==='local'?`${own?accChoice(fresh,'accFreshSet'):''}${fresh?freshGo:`${nm}${accField('accpw','Password','new-password')}${accField('accpw2','Repeat the password','new-password')}
-<div class="swrow" style="margin-top:12px"><span>Encrypt my data <span class="meta">Notes, journal, tasks, photos and everything else are stored encrypted, so they can only be opened in Prodify with your password or recovery key.</span></span>${swBtn(accEncOn,'data-act="accEncTog"','Encrypt my data')}</div>
-<div class="row" style="margin-top:12px"><button class="b" data-act="accCreate" ${dis}>${accBusy?'Creating…':'Create account'}</button></div>`}`
-   :accKind==='cloud'?`${own?accChoice(fresh,'accFreshSet',true):''}${fresh?freshGo:`<div style="margin-top:12px">${cloudOutForm(c,cdis)}</div>${cloudPlans(null)}`}`:'';
+  const wipeGo=`<p class="meta" style="margin:8px 0 0">You’re asked twice before anything is deleted. Then you sign in or create the cloud account here.</p><div class="row" style="margin-top:12px"><button class="b danger" data-act="ownWipe" ${dis}>Delete what’s here…</button></div>`;
+  const body=accKind==='local'?`${own?accChoice(cm,'accFreshSet'):''}${fresh?freshGo:`${nm}<div class="swrow" style="margin-top:12px"><span>Protect with a password <span class="meta">Prodify asks for it when it opens. Optional.</span></span>${swBtn(accPwOn,'data-act="accPwTog"','Protect with a password')}</div>
+${accPwOn?`${accField('accpw','Password','new-password')}${accField('accpw2','Repeat the password','new-password')}
+<div class="swrow" style="margin-top:12px"><span>Encrypt my data <span class="meta">Notes, journal, tasks, photos and everything else are stored encrypted, so they can only be opened in Prodify with your password or recovery key.</span></span>${swBtn(accEncOn,'data-act="accEncTog"','Encrypt my data')}</div>`:''}
+<div class="row" style="margin-top:12px"><button class="b" data-act="accCreate" ${dis}>${accBusy?'Creating…':CFG.localAcct?'Add password':'Create account'}</button></div>`}`
+   :accKind==='cloud'?`${own?accChoice(cm,'accFreshSet',true):''}${cm===2?wipeGo:fresh?freshGo:`<div style="margin-top:12px">${cloudOutForm(c,cdis)}</div>${cloudPlans(null)}`}`:'';
   return `<section class="accsec"><h2>Account</h2><p class="meta" style="margin:0 0 10px">Use Prodify without an account, or create one: local, or in Prodify Cloud to sync your devices.</p>${accKindCards(accKind)}${body}${legacy?'<p class="meta" style="margin:8px 0 0">Your current password lock is replaced by the account.</p>':''}</section>${legacy&&!accKind?lockSettings():''}`}
- const panel=ACCUI==='enc'?`<div class="accpanel"><p style="margin:0 0 6px">${a.enc?'Decrypt your data? Your files go back to plain Markdown that any app can read.':'Encrypt your data? Every file, photo and backup is rewritten encrypted. Other apps won’t be able to read them.'}</p>${accField('accpw0','Your password','current-password')}<div class="row"><button class="b" data-act="accEncGo" ${dis}>${accBusy?(a.enc?'Decrypting…':'Encrypting…'):a.enc?'Decrypt my data':'Encrypt my data'}</button><button class="g" data-act="accCancel" ${dis}>Cancel</button></div></div>`
+ const panel=ACCUI==='cdel'?`<div class="accpanel"><p style="margin:0 0 6px">Delete your Prodify Cloud account for good? Everything stored in the cloud (notes, files, photos and settings) is deleted, every device is signed out, and <b data-notr>${esc(c.email||'')}</b> can start over as a new account. This can’t be undone.</p><p class="meta" style="margin:0 0 8px">What’s on this ${TAURI?'device':'browser'} stays here as a local account. To remove it too, use Delete everything afterwards.</p>${m&&m.pw?accField('accpw0','Your password','current-password'):''}<div class="row"><button class="b danger" data-act="cloudDelGo" ${cdis}>${cloudBusy?'Deleting…':'Delete my cloud account'}</button><button class="g" data-act="accCancel" ${cdis}>Cancel</button></div></div>`
+  :ACCUI==='enc'?`<div class="accpanel"><p style="margin:0 0 6px">${a.enc?'Decrypt your data? Your files go back to plain Markdown that any app can read.':'Encrypt your data? Every file, photo and backup is rewritten encrypted. Other apps won’t be able to read them.'}</p>${accField('accpw0','Your password','current-password')}<div class="row"><button class="b" data-act="accEncGo" ${dis}>${accBusy?(a.enc?'Decrypting…':'Encrypting…'):a.enc?'Decrypt my data':'Encrypt my data'}</button><button class="g" data-act="accCancel" ${dis}>Cancel</button></div></div>`
   :ACCUI==='pw'?`<div class="accpanel">${accViaRec?'<p style="margin:0">You unlocked with your recovery key. Choose a new password.</p>':accField('accpw0','Current password','current-password')}${accField('accpw','New password','new-password')}${accField('accpw2','Repeat it','new-password')}<div class="row"><button class="b" data-act="accPwGo" ${dis}>Change password</button><button class="g" data-act="accCancel" ${dis}>Cancel</button></div></div>`
   :ACCUI==='ask'?`<div class="accpanel"><p style="margin:0 0 6px">${accAsk()?`Prodify will open without your password on this ${TAURI?'device':'browser'}. Anyone who can use it can open your notes${a.enc?', and the key to your encrypted files is kept in this '+(TAURI?'device’s':'browser’s')+' app settings':''}.`:'Prodify will ask for your password every time it opens.'}</p>${accField('accpw0','Your password','current-password')}<div class="row"><button class="b" data-act="accAskGo" ${dis}>${accAsk()?'Stop asking':'Ask every time'}</button><button class="g" data-act="accCancel" ${dis}>Cancel</button></div></div>`
   :ACCUI==='rk'?`<div class="accpanel"><p style="margin:0 0 6px">The old recovery key stops working.</p>${accField('accpw0','Your password','current-password')}<div class="row"><button class="b" data-act="accRkGo" ${dis}>Make a new recovery key</button><button class="g" data-act="accCancel" ${dis}>Cancel</button></div></div>`
@@ -2143,8 +2925,8 @@ ${cloudMismatch?`<div class="accpanel"><p style="margin:0 0 6px">This cloud belo
  return `<section class="accsec"><h2>Account</h2>${head}${cloudBits}
 <div class="swrow" style="margin-top:10px"><span>Ask for the password when Prodify opens <span class="meta">${accAsk()?'Prodify stays locked until you type your password.':'Prodify opens without asking on this '+(TAURI?'device':'browser')+'. Lock now still asks for it.'}</span></span>${swBtn(accAsk(),'data-act="accUi" data-v="ask"','Ask for the password when Prodify opens')}</div>
 ${accAsk()?`${L('Lock after')}${seg('accIdle',[['0','Only at start'],['5','5 min idle'],['15','15 min'],['30','30 min'],['60','1 hour']],String(CFG.accIdle||0))}${bioRow()}`:''}
-${cl?(m&&!cloudMismatch?mfaBlock(m,cdis):''):`<div class="swrow" style="margin-top:10px"><span>Encrypt my data <span class="meta">${a.enc?'Your files, photos and backups are encrypted. They open only in Prodify, with your password or recovery key.':'Your files are plain Markdown that any app can read.'}</span></span>${swBtn(a.enc,'data-act="accUi" data-v="enc"','Encrypt my data')}</div>`}
-<div class="row accbtns"><button class="g" data-act="accUi" data-v="pw">Change password…</button><button class="g" data-act="accUi" data-v="rk">New recovery key…</button>${cl?'<button class="x" data-act="cloudOut">Sign out</button>':'<button class="x" data-act="accUi" data-v="del">Remove account…</button>'}</div>${panel}
+${cl?(m&&!cloudMismatch?mfaBlock(m,cdis)+`<div class="swrow" style="margin-top:10px"><span>Sync settings <span class="meta">Your ${CFGKIND==='phone'?'phones':'computers'} share their settings, and signing in on a new one brings them back. Phones and computers keep separate settings.</span></span>${tog('syncSettings',CFG.syncSettings!==false,'Sync settings')}</div><div class="swrow" style="margin-top:4px"><span>Same Home on all devices <span class="meta">Home’s cards, order, columns, colors, pages and board are shared by every phone and computer that has this on. Off: Home follows the setting above.</span></span>${tog('homeShared',!!CFG.homeShared,'Same Home on all devices')}</div>`:''):`<div class="swrow" style="margin-top:10px"><span>Encrypt my data <span class="meta">${a.enc?'Your files, photos and backups are encrypted. They open only in Prodify, with your password or recovery key.':'Your files are plain Markdown that any app can read.'}</span></span>${swBtn(a.enc,'data-act="accUi" data-v="enc"','Encrypt my data')}</div>`}
+<div class="row accbtns"><button class="g" data-act="accUi" data-v="pw">Change password…</button><button class="g" data-act="accUi" data-v="rk">New recovery key…</button>${cl?'<button class="x" data-act="cloudOut">Sign out</button><button class="g gdanger" data-act="accUi" data-v="cdel">Delete account…</button>':'<button class="x" data-act="accUi" data-v="del">Remove account…</button>'}</div>${panel}
 ${!cl?`<div class="swrow" style="margin-top:14px"><span>Move to Prodify Cloud <span class="meta">Turn this into a cloud account and sync it across your devices. Your account password becomes your cloud password.</span></span><button class="g" data-act="accUi" data-v="cloud">${ACCUI==='cloud'?'Cancel':'Move…'}</button></div>${ACCUI==='cloud'?`<div class="accpanel">${cloudOutForm(c,cdis)}</div>${cloudPlans(null)}`:''}`:cloudPlans(m)}
 <p class="meta" style="margin:10px 0 0">Press Ctrl+L to lock Prodify. ${cl?'Your cloud password is your account password: changing it changes both. Signing out keeps the account on this device as a local account. ':''}${a.enc?'Your data key never leaves this device unencrypted. If you lose both your password and your recovery key, your data can’t be recovered.':'Your password protects the app, but your files stay readable in '+(TAURI?'your Prodify folder':'this browser’s storage')+'.'}</p></section>`};
 /* Setup (first run, or Settings → General → Run setup again): a welcome step, one step per section asking whether to
@@ -2207,25 +2989,30 @@ function onbAccBody(){const A=onbA(),dis=A.busy?'disabled':'',local=A.mode==='lo
  if(A.step==='rk')return `${lineIco('M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z').replace('class="sym"','class="sym onbkey"')}<h1>Your recovery key</h1><p class="onbdesc">Write it down or keep it somewhere safe. If you forget your password, it’s the only way back in${ACCT&&ACCT.enc?': without either, nobody can open your encrypted data':''}. It isn’t shown again.</p><p class="rkey" data-notr>${esc(ACCRK)}</p><div class="row" style="margin:0"><button class="g" data-act="accCopyRk">Copy</button></div><div class="onbnav"><button class="b onbbig" data-act="onbRkDone">I’ve saved it${lineIco('M9 5l7 7-7 7')}</button></div>`;
  const cards=`<div class="onbacc" role="radiogroup" aria-label="Account type">
 <button class="onbopt ${local?'on':''}" role="radio" aria-checked="${local}" data-act="onbAcc" data-val="local" ${dis}><span class="onboptico">${lineIco('M4 5h16v11H4zM9 20h6M12 16v4')}</span><span class="onbopttx"><b>Local account <span class="onbtag">Default · Free forever</span></b><span class="meta">Everything stays ${TAURI?'on this device':'in this browser'}. No sign-up, works offline. Add a password and encryption if you like.</span></span><span class="onbradio"></span></button>
-<button class="onbopt ${local?'':'on'}" role="radio" aria-checked="${!local}" data-act="onbAcc" data-val="cloud" ${dis}><span class="onboptico">${lineIco('M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.1 9.3 4.5 4.5 0 0 0 7 18z')}</span><span class="onbopttx"><b>Prodify Cloud <span class="onbtag plus">Sync</span></b><span class="meta">Sync across your devices with encrypted cloud storage. Start free, and upgrade for more space.</span>
+<button class="onbopt ${local?'':'on'}" role="radio" aria-checked="${!local}" data-act="onbAcc" data-val="cloud" ${dis}><span class="onboptico">${lineIco('M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.1 9.3 4.5 4.5 0 0 0 7 18z')}</span><span class="onbopttx"><b>Prodify Cloud <span class="onbtag plus">Sync</span>${cloudClosedTag()}</b><span class="meta">Sync across your devices with encrypted cloud storage. Start free, and upgrade for more space.</span>
 <span class="onbplans"><span><b>Free</b>100 MB</span><span><b>Basic</b>5 GB<em>Subscription</em></span><span><b>Pro</b>50 GB<em>Subscription</em></span></span></span><span class="onbradio"></span></button></div>`;
  let more='',next='';
- if(local&&hasOwnData()&&A.fresh){more=accChoice(true,'onbFreshSet')+`<p class="meta" style="margin:8px 0 0">Prodify opens a new, empty space for you next, where you can set its password.</p>`;next=`<button class="b onbbig" data-act="onbFreshGo">Start fresh${lineIco('M9 5l7 7-7 7')}</button>`}
- else if(local){more=`${hasOwnData()?accChoice(false,'onbFreshSet'):''}<div class="swrow onbpwrow"><span>Protect with a password <span class="meta">Prodify asks for it when it opens. Optional.</span></span>${swBtn(A.pw,'data-act="onbPwT"','Protect with a password')}</div>
+ if(local&&hasOwnData()&&A.fresh===1){more=accChoice(1,'onbFreshSet')+`<p class="meta" style="margin:8px 0 0">Prodify opens a new, empty space for you next, where you can set its password.</p>`;next=`<button class="b onbbig" data-act="onbFreshGo">Start fresh${lineIco('M9 5l7 7-7 7')}</button>`}
+ else if(local){more=`${hasOwnData()?accChoice(0,'onbFreshSet'):''}<div class="swrow onbpwrow"><span>Protect with a password <span class="meta">Prodify asks for it when it opens. Optional.</span></span>${swBtn(A.pw,'data-act="onbPwT"','Protect with a password')}</div>
 ${A.pw?`<div class="onbfields">${onbPw(true)}<div class="swrow"><span>Encrypt my data <span class="meta">Your files can only be opened in Prodify, with your password or recovery key.</span></span>${swBtn(A.enc,'data-act="onbEncT"','Encrypt my data')}</div></div>`:''}`;
   next=`<button class="b onbbig" data-act="onbAccNext" ${dis}>${A.busy?'Creating…':'Continue'}${lineIco('M9 5l7 7-7 7')}</button>`}
- else if(cloudUrl()&&!cloudOn()&&!A.step&&hasOwnData()&&A.fresh){more=accChoice(true,'onbFreshSet',true)+`<p class="meta" style="margin:8px 0 0">Prodify opens a new, empty space for you next, where you sign in or create the cloud account.</p>`;next=`<button class="b onbbig" data-act="onbFreshGo">Start fresh${lineIco('M9 5l7 7-7 7')}</button>`}
+ else if(cloudUrl()&&!cloudOn()&&!A.step&&hasOwnData()&&A.fresh===2){more=accChoice(2,'onbFreshSet',true)+`<p class="meta" style="margin:8px 0 0">You’re asked twice before anything is deleted. Then you sign in or create the cloud account.</p>`;next=`<button class="b onbbig danger" data-act="ownWipe">Delete what’s here…</button>`}
+ else if(cloudUrl()&&!cloudOn()&&!A.step&&hasOwnData()&&A.fresh===1){more=accChoice(1,'onbFreshSet',true)+`<p class="meta" style="margin:8px 0 0">Prodify opens a new, empty space for you next, where you sign in or create the cloud account.</p>`;next=`<button class="b onbbig" data-act="onbFreshGo">Start fresh${lineIco('M9 5l7 7-7 7')}</button>`}
  else if(!cloudUrl())more='<p class="meta">Prodify Cloud isn’t available in this version yet. Choose a local account for now; you can switch later in Settings.</p>';
  else if(!cloudOn()&&A.step==='mfa'){more=`<div class="onbfields"><p style="margin:0">Type the 6-digit code from your authenticator app.</p>${L('Code')}<input id="onbmfa" value="${esc(A.mfa||'')}" inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="123456" aria-label="Authenticator code"><p class="meta" style="margin:6px 0 0">Lost your phone? Type one of your backup codes instead.</p><div class="row"><button class="x" data-act="onbCloudBack" ${dis}>Back</button></div></div>`;
   next=`<button class="b onbbig" data-act="onbCloudMfa" ${dis}>${A.busy?'Signing in…':'Sign in'}${lineIco('M9 5l7 7-7 7')}</button>`}
- else if(!cloudOn()){more=A.step==='code'?`<div class="onbfields"><p style="margin:0">We sent a 6-digit code to <b data-notr>${esc(A.email)}</b>.</p>${A.dev?`<p class="meta" style="margin:4px 0 0">Test server: your code is <b data-notr>${esc(A.dev)}</b></p>`:''}${L('Code')}<input id="onbcode" value="${esc(A.code)}" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" aria-label="Code"><div class="row"><button class="x" data-act="onbCloudBack" ${dis}>Use another email</button></div></div>`
-   :`${hasOwnData()?accChoice(false,'onbFreshSet',true):''}<div class="onbfields">${L('Your email')}<input id="onbemail" type="email" value="${esc(A.email)}" placeholder="you@example.com" autocomplete="email" aria-label="Email">${onbPw(false).replace('autocomplete="new-password"','autocomplete="current-password"')}<div class="row"><button class="x" data-act="onbCloudStart" ${dis}>New, or forgot your password? Email me a code</button></div></div>`;
+ else if(!cloudOn()){more=A.step==='code'?`<div class="onbfields"><p style="margin:0">We sent a 6-digit code to <b data-notr>${esc(A.email)}</b>.</p>${A.dev?`<p class="meta" style="margin:4px 0 0">Test server: your code is <b data-notr>${esc(A.dev)}</b></p>`:''}${A.logged?'<p class="meta" style="margin:4px 0 0">This server doesn’t send email: its admin finds your code in the server log.</p>':''}${L('Code')}<input id="onbcode" value="${esc(A.code)}" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" aria-label="Code"><div class="row"><button class="x" data-act="onbCloudBack" ${dis}>Use another email</button></div></div>`
+   :`${cloudClosedNote()}${hasOwnData()?accChoice(A.fresh,'onbFreshSet',true):''}<div class="onbfields">${L('Your email')}<input id="onbemail" type="email" value="${esc(A.email)}" placeholder="you@example.com" autocomplete="email" aria-label="Email">${onbPw(false).replace('autocomplete="new-password"','autocomplete="current-password"')}<div class="row"><button class="x" data-act="onbCloudStart" ${dis}>${cloudClosed()?'Forgot your password? Email me a code':'New, or forgot your password? Email me a code'}</button></div></div>`;
   next=A.step==='code'?`<button class="b onbbig" data-act="onbCloudVerify" ${dis}>${A.busy?'Signing in…':'Sign in'}${lineIco('M9 5l7 7-7 7')}</button>`:`<button class="b onbbig" data-act="onbCloudLogin" ${dis}>${A.busy?'Signing in…':'Sign in'}${lineIco('M9 5l7 7-7 7')}</button>`}
  else if(A.step==='link'){more=`<div class="onbfields"><p style="margin:0">Your account password on this ${TAURI?'device':'browser'} becomes your Prodify Cloud password.</p>${onbPw(false,'Account password').replace('autocomplete="new-password"','autocomplete="current-password"')}</div>`;next=`<button class="b onbbig" data-act="onbCloudLink" ${dis}>${A.busy?'Linking…':'Continue'}${lineIco('M9 5l7 7-7 7')}</button>`}
  else if(A.step==='join'){more=`<div class="onbfields"><p style="margin:0">Your cloud already has data. Enter your account password to unlock it on this ${TAURI?'device':'browser'}.</p>${onbPw(false,'Account password').replace('autocomplete="new-password"','autocomplete="current-password"')}</div>`;next=`<button class="b onbbig" data-act="onbCloudJoin" ${dis}>${A.busy?'Unlocking…':'Unlock'}${lineIco('M9 5l7 7-7 7')}</button>`}
  else if(A.step==='create'||!ACCT){more=`<div class="onbfields"><p style="margin:0">Choose a password for your Prodify Cloud account. You’ll sign in with it, and everything is encrypted on this ${TAURI?'device':'browser'} before it’s uploaded, so nobody else can read it.</p>${onbPw(true)}</div>`;next=`<button class="b onbbig" data-act="onbCloudCreate" ${dis}>${A.busy?'Creating…':'Create account'}${lineIco('M9 5l7 7-7 7')}</button>`}
  else{more=`<div class="onbfields onbok">${lineIco('M5 12.5l4.5 4.5L19 7')}<span>Signed in as <b data-notr>${esc(CFG.cloud.email||'')}</b> · your data syncs on the ${(PLANL[(CFG.cloud.me||{}).plan]||'Free')} plan.</span></div>`;next=`<button class="b onbbig" data-act="onbNext">Continue${lineIco('M9 5l7 7-7 7')}</button>`}
- return `<h1>How do you want to keep your data?</h1><p class="onbdesc">You can change this later in Settings → Account and data.</p>${cards}${more}${A.err?`<p class="meta mirerr">${esc(A.err)}</p>`:''}<div class="onbnav">${next}</div>`}
+ return `<h1>How do you want to keep your data?</h1><p class="onbdesc">You can change this later in Settings → Account and data.</p>${cards}${more}${A.err?`<p class="meta mirerr">${esc(A.err)}</p>`:''}${onbStore()}<div class="onbnav">${next}</div>`}
+// Setup's storage choice (app only): Markdown files in a folder, or a private database inside the app. It's applied
+// when setup finishes (Prodify restarts then if it changed).
+const onbStore=()=>{if(!TAURI)return '';const db=(ONB.store||(STORE_DB?'db':'md'))==='db';
+ return `<div class="onbstore">${L('Where your files are kept')}<div class="pseg storeseg" role="group" aria-label="Where your files are kept"><button class="${db?'':'on'}" data-act="onbStore" data-val="md" aria-pressed="${!db}">Markdown files</button><button class="${db?'on':''}" data-act="onbStore" data-val="db" aria-pressed="${db}">Inside the app</button></div><p class="meta" style="margin:6px 0 0">${db?'Everything stays in a private database inside Prodify. Other apps can’t see or open it.':'Your notes, journal and tasks are plain .md files in a folder, so other apps (Obsidian, Syncthing, any editor) can open them.'}</p></div>`};
 /* Setup's optional "Connect your accounts" step: the services from Settings → Connections and AI, each opening to
    the same fields as in Settings (saved as you type). Game and movie services show when Collections is on; Steam and
    the AI key only in the app. */
@@ -2245,7 +3032,7 @@ let BKL=null,bkBusy=false;
 const bkIdx=()=>{try{return JSON.parse(localStorage.getItem('prodify.backups'+USUF)||'[]')}catch(e){return[]}};
 const BK={write:async(name,data)=>{if(TAURI)return TAURI.invoke('backup_write',{name,data});await IDB.put('backup:'+name,data);const l=[[name,data.length],...bkIdx().filter(x=>x[0]!==name)].sort((a,b)=>b[0].localeCompare(a[0]));l.slice(7).forEach(x=>IDB.put('backup:'+x[0],null));try{localStorage.setItem('prodify.backups'+USUF,JSON.stringify(l.slice(0,7)))}catch(e){}},
  list:async()=>TAURI?TAURI.invoke('backup_list'):bkIdx(),read:async name=>TAURI?TAURI.invoke('backup_read',{name}):IDB.get('backup:'+name)};
-async function backupNow(quiet){if(bkBusy||!ACCREADY)return;bkBusy=true;try{const n=new Date(),name=`${TD()}_${pad(n.getHours())}${pad(n.getMinutes())}${quiet==='pre'?'_before-restore':''}`;const js=JSON.stringify({prodifyBackup:1,at:stamp(n),files:FS});await BK.write(name,encOn()?await encText(js):js);CFG.lastBackup=TD();saveCfg();BKL=await BK.list();if(!quiet)toast('Backup saved')}catch(e){if(!quiet)toast('Backup failed: '+(e&&e.message||e))}bkBusy=false;if(view==='settings')render()}
+async function backupNow(quiet){if(bkBusy||!ACCREADY)return;bkBusy=true;try{const n=new Date(),name=`${TD()}_${pad(n.getHours())}${pad(n.getMinutes())}${quiet==='pre'?'_before-restore':''}`;const js=JSON.stringify({prodifyBackup:1,at:stamp(n),files:Object.fromEntries(Object.entries(FS).filter(([k])=>!isExtK(k)))});await BK.write(name,encOn()?await encText(js):js);CFG.lastBackup=TD();saveCfg();BKL=await BK.list();if(!quiet)toast('Backup saved')}catch(e){if(!quiet)toast('Backup failed: '+(e&&e.message||e))}bkBusy=false;if(view==='settings')render()}
 async function backupRestore(name){try{let raw=await BK.read(name);if(isEncT(raw))raw=await decText(raw);const o=JSON.parse(raw||'null');if(!o||!o.files)throw 0;await backupNow('pre');for(const k in FS)delete FS[k];Object.assign(FS,o.files);save();toast('Backup restored · your files before it were backed up too');ND=null;edN=null;render()}catch(e){toast('Could not restore that backup')}}
 const bkAuto=()=>{if(CFG.autoBackup!==false&&CFG.lastBackup!==TD()&&Object.keys(FS).length)backupNow(true)};
 const bkLabel=n=>{const m=String(n).match(/^(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})(_before-restore)?$/);return m?`${m[1]===TD()?'Today':m[1]===dAdd(TD(),-1)?'Yesterday':fmt(m[1])}, ${tf(m[2]+':'+m[3])}${m[4]?' · before a restore':''}`:n};
@@ -2379,12 +3166,24 @@ const noteChips=k=>{const f=readNote(FS[k]).fm,c=f.categories||[],t=f.tags||[];i
 const focusNew=()=>{const el=$(CFG.newNoteFocus==='body'?'nb':'ntitle');if(!el)return;el.focus();const n=el.value.length;try{el.setSelectionRange(n,n)}catch(e){}};
 const sortBar=()=>`<div class="nsort"><span class="meta">Sort</span>${seg('notesSort',[['date','Date created'],['alpha','A–Z']],CFG.notesSort)}</div>`;
 const wlPlain=t=>String(t).replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g,(_,a,b)=>b||a);
-const nItem=k=>{const l=noteLines(k).map(wlPlain),d=noteDate(k);return `<button class="nli ${edN===k?'on':''}" data-act="editN" data-k="${esc(k)}" data-note="${esc(k)}"><b>${esc(wlPlain(noteTitle(k)))}</b><span class="meta">${d?fmt(d):esc(k.replace(/^[^/]+\//,'').slice(0,-3))}${l.length>1?' · '+esc(l.slice(1).join(' ').slice(0,80)):''}</span></button>`};
+// Note previews: Markdown links, pictures and marks as plain text
+const mdPlain=t=>wlPlain(t).replace(/!\[[^\]]*\]\([^)]*\)/g,'').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/[*_`>#~]+/g,'').replace(/\s+/g,' ').trim();
+const nItem=k=>{const l=noteLines(k).map(wlPlain),d=noteDate(k);return `<button class="nli ${edN===k?'on':''}" data-act="editN" data-k="${esc(k)}" data-note="${esc(k)}"><b>${esc(wlPlain(noteTitle(k)))}</b><span class="meta">${d?fmt(d):esc(k.replace(/^[^/]+\//,'').slice(0,-3))}${l.length>1?' · '+esc(mdPlain(l.slice(1).join(' ')).slice(0,80)):''}</span></button>`};
 const arch=()=>nmode==='archive';
+/* Notes panel: the list's width (CFG.nListW, dragged on the line between list and note) and whether the note side
+   shows before a note is open (CFG.nEdShow: 'always', or 'open' for only once one is). */
+const nListW=()=>Math.max(200,Math.min(700,+CFG.nListW||300));
+let nDrag=null;
+document.addEventListener('pointerdown',e=>{if(!e.target.classList||!e.target.classList.contains('ngrip')||e.button!==0)return;e.preventDefault();const p=e.target.closest('.npanel');nDrag={p,left:p.getBoundingClientRect().left};p.classList.add('nsizing');e.target.setPointerCapture(e.pointerId)});
+document.addEventListener('pointermove',e=>{if(!nDrag)return;const z=cz(),w=Math.max(200,Math.min(700,Math.min(nDrag.p.clientWidth-340,(e.clientX-nDrag.left)/z)));nDrag.p.style.setProperty('--nlw',Math.round(w)+'px');nDrag.w=Math.round(w)});
+document.addEventListener('pointerup',()=>{if(!nDrag)return;nDrag.p.classList.remove('nsizing');if(nDrag.w){CFG.nListW=nDrag.w;saveCfg()}nDrag=null});
+document.addEventListener('dblclick',e=>{if(!e.target.classList||!e.target.classList.contains('ngrip'))return;delete CFG.nListW;saveCfg();render()});
+document.addEventListener('keydown',e=>{if(!e.target.classList||!e.target.classList.contains('ngrip')||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;e.preventDefault();CFG.nListW=Math.max(200,Math.min(700,nListW()+(e.key==='ArrowLeft'?-20:20)));saveCfg();rerenderKeep()});
 const notePanel=ks=>{const p=ks.filter(isPinned),o=ks.filter(k=>!isPinned(k)),lab=t=>`<p class="meta nlab">${t}</p>`;
- return `<div class="npanel${!edN&&!nNew?' noed':''}"><aside class="nlist"><span class="sbox secsearch"><input id="q" placeholder="Search notes" value="${esc(q)}">${q?`<button class="sclr" data-act="sclr" data-for="q" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span>${arch()?'':'<button class="g" data-act="newN">+ New note</button>'}${sortBar()}
+ const edHid=CFG.nEdShow==='open'&&!edN&&!nNew;
+ return `<div class="npanel${!edN&&!nNew?' noed':''}${edHid?' noedw':''}" style="--nlw:${nListW()}px"><aside class="nlist"><span class="sbox secsearch"><input id="q" placeholder="Search notes" value="${esc(q)}">${q?`<button class="sclr" data-act="sclr" data-for="q" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span>${arch()?'':'<button class="g" data-act="newN">+ New note</button>'}${sortBar()}
 ${p.length?lab('Pinned')+p.map(nItem).join('')+(o.length?lab('Notes'):''):''}${o.map(nItem).join('')}${ks.length?'':`<p class="empty" style="padding:8px">${q||tagF?'No notes match.':'No notes yet.'}</p>`}</aside>
-<div class="nedit">${arch()&&!edN?'<section><p class="empty">Select an archived note to read or edit it. Right-click it to unarchive or delete it.</p></section>':noteEditor()}</div></div>`};
+${edHid?'':'<div class="ngrip" role="separator" aria-orientation="vertical" aria-label="Resize the notes list" title="Drag to resize · double-click to reset" tabindex="0"></div>'}<div class="nedit">${arch()&&!edN?'<section><p class="empty">Select an archived note to read or edit it. Right-click it to unarchive or delete it.</p></section>':noteEditor()}</div></div>`};
 // A category's page lists every note in it, like an Obsidian category note.
 // Category covers: a colored cover with the category's icon, like the covers in Collections.
 const catColor=n=>{let h=0;for(const ch of String(n).toLowerCase())h=(h*31+ch.charCodeAt(0))>>>0;return LCOLORS[h%LCOLORS.length]};
@@ -2392,10 +3191,10 @@ const catLast=ks=>ks.map(noteDate).filter(Boolean).sort().pop()||'';
 const catCover=(name,n,big)=>`<span class="ccov catcov ${big?'big':''}" style="--cc:${vivid(catColor(name))}"><span class="catcovi">${catIco(name)}</span>${n?`<span class="cbadge">${n}</span>`:''}</span>`;
 const catCard=c=>{const l=catLast(c.keys);return `<button class="ccard catcard" data-act="openCat" data-v="${esc(c.name)}" data-cat="${esc(c.name)}">${catCover(c.name,c.keys.length)}<b data-notr>${esc(c.name)}</b><span class="meta">${c.keys.length} note${c.keys.length===1?'':'s'}${l?' · '+fmt(l,{month:'short',day:'numeric'}):''}</span></button>`};
 // A note as a small page: its title and first lines on a paper-like cover, the date under it.
-const noteCard=k=>{const l=noteLines(k).map(wlPlain),d=noteDate(k),pv=l.slice(1).join(' ').replace(/[#*_>`~\[\]]/g,'').trim().slice(0,220);
+const noteCard=k=>{const l=noteLines(k).map(wlPlain),d=noteDate(k),pv=mdPlain(l.slice(1).join(' ')).slice(0,220);
  return `<button class="ccard ncv" data-act="openNote" data-k="${esc(k)}" data-note="${esc(k)}"><span class="ncvp">${isPinned(k)?`<span class="cnpin">${sym('push-pin')}</span>`:''}<b>${esc(noteTitle(k))}</b><span>${esc(pv)}</span></span><span class="meta">${isJE(k)?'Journal · ':''}${d?fmt(d):''}</span></button>`};
 // Each note is a grouped row: title (with a pin when pinned), a line of its text, the date and a chevron.
-const cnRow=k=>{const l=noteLines(k).map(wlPlain),d=noteDate(k),pv=l.slice(1).join(' ').replace(/[#*_>`~\[\]]/g,'').trim().slice(0,140);
+const cnRow=k=>{const l=noteLines(k).map(wlPlain),d=noteDate(k),pv=mdPlain(l.slice(1).join(' ')).slice(0,140);
  return `<button class="lrow cnrow" data-act="openNote" data-k="${esc(k)}" data-note="${esc(k)}"><span class="cnt"><b>${isPinned(k)?`<span class="cnpin" title="Pinned">${sym('push-pin')}</span>`:''}${esc(noteTitle(k))}</b>${pv?`<span class="meta">${esc(pv)}</span>`:''}</span>${isJE(k)?'<span class="cntag">Journal</span>':''}<span class="meta cnd">${d?fmt(d):''}</span><span class="lrch" aria-hidden="true">›</span></button>`};
 const catView=()=>{const ix=allCats();
  if(selCat){const e=ix.get(selCat.toLowerCase()),ks=e?e.keys.slice().sort((a,b)=>alpha(noteTitle(a),noteTitle(b))):[];
@@ -2411,9 +3210,9 @@ ${(()=>{/* the same list and editor as Notes, showing this category's notes; new
   :list?`<section class="catlist">${cs.map(c=>`<button class="catrow" data-act="openCat" data-v="${esc(c.name)}" data-cat="${esc(c.name)}"><span class="catri">${catIco(c.name)}</span><span class="catrn">${esc(c.name)}</span><span class="meta">${c.keys.length} note${c.keys.length===1?'':'s'}</span></button>`).join('')}</section>`
   :CFG.catView==='tiles'?`<div class="ntabs cattiles">${cs.map(c=>catTile(c.name,c.keys.length)).join('')}</div>`:`<div class="cgrid catgrid">${cs.map(catCard).join('')}</div>`;
  return bar+(catEd&&catEd.sc!=='journal'?catEditor():'')+body};
-const trashView=()=>{trashPurge();const ks=keys('trash/').sort((a,b)=>String(readNote(FS[b]).fm.deleted||'').localeCompare(String(readNote(FS[a]).fm.deleted||''))),where=f=>/^archive\//.test(f)?'Archived':/^templates\//.test(f)?'Templates':'Notes';
- return `<section><div class="head" style="margin:0 0 ${ks.length?'10':'0'}px;align-items:center"><p class="meta" style="margin:0">Deleted notes stay here for ${TRASH_DAYS} days, then they’re removed for good. Restore one to put it back where it was.</p>${ks.length?'<button class="g" data-act="trashEmpty">Empty Trash</button>':''}</div>
-${ks.map(k=>{const f=readNote(FS[k]).fm,left=trashLeft(k),l=noteLines(k);return `<div class="trow"><div class="t"><b data-notr>${esc(wlPlain(noteTitle(k)))}</b><span class="meta">From ${where(String(f.from||''))} · deleted ${fmt(String(f.deleted||TD()).slice(0,10))} · ${left} day${left===1?'':'s'} left</span>${l[1]?`<span class="meta tprev" data-notr>${esc(wlPlain(l[1]).slice(0,140))}</span>`:''}</div><span class="row" style="margin:0;gap:6px;flex:none"><button class="g" data-act="trashRestore" data-k="${esc(k)}">Restore</button><button class="x trdel" data-act="trashDel" data-k="${esc(k)}">Delete forever</button></span></div>`}).join('')||'<p class="empty" style="margin-top:10px">Trash is empty.</p>'}</section>`};
+const trashView=(kind='notes')=>{trashPurge();const jr=kind==='journal',ks=trashKeys(kind).sort((a,b)=>String(readNote(FS[b]).fm.deleted||'').localeCompare(String(readNote(FS[a]).fm.deleted||''))),where=f=>/^archive\//.test(f)?'Archived':/^templates\//.test(f)?'Templates':'Notes';
+ return `<section><div class="head" style="margin:0 0 ${ks.length?'10':'0'}px;align-items:center"><p class="meta" style="margin:0">Deleted ${jr?'journal entries':'notes'} stay here for ${TRASH_DAYS} days, then they’re removed for good. Restore one to put it back where it was.</p>${ks.length?`<button class="g" data-act="trashEmpty" data-v="${kind}">Empty Trash</button>`:''}</div>
+${ks.map(k=>{const f=readNote(FS[k]).fm,left=trashLeft(k),l=noteLines(k);return `<div class="trow"><div class="t"><b data-notr>${esc(wlPlain(noteTitle(k)))}</b><span class="meta">${jr?'':`From ${where(String(f.from||''))} · `}Deleted ${fmt(String(f.deleted||TD()).slice(0,10))} · ${left} day${left===1?'':'s'} left</span>${l[1]?`<span class="meta tprev" data-notr>${esc(wlPlain(l[1]).slice(0,140))}</span>`:''}</div><span class="row" style="margin:0;gap:6px;flex:none"><button class="g" data-act="trashRestore" data-k="${esc(k)}">Restore</button><button class="x trdel" data-act="trashDel" data-k="${esc(k)}">Delete forever</button></span></div>`}).join('')||'<p class="empty" style="margin-top:10px">Trash is empty.</p>'}</section>`};
 const tagView=()=>{const ts=[...propIndex('tags').values()].sort((a,b)=>alpha(a.name,b.name));
  return `<section><div class="nchips" style="margin:0">${ts.map(t=>`<button class="chip tagc clink" data-act="tagGo" data-v="${esc(t.name)}">${esc(t.name)} <span class="meta">${t.keys.length}</span></button>`).join('')||'<p class="empty">No tags yet. Add some in a note’s Tags property.</p>'}</div></section>`};
 const tplSummary=k=>{const f=readNote(FS[k]).fm,parts=[];if((f.tags||[]).length)parts.push('tags: '+f.tags.join(', '));if((f.categories||[]).length)parts.push('categories: '+f.categories.join(', '));
@@ -2424,8 +3223,8 @@ ${ts.map(k=>`<div class="item"><div class="t"><b>${esc(tplName(k))}</b><span cla
 <div class="row"><input id="tplNew" placeholder="New template name"><button class="b" data-act="tplAdd">Create template</button>${ts.length?'':'<button class="g" data-act="tplStarter">Add starter template</button>'}</div></section>
 ${edN&&isTplKey(edN)?noteEditor():''}`};
 V.notes=()=>{if(edN&&!FS[edN])edN=null;if(CFG.defaultTpl&&!FS[CFG.defaultTpl])CFG.defaultTpl='';
- const head=`<div class="lnav"><h1 style="margin:0">Notes</h1><button class="g dailybtn" data-act="dailyGo" data-d="${TD()}">${symbols()?sym('calendar-check'):'📅'}Today’s note</button></div>${notesBar()}`;
- if(nmode==='trash')return head+trashView();if(nmode==='categories')return head+catView();if(nmode==='tags')return head+tagView();if(nmode==='templates')return head+tplView();
+ const head=`<div class="lnav"><h1 style="margin:0">Notes</h1><span class="row" style="margin:0;gap:8px"><div class="moods seg nlayseg" role="group" aria-label="Notes layout">${[['panel','List','M4 6h16M4 12h16M4 18h16'],['cards','Cards','M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z']].map(([v,l,ic])=>`<button class="${(CFG.notesView==='panel')===(v==='panel')?'on':''}" aria-pressed="${(CFG.notesView==='panel')===(v==='panel')}" data-act="set" data-s="notesView" data-val="${v}" title="${v==='panel'?'Your notes in a list, the open one beside it':'Every note as a card'}">${lineIco(ic)}${l}</button>`).join('')}</div><button class="g dailybtn" data-act="dailyGo" data-d="${TD()}">${symbols()?sym('calendar-check'):'📅'}Today’s note</button></span></div>${notesBar()}`;
+ if(nmode==='trash')return head+trashView('notes');if(nmode==='categories')return head+catView();if(nmode==='tags')return head+tagView();if(nmode==='templates')return head+tplView();
  const tl=tagF&&tagF.toLowerCase(),ks=sortNotes([...keys(arch()?'archive/':'notes/'),...(!arch()&&CFG.jInNotes!==false&&secOn('journal')?entKeys():[])].filter(k=>FS[k].toLowerCase().includes(q.toLowerCase())&&(!tl||(readNote(FS[k]).fm.tags||[]).some(t=>t.toLowerCase()===tl))));
  const tf=tagF?`<div class="row" style="margin:-4px 0 14px"><span class="meta">Showing notes tagged</span><span class="chip tagc">${esc(tagF)}<button class="cx" data-act="tagClear" aria-label="Show all notes">×</button></span></div>`:'';
  return head+tf+(CFG.notesView==='panel'?notePanel(ks):`${arch()&&!edN?'':noteEditor()}
@@ -2506,7 +3305,11 @@ const swCustom=(cur,attr,cls)=>{const own=!!cur&&!LCOLORS.includes(cur);return `
 const listKey=id=>'lists/'+id+'.md';
 function getList(id){const f=FS[listKey(id)]?readNote(FS[listKey(id)]).fm:{},l={id,...(LDEF[id]||{name:id,symbol:'list-bullets',emoji:'📋',color:'#6f7fb0',pinned:'false',order:'99'}),...f};
  if(!/^#[0-9a-f]{3,8}$/i.test(l.color))l.color='#6f7fb0';return l}
-const putList=l=>{FS[listKey(l.id)]=writeNote({fm:{name:l.name,symbol:l.symbol,emoji:l.emoji,color:l.color,pinned:String(l.pinned),order:String(l.order),...(l.columns?{columns:String(l.columns)}:{})},body:''})};
+const putList=l=>{if(String(l.id).startsWith('sh-'))shareSoon();FS[listKey(l.id)]=writeNote({fm:{name:l.name,symbol:l.symbol,emoji:l.emoji,color:l.color,pinned:String(l.pinned),order:String(l.order),...(l.columns?{columns:String(l.columns)}:{})},body:''})};
+// Home Tasks card: the list new tasks go to (Settings → Home cards, or right-click the card); its picker starts on it.
+const htDefList=()=>CFG.homeTaskList&&FS[listKey(CFG.homeTaskList)]?CFG.homeTaskList:'';
+const htListSel=(id,cur,attr)=>`<select id="${id}" ${attr||''} aria-label="List">${[{id:'',name:'No list'},...userLists()].map(l=>`<option value="${esc(l.id)}" ${l.id===cur?'selected':''}>${esc(l.name)}</option>`).join('')}</select>`;
+document.addEventListener('change',e=>{if(e.target.id==='htdef'){CFG.homeTaskList=e.target.value;saveCfg();toast(e.target.value?`New Home tasks go to ${getList(e.target.value).name}`:'New Home tasks go to no list')}});
 const userLists=()=>keys('lists/').map(k=>k.slice(6,-3)).filter(id=>!SMART.includes(id)).map(getList).sort((a,b)=>(+a.order||99)-(+b.order||99)||alpha(a.name,b.name));
 const allLists=()=>[...SMART.map(getList),...userLists()].sort((a,b)=>(+a.order||99)-(+b.order||99)||alpha(a.name,b.name));
 const listOpts=sel=>'<option value="">No list</option>'+userLists().map(l=>`<option value="${esc(l.id)}" ${l.id===sel?'selected':''}>${esc(l.name)}</option>`).join('');
@@ -2517,7 +3320,7 @@ const lIcon=l=>symbols()?sym(l.symbol):esc(l.emoji||'');
 const lOpen=(l,ts)=>listTasks(l.id,ts).filter(x=>l.id==='completed'?x.done:!x.done).length;
 // Pinned lists sit on top as section tabs, the same look as the tabs in Notes, Journal or Storage.
 const lcard=(l,ts)=>`<button class="ntab" data-act="openList" data-val="${esc(l.id)}" data-list="${esc(l.id)}" data-dnd="lpin" data-id="${esc(l.id)}" title="Drag to reorder" style="--tc:${vivid(l.color)}"><span class="nti">${lIcon(l)}</span><span class="ntl"${SMART.includes(l.id)?'':' data-notr'}>${esc(l.name)}</span><span class="ntc">${lOpen(l,ts)}</span></button>`;
-const lrow=(l,ts)=>`<button class="lrow" data-act="openList" data-val="${esc(l.id)}" data-list="${esc(l.id)}" data-dnd="lrow" data-id="${esc(l.id)}"><span class="lri" style="background:${vivid(l.color)}">${lIcon(l)}</span><span class="lrl">${esc(l.name)}</span><span class="meta lrc">${lOpen(l,ts)}</span><span class="lrch" aria-hidden="true">›</span></button>`;
+const lrow=(l,ts)=>`<button class="lrow" data-act="openList" data-val="${esc(l.id)}" data-list="${esc(l.id)}" data-dnd="lrow" data-id="${esc(l.id)}"><span class="lri" style="background:${vivid(l.color)}">${lIcon(l)}</span><span class="lrl">${esc(l.name)}${l.id.startsWith('sh-')?`<span class="lrsh" title="Shared list">${uiIco('users','👥')}</span>`:''}</span><span class="meta lrc">${lOpen(l,ts)}</span><span class="lrch" aria-hidden="true">›</span></button>`;
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='e'&&view==='notes'&&edN&&!isTplKey(edN)&&document.querySelector('.neditor')){e.preventDefault();flushNote();nView=!nView;render();if(!nView){const el=$('nb');if(el)el.focus()}}});
 // While editing, a click outside the note (not on its menus or pickers) saves it and switches to View mode,
 // when notes open in View mode by default.
@@ -2540,7 +3343,7 @@ const newListModal=()=>{const l=LD,s=symbols();
 <div class="scard ldpick">${picker('newlist',l.emoji).replace(/<span style="flex:1"><\/span><button class="b" data-act="icoDone">Done<\/button>/,'')}</div>
 </div></div>`};
 const tasksHome=()=>{const ts=tasks(),ls=allLists(),pin=ls.filter(l=>l.pinned==='true'),rest=ls.filter(l=>l.pinned!=='true');
- return `<div class="lnav"><h1 style="margin:0">Tasks</h1><button class="circ" data-act="newList" aria-label="New list" title="New list">${lineIco('M12 5v14M5 12h14')}</button></div>${pin.length?`<div class="ntabs ltabs">${pin.map(l=>lcard(l,ts)).join('')}</div>`:''}
+ return `<div class="lnav"><h1 style="margin:0">Tasks</h1><button class="circ" data-act="newList" aria-label="New list" title="New list">${lineIco('M12 5v14M5 12h14')}</button></div>${shareInvites()}${pin.length?`<div class="ntabs ltabs">${pin.map(l=>lcard(l,ts)).join('')}</div>`:''}
 ${rest.length?`<h2 class="lhead">My lists</h2><section class="lrows tlrows">${rest.map(l=>lrow(l,ts)).join('')}</section>`:''}`};
 const listEditor=l=>{const builtin=SMART.includes(l.id),pk='list:'+l.id;
  return `<section><h2>List settings</h2>
@@ -2548,7 +3351,7 @@ ${L('Name')}<input id="lname" value="${esc(l.name)}" style="max-width:320px" ari
 ${L('Color')}<div class="swgrid">${LCOLORS.map(c=>`<button class="lsw ${l.color===c?'on':''}" data-act="lColor" data-val="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${l.color===c}"></button>`).join('')}${swCustom(l.color,'data-lcolor','lsw')}</div>
 ${L('Icon')}<div class="row" style="margin:0"><button class="g" data-act="icoPick" data-id="${pk}"><span class="lri" style="background:${l.color};width:26px;height:26px;display:inline-grid;vertical-align:middle;margin-right:8px">${lIcon(l)}</span>${icoPick===pk?'Close':'Choose icon'}</button></div>${icoPick===pk?picker(pk,l.emoji):''}
 <div class="swrow"><span>Pinned</span>${swBtn(l.pinned==='true','data-act="lPin"','Pinned')}</div>
-${builtin?'':`<div class="row" style="margin-top:16px"><button class="g" data-act="delList">${armed==='list:'+l.id?'Click again to delete (its tasks stay in All)':'Delete list'}</button></div>`}</section>`};
+<div class="row" style="margin-top:16px"><button class="b" data-act="editList">Done</button><span class="meta">Changes save as you make them.</span><span class="sp" style="flex:1"></span>${builtin?'':shOf(l.id)?`<button class="g gdanger" data-act="${shOf(l.id).owner?'shStop':'shLeave'}" data-val="${esc(l.id)}">${shOf(l.id).owner?'Stop sharing…':'Leave list…'}</button>`:`<button class="g" data-act="delList">${armed==='list:'+l.id?'Click again to delete (its tasks stay in All)':'Delete list'}</button>`}</div></section>`};
 /* Inside a list, tasks are checklist rows: a round checkbox in the list color, the title, and a date line
    ("Today", "Tomorrow", "Yesterday, 23:00"…) that turns red when overdue. Edit, subtask and delete show on hover. */
 let showDone=false,tDet=false;
@@ -2562,8 +3365,8 @@ const remRow=t=>{if(edT===t.i)return `<div class="rrow redit">${editRow(t)}</div
 <span class="ract ${armed==='task:'+t.i?'armed':''}"><button class="cx rbtn" data-act="editT" data-i="${t.i}" aria-label="Edit task" title="Edit">${lineIco('M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4')}</button><button class="cx rbtn" data-act="subT" data-i="${t.i}" aria-label="Add a subtask" title="Add a subtask">${lineIco('M5 5v6a3 3 0 0 0 3 3h11M15 10l4 4-4 4')}</button>${armed==='task:'+t.i?`<button class="rdel on" data-act="delT" data-i="${t.i}" title="Click again to delete">${lineIco('M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3')}Delete?</button>`:`<button class="cx rbtn" data-act="delT" data-i="${t.i}" aria-label="Delete task" title="Delete">${lineIco('M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3')}</button>`}</span></div>`};
 // Thin line icons for the checklist-row buttons (the filled icon set has a boxed plus and a solid triangle).
 const lineIco=d=>`<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-const remHead=(l,count)=>`<div class="lnav">${backBtn('closeList','Back to lists','Lists')}<span class="meta">${count}</span><button class="circ" data-act="editList" aria-label="List settings" title="List settings" aria-pressed="${edL}"><svg class="sym" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg></button></div>
-<h1 class="ltitle" style="--tc:${vivid(l.color)}">${esc(l.name)}</h1>${edL?listEditor(l):''}${l.id!=='completed'&&!boardOn('l:'+l.id)?kbTog('l:'+l.id):''}`;
+const remHead=(l,count)=>`<div class="lnav">${backBtn('closeList','Back to lists','Lists')}<span class="meta">${count}</span><span class="row" style="margin:0;gap:8px">${!SMART.includes(l.id)&&cloudOn()?`<button class="circ${shOf(l.id)?' on':''}" data-act="shUI" data-val="${esc(l.id)}" aria-label="Share list" title="${shOf(l.id)?'Shared · people':'Share list'}" aria-pressed="${SHUI===l.id}">${uiIco('users','👥')}</button>`:''}<button class="circ" data-act="editList" aria-label="List settings" title="List settings" aria-pressed="${edL}"><svg class="sym" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg></button></span></div>
+<h1 class="ltitle" style="--tc:${vivid(l.color)}">${esc(l.name)}${shOf(l.id)?` <span class="shtag" title="Shared list">${uiIco('users','👥')}${(shOf(l.id).members||[]).length}</span>`:''}</h1>${SHUI===l.id?sharePanel(l):''}${edL?listEditor(l):''}${l.id!=='completed'&&!boardOn('l:'+l.id)?kbTog('l:'+l.id):''}`;
 // Completed: finished tasks, newest first, grouped by the day they were finished.
 const doneView=l=>{const ts=listTasks('completed',tasks()).sort((a,b)=>(b.doneOn||'').localeCompare(a.doneOn||'')),t=TD(),days=[];
  ts.forEach(x=>{const d=x.doneOn||'';let g=days.find(y=>y.d===d);if(!g)days.push(g={d,items:[]});g.items.push(x)});
@@ -2836,14 +3639,26 @@ const stBar=()=>{const cards=CFG.stView==='cards'||(CFG.stView==null&&stTab==='i
    Dragging resizes the grid straight away; the masonry re-measures itself through its ResizeObserver. */
 const cardSzV=k=>Math.min(200,Math.max(60,+CFG[k+'CardSz']||100));
 const cardSz=k=>`<label class="cardsz" title="Card size"><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/></svg><input type="range" min="60" max="200" step="5" value="${cardSzV(k)}" data-cardsz="${k}" aria-label="Card size"><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></label>`;
-document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.cardsz;if(!k)return;CFG[k+'CardSz']=+e.target.value;document.querySelectorAll(k==='col'?'.cgrid':'.stcards').forEach(g=>g.style.setProperty('--csz',e.target.value))});
+document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.cardsz;if(!k)return;CFG[k+'CardSz']=+e.target.value;document.querySelectorAll(k==='col'?'.cgrid':k==='mu'?'.musec':'.stcards').forEach(g=>g.style.setProperty('--csz',e.target.value))});
 document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.cardsz)saveCfg()});
+// Storage → All: your saved Wikipedia articles, under the links, images and PDFs: the ones in your Wikipedia Saved list
+// (signed in) and every article saved as a note (not with a favorite, tag or folder filter on, which articles don't have)
+// how many saved articles All shows: the Saved list (signed in) and the article notes not in it
+function stWikiN(){const def=wikiOn()&&(WP.lists||[]).find(l=>l.default),es=def?WP.ent[def.id]||[]:[],u=new Set(es.map(wkUrl));return es.length+Object.keys(wikiNoteMap()).filter(x=>!u.has(x)).length}
+function stAllWiki(){if(stFavF||stTag||stFolder!==null)return '';let es=[];
+ if(wkApp()&&wikiOn()){if(WP.lists===null){if(!WP.busy)setTimeout(wikiLoad,0)}else{const def=(WP.lists||[]).find(l=>l.default);
+  if(def&&WP.ent[def.id])es=[...WP.ent[def.id]];else if(def&&!WP.busy)setTimeout(()=>wikiEntries(def.id).then(()=>{if(view==='files'&&stTab==='all')rerenderKeep()}).catch(()=>{}),0)}}
+ const notes=wikiNoteMap(),seen=new Set(es.map(wkUrl));
+ for(const [url,k] of Object.entries(notes)){if(seen.has(url))continue;const m=url.match(/^(https:\/\/[a-z-]+\.wikipedia\.org)\/wiki\/(.+)$/);if(!m)continue;let t;try{t=decodeURIComponent(m[2]).replace(/_/g,' ')}catch(e){continue}
+  const e={project:m[1],title:t},key=e.project+'|'+t;if(!WP.sum[key]){const b=readNote(FS[k]).body;WP.sum[key]={desc:(b.match(/^\*([^*\n]+)\*$/m)||[])[1]||'',ext:'',img:'',url}}seen.add(url);es.push(e)}
+ const q=fold(stQ||'');es=es.filter(e=>{if(!q)return true;const x=WP.sum[e.project+'|'+e.title]||{};return fold(e.title+' '+(x.desc||'')+' '+(x.ext||'')).includes(q)});if(!es.length)return '';
+ return `<div class="head stwkh" style="margin:22px 0 10px;align-items:center"><h2 class="h2i" style="margin:0">${uiIco('book-open','📖')}Wikipedia <span class="meta">${es.length}</span></h2><button class="x" data-act="stTab" data-val="wiki">Open Wikipedia</button></div><div class="wkgrid">${es.map(e=>wkCard(e,notes,false)).join('')}</div>`}
 function stView(){const tab=stTab,add=lineIco('M12 5v14M5 12h14'),srch=`<div class="stsrow secsearch"><span class="sbox stsearch">${stPend.length?`<span class="stpendico" title="${stPend.length} waiting to be added">${stPend[0].kind==='images'?`<img src="${stPend[0].url}" alt="">`:'<b>PDF</b>'}${stPend.length>1?`<em>${stPend.length}</em>`:''}</span>`:''}<input id="stq" placeholder="Search ${({all:'everything',links:'links',images:'images',pdfs:'PDFs'})[tab]}, or paste or drop a link or file" value="${esc(stQ)}" autocomplete="off">${stQ?`<button class="sclr" data-act="sclr" data-for="stq" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span><button class="g stfavf ${stFavF?'on':''}" data-act="stFavF" aria-pressed="${stFavF}" title="Show favorites only">${heartIco(stFavF)}Favorites</button></div>${stPend.length?`<section class="sttray"><div class="sttitems">${stPend.map((x,i)=>`<div class="sttitem"><span class="sttthumb">${x.kind==='images'?`<img src="${x.url}" alt="">`:'<b>PDF</b>'}<button class="stchx" data-act="stUnstage" data-i="${i}" aria-label="Remove" title="Remove">${lineIco('M6 6l12 12M18 6L6 18')}</button></span><span class="meta" data-notr>${esc((x.f.name||'').replace(/\.[^.]+$/,'')||(x.kind==='images'?'Image':'PDF'))}</span><span class="meta sttsize">${x.f.size>=1048576?(x.f.size/1048576).toFixed(1)+' MB':Math.max(1,Math.round(x.f.size/1024))+' KB'}</span></div>`).join('')}</div>
 <div class="sttbar"><span class="meta">${lineIco('M9 10l-5 5 5 5M20 4v7a4 4 0 0 1-4 4H4')}Press Enter to add ${stPend.length===1?(stPend[0].kind==='images'?'this image':'this PDF'):stPend.length+' items'} · Esc to cancel</span><span class="row" style="margin:0;gap:8px"><button class="g" data-act="stPendCancel">Cancel</button><button class="b" data-act="stPendAdd">${lineIco('M5 12.5l4.5 4.5L19 7')}Add${stPend.length>1?' '+stPend.length:''}</button></span></div></section>`:''}${!stPend.length&&stUrl(stQ)&&!stRead('links').some(x=>urlKey(x.url)===urlKey(stUrl(stQ)))?`<p class="meta sthint">${lineIco('M9 10l-5 5 5 5M20 4v7a4 4 0 0 1-4 4H4')}Press Enter to save this link</p>`:''}${stBar()}${stFolderBar()}${stTagBar()}${stRenBar()}${stMoveBar()}${stTagsBar()}`;
  const empty=t=>`<section><p class="empty">${t}</p></section>`;
  if(tab==='all'){const l=stOrder([...stRead('links'),...stRead('images'),...stRead('pdfs')].filter(stMatch));
   return `<div class="row stadd" style="margin:0 0 12px"><button class="g" data-act="stTab" data-val="links">${add}Link</button><button class="g" data-act="stAdd" data-val="images">${add}Images</button><button class="g" data-act="stAdd" data-val="pdfs">${add}PDFs</button></div>${srch}
-${l.length?stItems(l,true):empty(stQ||stFavF?'Nothing matches.':'Your saved links, images and PDFs show up here together. Add some with the buttons above.')}`}
+${(w=>`${l.length?stItems(l,true):w&&!stQ?'':empty(stQ||stFavF?'Nothing matches.':'Your saved links, images and PDFs show up here together. Add some with the buttons above.')}${w}`)(stAllWiki())}`}
  if(tab==='links'){const l=stOrder(stRead('links').filter(stMatch));
   return `<section><div class="row" style="margin:0"><input id="stlink" placeholder="Paste a link (https://…)" autocomplete="off" aria-label="Link"><button class="b tick" data-act="stLinkAdd" aria-label="Save link" title="Save link">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div></section>${srch}
 ${l.length?stItems(l):empty(stQ||stFavF?'No links match.':'Save links to articles, videos or anything you want to keep. The page title is filled in for you.')}`}
@@ -2857,7 +3672,341 @@ ${l.length?stItems(l):empty(stQ||stFavF?'No PDFs match.':'Add PDFs to keep docum
  return `<p class="sub">${TAURI?`Everything is stored as Markdown files in <code>${esc(BOOT.dir||'~/Prodify')}</code>. You can open, edit or back up that folder with other tools. Changes made outside Prodify, for example by Syncthing or Dropbox on another device, show up within a few seconds. If both devices changed the same file, the changes are merged.`:'Everything is stored as Markdown files in this browser. Export a zip to keep a copy on your computer, for example in a ~/Prodify folder.'} Importing replaces files with the same name, except tasks.md and events.md, which are merged.</p>
 <section><div class="row" style="margin:0">${TAURI?'<button class="b" data-act="openDir">Open folder</button>':''}<button class="${TAURI?'g':'b'}" data-act="exportAll">Export all as .zip</button><button class="g" data-act="import">Import .md files</button></div></section>
 <section><h2>${ks.length} file${ks.length===1?'':'s'}</h2>${ks.map(k=>`<div class="item"><div class="t"><b>${esc(k)}</b><span class="meta">${(FS[k].length/1024).toFixed(1)} KB</span></div><button class="x" data-act="dl" data-k="${esc(k)}">Download</button></div>`).join('')||'<p class="empty">No files yet. They appear as you write.</p>'}</section>`}
-V.files=()=>`<h1>Storage</h1><div class="sttabs">${tileBar('stTab',stTab,[['all','All','squares-four','🗃️','#9a7fd0',stRead('links').length+stRead('images').length+stRead('pdfs').length],['links','Links','link','🔗','#4a8fd9',stRead('links').length],['images','Images','image','🖼️','#c9629b',stRead('images').length],['pdfs','PDFs','file-pdf','📄','#d4605a',stRead('pdfs').length],['files','Files','folder-open','🗂️','#7a8794',Object.keys(FS).length]])}</div>${stView()}`;
+/* ---------- Wikipedia (Storage → Wikipedia) ----------
+   Your Wikipedia account's reading lists (Saved and any others) and watchlist, in the app. Signing in uses Wikipedia's
+   OAuth 2.0 with PKCE (WIKI_CLIENT_ID, once Wikimedia approves Prodify's app registration): the browser opens
+   Wikipedia, Prodify Cloud's /oauth/wikipedia page receives the answer and the app picks it up. Until then (or for
+   just your own account) a personal access token from an owner-only registration works the same way. The token is a
+   connection key (CFG.wikiToken), synced like the others. Calls go through the app's Rust side (wiki_call), so the web
+   app shows a note instead. Reading lists are cross-wiki: each entry has its own project (https://xx.wikipedia.org). */
+const WIKI_CLIENT_ID='';
+const wikiHost=()=>/^[a-z-]+\.wikipedia\.org$/.test(CFG.wikiHost||'')?CFG.wikiHost:(CFG.lang==='es'?'es.wikipedia.org':'en.wikipedia.org');
+const wikiOn=()=>!!CFG.wikiToken;
+function wkApp(){return !!TAURI}// the app (not the web app): calls go through its Rust side
+let WP={lists:null,ent:{},sum:{},user:'',busy:false,err:'',list:null,wl:null,signing:false,q:'',adding:false,read:null,savingK:'',bulk:null,sq:'',sres:null,sbusy:false,serr:''};
+const wkRR=()=>{if(view==='files'&&(stTab==='wiki'||stTab==='all'))rerenderKeep()};
+async function wikiRaw(url,method,form,token){const t=await TAURI.invoke('wiki_call',{url,method,form:Object.fromEntries(Object.entries(form||{}).map(([k,v])=>[k,String(v)])),token:token||null});try{return JSON.parse(t)}catch(e){throw new Error('Wikipedia sent something unexpected')}}
+// Signed in with Wikipedia: the access token is renewed with the refresh token a minute before it runs out.
+async function wikiFresh(){if(!WIKI_CLIENT_ID||!CFG.wikiRefresh||!CFG.wikiExp||Date.now()<CFG.wikiExp-60e3)return;
+ const t=await wikiRaw(`https://${wikiHost()}/w/rest.php/oauth2/access_token`,'POST',{grant_type:'refresh_token',refresh_token:CFG.wikiRefresh,client_id:WIKI_CLIENT_ID});if(t.access_token)wikiSetTok(t)}
+function wikiSetTok(t){CFG.wikiToken=t.access_token;if(t.refresh_token)CFG.wikiRefresh=t.refresh_token;if(t.expires_in)CFG.wikiExp=Date.now()+t.expires_in*1000;else delete CFG.wikiExp;saveCfg()}
+async function wapi(params,post){if(!wkApp())throw new Error('Wikipedia works in the desktop and phone apps.');await wikiFresh();
+ const j=await wikiRaw(`https://${wikiHost()}/w/api.php`,post?'POST':'GET',{format:'json',formatversion:'2',...params},CFG.wikiToken);
+ if(j&&j.error){const c=String(j.error.code||'');throw new Error(/mwoauth|invalid.?token|notloggedin|badaccess|readinglists-db-error-not-set-up/.test(c)&&c!=='readinglists-db-error-not-set-up'?'Wikipedia didn’t accept your sign-in. Connect again.':j.error.info||c)}
+ return j}
+const wkCsrf=async()=>(await wapi({action:'query',meta:'tokens',type:'csrf'})).query.tokens.csrftoken;
+async function wikiLists(){let out=[],cont={},n=0;do{const r=await wapi({action:'query',meta:'readinglists',rllimit:12,...cont});out.push(...((r.query||{}).readinglists||[]));cont=r.continue||null}while(cont&&++n<20);return out}
+async function wikiEntries(id){let out=[],cont={},n=0;do{const r=await wapi({action:'query',list:'readinglistentries',rlelists:id,rlelimit:100,rlesort:'updated',rledir:'descending',...cont});out.push(...((r.query||{}).readinglistentries||[]));cont=r.continue||null}while(cont&&++n<10);WP.ent[id]=out;wikiSummaries(out.slice(0,80));setTimeout(wikiAutoNotes,1500)}
+async function wikiLoad(){if(!wikiOn()||WP.busy||!wkApp())return;WP.busy=true;WP.err='';wkRR();
+ try{const u=await wapi({action:'query',meta:'userinfo'}),ui=(u.query||{}).userinfo||{};if(ui.anon||!ui.name)throw new Error('Wikipedia didn’t accept your sign-in. Connect again.');WP.user=ui.name;
+  let ls=[];try{ls=await wikiLists()}catch(e){if(!/not.?set.?up|setup/i.test(String(e.message)))throw e}
+  if(!ls.length){await wapi({action:'readinglists',command:'setup',token:await wkCsrf()},1);ls=await wikiLists()}// first time: Wikipedia makes the default list
+  WP.lists=ls;if(WP.list!=='watch'&&!ls.some(l=>l.id===WP.list))WP.list=(ls.find(l=>l.default)||ls[0]||{}).id||null;
+  if(WP.list==='watch')await wikiWatch();else if(WP.list!=null)await wikiEntries(WP.list)}
+ catch(e){WP.err=String(e&&e.message||e)}finally{WP.busy=false;wkRR()}}
+async function wikiWatch(){const r=await wapi({action:'query',list:'watchlist',wlprop:'title|timestamp|user|comment|sizes',wllimit:50,wltype:'edit|new'});WP.wl=(r.query||{}).watchlist||[]}
+// Article summaries (picture, short description, first lines), a few at a time, kept for this session.
+let wkSumQ=[],wkSumRun=0;
+function wikiSummaries(es){for(const e of es){const k=e.project+'|'+e.title;if(!(k in WP.sum)){WP.sum[k]=null;wkSumQ.push(e)}}while(wkSumRun<4&&wkSumQ.length)wkSumOne()}
+async function wkSumOne(){const e=wkSumQ.shift();if(!e)return;wkSumRun++;
+ try{const j=await wikiRaw(`${e.project}/api/rest_v1/page/summary/${encodeURIComponent(e.title.replace(/ /g,'_'))}`,'GET',{});WP.sum[e.project+'|'+e.title]={desc:j.description||'',ext:j.extract||'',img:(j.thumbnail||{}).source||'',url:((j.content_urls||{}).desktop||{}).page||''}}
+ catch(err){WP.sum[e.project+'|'+e.title]={desc:'',ext:'',img:'',url:''}}
+ finally{wkSumRun--;if(wkSumQ.length)wkSumOne();else wkRR()}}
+const wkUrl=e=>`${e.project}/wiki/${encodeURIComponent(e.title.replace(/ /g,'_'))}`;
+const wkLang=p=>(String(p).match(/^https:\/\/([a-z-]+)\.wikipedia\.org/)||[])[1]||'';
+// "Dog", "es:Perro" or a link to an article → {project, title}
+function wkParse(s){s=String(s||'').trim();if(!s)return null;if(/^https?:\/\//i.test(s))try{const u=new URL(s);const m=u.pathname.match(/^\/wiki\/(.+)$/);if(/\.wikipedia\.org$/.test(u.hostname)&&m)return{project:'https://'+u.hostname.replace('.m.','.'),title:decodeURIComponent(m[1]).replace(/_/g,' ')};return null}catch(e){}
+ const m=s.match(/^([a-z-]{2,12}):(.+)$/);return m?{project:`https://${m[1]}.wikipedia.org`,title:m[2].trim()}:{project:`https://${wikiHost()}`,title:s}}
+async function wikiSignIn(){if(!WIKI_CLIENT_ID||!wkApp())return;const b64u=a=>btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+ const verifier=b64u(crypto.getRandomValues(new Uint8Array(48))),ch=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))),state=b64u(crypto.getRandomValues(new Uint8Array(24))),cb=CLOUD_DEFAULT+'/oauth/wikipedia';
+ openLink(`https://${wikiHost()}/w/rest.php/oauth2/authorize?`+new URLSearchParams({response_type:'code',client_id:WIKI_CLIENT_ID,redirect_uri:cb,code_challenge:ch,code_challenge_method:'S256',state}));
+ WP.signing=true;WP.err='';wkRR();
+ try{for(let i=0;i<150&&WP.signing;i++){await new Promise(r=>setTimeout(r,2000));const r=await fetch(`${CLOUD_DEFAULT}/oauth/wikipedia/poll?state=${state}`);if(r.status!==200)continue;const d=await r.json();
+   if(d.error||!d.code){WP.err='Wikipedia didn’t give access.';break}
+   const t=await wikiRaw(`https://${wikiHost()}/w/rest.php/oauth2/access_token`,'POST',{grant_type:'authorization_code',code:d.code,client_id:WIKI_CLIENT_ID,redirect_uri:cb,code_verifier:verifier});
+   if(!t.access_token){WP.err=t.error_description||t.message||'Signing in didn’t work.';break}wikiSetTok(t);WP.lists=null;toast('Signed in to Wikipedia');break}}
+ catch(e){WP.err=String(e&&e.message||e)}finally{WP.signing=false;wkRR();if(wikiOn())wikiLoad()}}
+function wikiOut(){['wikiToken','wikiRefresh','wikiExp'].forEach(k=>delete CFG[k]);saveCfg();WP={...WP,lists:null,ent:{},user:'',wl:null,err:'',list:null};render();toast('Disconnected from Wikipedia')}
+function wikiView(){
+ if(WP.read)return wikiReader();// suggestions from Home and saved articles open here without signing in
+ if(!wkApp())return `<section><p class="empty">Your Wikipedia reading lists and watchlist show here in the desktop and phone apps.</p></section>`;
+ if(!wikiOn()&&(WP.sres||WP.sbusy))return `<section>${wikiSearchBox()}</section><section>${wikiResults()}</section>`;
+ if(!wikiOn())return `<section>${wikiSearchBox()}</section><section class="wkcon"><h2 class="h2i" style="margin:0 0 6px">${uiIco('book-open','📖')}Wikipedia</h2><p class="meta" style="margin:0 0 12px">See the articles you save on Wikipedia (Saved and your other reading lists) and your watchlist, save new ones, and send any of them to Read later.</p>
+${WIKI_CLIENT_ID?`<div class="row" style="margin:0 0 14px"><button class="b" data-act="wkSignIn" ${WP.signing?'disabled':''}>${WP.signing?'Waiting for Wikipedia…':'Sign in with Wikipedia'}</button>${WP.signing?'<button class="g" data-act="wkCancel">Cancel</button>':''}</div>`:''}
+<details class="wktok" ${WIKI_CLIENT_ID?'':'open'}><summary>${WIKI_CLIENT_ID?'Or use a personal access token':'Connect with a personal access token'}</summary>
+<ol class="wksteps"><li>Open <button class="x" data-act="olink" data-v="https://meta.wikimedia.org/wiki/Special:OAuthConsumerRegistration/propose/oauth2">Wikimedia’s app registration</button> (signed in to your Wikipedia account).</li><li>Name it “Prodify”, tick <b>This consumer is for use only by …</b>, and under grants tick <b>Basic rights</b>, <b>View your watchlist</b>, <b>Access your private information</b> (reading lists count as private) and <b>Edit your user preferences</b> (to save and remove articles).</li><li>Submit, then copy the <b>Access token</b> it shows you and paste it here.</li></ol>
+<div class="row" style="margin:8px 0 0"><input id="wktok" type="password" placeholder="Access token" autocomplete="off" aria-label="Wikipedia access token" style="flex:1 1 260px"><button class="b" data-act="wkToken">Connect</button></div></details>
+${WP.err?`<p class="meta mirerr">${esc(WP.err)}</p>`:''}</section>`;
+ if(WP.lists===null&&!WP.busy&&!WP.err)setTimeout(wikiLoad,0);
+ const notes=wikiNoteMap();
+ const ls=WP.lists||[],cur=WP.list,lname=l=>l.default?'Saved':l.name,q=fold(WP.q.trim().replace(/^[a-z-]{2,12}:/,'').trim());
+ const chips=`<div class="moods seg wkseg" role="group" aria-label="Your reading lists">${ls.map(l=>`<button class="${cur===l.id?'on':''}" aria-pressed="${cur===l.id}" data-act="wkList" data-val="${l.id}">${esc(lname(l))}${WP.ent[l.id]?`<span class="wksn">${WP.ent[l.id].length}</span>`:''}</button>`).join('')}<button class="${cur==='watch'?'on':''}" aria-pressed="${cur==='watch'}" data-act="wkList" data-val="watch">${uiIco('eye','👁')}Watchlist</button></div>`;
+ let body;
+ if(cur==='watch'){const wl=(WP.wl||[]).filter(x=>!q||fold(x.title+' '+(x.comment||'')+' '+x.user).includes(q));
+  body=WP.wl===null?'<p class="meta">Loading…</p>':wl.length?`<div class="wkwl">${wl.map(x=>{const d=(x.newlen||0)-(x.oldlen||0);return `<button class="wkwlrow" data-act="wkOpen" data-val="${esc(`https://${wikiHost()}/wiki/${encodeURIComponent(x.title.replace(/ /g,'_'))}`)}"><span class="wkwlt"><b data-notr>${esc(x.title)}</b><span class="meta" data-notr>${esc(x.user||'')}${x.comment?' · '+esc(x.comment.slice(0,120)):''}</span></span><span class="wkwlm"><span class="${d>0?'wkplus':d<0?'wkminus':'meta'}">${d>0?'+':''}${d}</span><span class="meta">${nAgo(Date.parse(x.timestamp))}</span></span></button>`}).join('')}</div>`:`<p class="empty">${q?'Nothing matches.':'No recent changes to the pages you watch on '+esc(wikiHost())+'.'}</p>`}
+ else{const es=(WP.ent[cur]||[]).filter(e=>{if(!q)return true;const s=WP.sum[e.project+'|'+e.title]||{};return fold(e.title+' '+(s.desc||'')).includes(q)});
+  body=!WP.ent[cur]?'<p class="meta">Loading…</p>':es.length?`<div class="wkgrid">${es.map(e=>wkCard(e,notes,true)).join('')}</div>`:`<p class="empty">${q?'Nothing in this list matches. Press Enter to search Wikipedia.':'This list is empty. Search above to find articles, or save them on Wikipedia.'}</p>`}
+ return `<section class="wkhead"><div class="head" style="margin:0 0 10px;align-items:center"><h2 class="h2i" style="margin:0">${uiIco('book-open','📖')}<span data-notr>${esc(WP.user||'Wikipedia')}</span> <span class="meta" style="font-weight:400" data-notr>· ${esc(wikiHost())}</span></h2><span class="row" style="margin:0;gap:6px"><button class="g" data-act="wkRefresh" ${WP.busy?'disabled':''}>${WP.busy?'Loading…':'Refresh'}</button><button class="x" data-act="wkOut">Disconnect</button></span></div>
+${wikiSearchBox()}<div class="swrow wkauto"><span>Keep my Saved articles as notes <span class="meta">Every article in Saved becomes a note in Notes (Wikipedia category) on its own, so it reads offline.</span></span>${swBtn(!!CFG.wikiAutoNote,'data-act="wkAutoT"','Keep my Saved articles as notes')}</div>${chips}${!WP.sres&&cur!=='watch'&&(WP.ent[cur]||[]).length?`<div class="row" style="margin:0 0 8px"><button class="g" data-act="wkSaveAll" ${WP.bulk?'disabled':''}>${WP.bulk?`Saving ${WP.bulk.n} of ${WP.bulk.t}…`:'Save all as notes'}</button>${WP.bulk?'<button class="x" data-act="wkStopAll">Stop</button>':''}</div>`:''}
+${WP.err?`<p class="meta mirerr">${esc(WP.err)}</p>`:''}</section><section>${WP.sres||WP.sbusy?wikiResults():body+(q&&!/class="empty"/.test(body)?`<div class="wkmore"><button class="g" data-act="wkSearch">${lineIco('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4')}Search Wikipedia for “${esc(WP.q.trim())}”</button></div>`:'')}</section>`}
+/* Saving and reading articles. An article (Wikipedia's HTML) becomes Markdown: text, headings, lists, tables, quotes,
+   pictures (online) and links, without references, edit links, navigation boxes, infoboxes or the reference sections.
+   Saved, it's a note in Notes (category Wikipedia, "source:" its address, the main picture kept in attachments, a
+   CC BY-SA attribution line, and a "My notes" section that updating keeps). The reader shows the saved note when
+   there is one, so it reads offline; otherwise the article as fetched. */
+const WK_DROP_SEC=/^(references|notes|citations|footnotes|sources|bibliography|external links|further reading|referencias|notas|bibliografía|enlaces externos|fuentes|lecturas adicionales|citas|notas y referencias)$/i;
+function wikiMd(html,project){const b=new DOMParser().parseFromString(html,'text/html').body;
+ b.querySelectorAll('style,link,script,meta,sup.mw-ref,sup.reference,.mw-ref,.mw-editsection,.navbox,.navbox-styles,.metadata,.noprint,.mw-empty-elt,.infobox,.sidebar,.ambox,.hatnote,.reflist,.mw-references-wrap,ol.references,.shortdescription,.authority-control,.portalbox,.mbox-small').forEach(x=>x.remove());
+ b.querySelectorAll('section').forEach(sec=>{const h=sec.querySelector(':scope>h2,:scope>h3,:scope>div>h2');if(h&&WK_DROP_SEC.test(h.textContent.trim()))sec.remove()});
+ const abs=h=>!h?'':h.startsWith('./')?`${project}/wiki/${h.slice(2)}`:h.startsWith('//')?'https:'+h:/^https?:/.test(h)?h:h.startsWith('/wiki/')?project+h:'';
+ const inl=n=>{let o='';for(const c of n.childNodes){if(c.nodeType===3){o+=c.nodeValue.replace(/\s+/g,' ');continue}if(c.nodeType!==1)continue;const t=c.tagName;
+   if(c.classList.contains('mwe-math-element')){const a=c.querySelector('img[alt]');o+=a?'`'+a.getAttribute('alt').trim()+'`':'';continue}
+   if(t==='A'){const x=inl(c).trim(),u=abs(c.getAttribute('href'));o+=u&&x?`[${x.replace(/[[\]]/g,'')}](${u.replace(/\(/g,'%28').replace(/\)/g,'%29').replace(/ /g,'_')})`:x}
+   else if(t==='B'||t==='STRONG'){const x=inl(c).trim();o+=x?`**${x}**`:''}
+   else if(t==='I'||t==='EM'){const x=inl(c).trim();o+=x?`*${x}*`:''}
+   else if(t==='BR')o+=' ';else if(t==='CODE')o+='`'+c.textContent+'`';else if(t==='IMG'||t==='STYLE')continue;else o+=inl(c)}return o};
+ const out=[],flat=s=>s.replace(/\s+/g,' ').trim(),para=s=>{s=flat(s);if(s)out.push(s,'')};
+ const img=f=>{const im=f.querySelector('img');if(!im)return;let src=im.getAttribute('src')||'';if(src.startsWith('//'))src='https:'+src;if(!/^https:\/\//.test(src))return;const cap=f.querySelector('figcaption');out.push(`![${cap?flat(cap.textContent).replace(/[[\]]/g,''):''}](${src})`,'')};
+ const list=(l,d)=>{let i=1;for(const li of l.children){if(li.tagName!=='LI')continue;const sub=[...li.children].filter(x=>x.tagName==='UL'||x.tagName==='OL');sub.forEach(x=>x.remove());const tx=flat(inl(li));if(tx)out.push('  '.repeat(d)+(l.tagName==='OL'?`${i++}. `:'- ')+tx);sub.forEach(x=>list(x,d+1))}if(!d)out.push('')};
+ const table=tb=>{if(tb.querySelector('table'))return blocks(tb);const rows=[...tb.querySelectorAll('tr')].map(tr=>[...tr.children].filter(c=>c.tagName==='TH'||c.tagName==='TD').map(c=>flat(inl(c)).replace(/\|/g,'\\|'))).filter(r=>r.length);const w=Math.max(0,...rows.map(r=>r.length));if(!w)return;
+  rows.forEach(r=>{while(r.length<w)r.push('')});const cap=tb.querySelector('caption');if(cap)para('**'+flat(inl(cap))+'**');out.push('| '+rows[0].join(' | ')+' |','|'+' --- |'.repeat(w),...rows.slice(1).map(r=>'| '+r.join(' | ')+' |'),'')};
+ const blocks=n=>{for(const c of [...n.children]){const t=c.tagName,ty=c.getAttribute('typeof')||'';
+   if(/^H[2-6]$/.test(t)){const x=flat(inl(c));if(x)out.push('#'.repeat(+t[1])+' '+x,'')}
+   else if(t==='P')para(inl(c));else if(t==='UL'||t==='OL')list(c,0);else if(t==='TABLE')table(c);
+   else if(t==='FIGURE'||/mw:File/.test(ty))img(c);
+   else if(t==='BLOCKQUOTE'){const x=flat(inl(c));if(x)out.push('> '+x,'')}
+   else if(t==='DL'){for(const d of c.children){const x=flat(inl(d));if(x)out.push(d.tagName==='DT'?`**${x}**`:x)}out.push('')}
+   else if(t==='PRE')out.push('```',c.textContent.replace(/\n+$/,''),'```','');
+   else if(t==='SECTION'||t==='DIV'||t==='HEADER'||t==='MAIN'||t==='ARTICLE')blocks(c);else para(inl(c))}};
+ blocks(b);return out.join('\n').replace(/\n{3,}/g,'\n\n').trim()}
+async function wikiHtml(e){if(!TAURI){const r=await fetch(`${e.project}/api/rest_v1/page/html/${encodeURIComponent(e.title.replace(/ /g,'_'))}`);if(!r.ok)throw new Error(`Wikipedia answered ${r.status}`);return r.text()}return TAURI.invoke('wiki_call',{url:`${e.project}/api/rest_v1/page/html/${encodeURIComponent(e.title.replace(/ /g,'_'))}`,method:'GET',form:{},token:null})}
+// Notes saved from Wikipedia, by article address
+function wikiNoteMap(){const m={};for(const k of keys('notes/')){const x=(FS[k]||'').match(/^source: (https:\/\/[a-z-]+\.wikipedia\.org\/wiki\/\S+)\s*$/m);if(x)m[x[1]]=k}return m}
+async function wikiSaveNote(e){const url=wkUrl(e),old=wikiNoteMap()[url],key=e.project+'|'+e.title,s=WP.sum[key]||{},text=wikiMd(await wikiHtml(e),e.project);
+ const on=old?readNote(FS[old]):null,mine=on?(on.body.split(/\n## My notes\n/)[1]??'\n'):'\n';
+ let pic=on&&(on.body.match(/^!\[\]\(\.\.\/attachments\/[^)\s]+\)$/m)||[])[0]||'';
+ if(!pic&&s.img)try{const n=await saveCover(s.img);if(n)pic=`![](../attachments/${n})`}catch(err){}
+ const body=`# ${e.title}\n\n${pic?pic+'\n\n':''}${s.desc?`*${s.desc}*\n\n`:''}${text}\n\n---\n\nFrom [Wikipedia](${url}) · CC BY-SA 4.0 · saved ${TD()}\n\n## My notes\n${mine}`;
+ const k=old||noteKeyFor('notes/',e.title,TD());FS[k]=writeNote({fm:on?{...on.fm,saved:TD()}:{created:TD(),categories:['Wikipedia'],source:url,wiki:wkLang(e.project),saved:TD()},body});save();return k}
+async function wikiSaveDo(e,quiet){if(!e)return;WP.savingK=e.project+'|'+e.title;wkRR();try{const had=!!wikiNoteMap()[wkUrl(e)],k=await wikiSaveNote(e);if(!quiet)toast(had?`Updated “${e.title}”`:`Saved “${e.title}” in Notes`);return k}catch(err){toast('Couldn’t save it: '+(err&&err.message||err))}finally{WP.savingK='';wkRR()}}
+async function wikiSaveAll(){const es=WP.ent[WP.list]||[],map=wikiNoteMap(),todo=es.filter(e=>!map[wkUrl(e)]);if(!todo.length){toast('Every article in this list is already a note');return}
+ WP.bulk={n:0,t:todo.length};wkRR();for(const e of todo){if(!WP.bulk)break;await wikiSaveDo(e,true);WP.bulk.n++;wkRR()}const n=WP.bulk?WP.bulk.n:0;WP.bulk=null;wkRR();toast(`Saved ${n} article${n===1?'':'s'} in Notes`)}
+// The reader: the saved note when there is one (works offline), otherwise the article fetched now.
+async function wikiRead(e){WP.read={e,text:null,err:''};wkRR();window.scrollTo(0,0);const k=wikiNoteMap()[wkUrl(e)];
+ if(k){WP.read.text=readNote(FS[k]).body;WP.read.k=k;wkRR();return}
+ try{const s=WP.sum[e.project+'|'+e.title]||{};WP.read.text=`# ${e.title}\n\n${s.desc?`*${s.desc}*\n\n`:''}`+wikiMd(await wikiHtml(e),e.project)}catch(err){WP.read.err=String(err&&err.message||err)}wkRR()}
+function wikiReader(){const R=WP.read,e=R.e,url=wkUrl(e),k=wikiNoteMap()[url],busy=WP.savingK===e.project+'|'+e.title;
+ // signed in: add it to the reading list (the one open in Storage → Wikipedia, else Saved), or show it's there
+ if(wikiOn()&&WP.lists===null&&!WP.busy)setTimeout(wikiLoad,0);
+ const tgt=(WP.lists||[]).find(l=>l.id===WP.list)||(WP.lists||[]).find(l=>l.default),tname=tgt?(tgt.default?'Saved':tgt.name):'',had=tgt&&(WP.ent[tgt.id]||[]).some(x=>x.project===e.project&&x.title===e.title);
+ const listBtn=!wikiOn()||!tgt?'':had?`<span class="meta wkin">${uiIco('check','✓')} In ${esc(tname)}</span>`:`<button class="g wkaddb" data-act="wkAddR" data-val="${esc(e.project+'|'+e.title)}" ${WP.adding?'disabled':''}>${lineIco('M12 5v14M5 12h14')}${esc(tname)}</button>`;
+ return `<section class="wkreader"><div class="head" style="margin:0 0 6px;align-items:center;justify-content:flex-end"><span class="row" style="margin:0;gap:6px;align-items:center">${listBtn}${k?`<button class="g" data-act="wkNote" data-val="${esc(k)}">Open in Notes</button><button class="g" data-act="wkSaveR" ${busy?'disabled':''}>${busy?'Updating…':'Update'}</button>`:`<button class="b" data-act="wkSaveR" ${busy?'disabled':''}>${busy?'Saving…':'Save as note'}</button>`}<button class="x" data-act="wkOpen" data-val="${esc(url)}">Wikipedia ${sym('arrow-square-out')}</button></span></div>
+${k?`<p class="meta" style="margin:0 0 8px">${uiIco('check','✓')} Saved in Notes: you’re reading your copy, which works offline.</p>`:''}${R.err?`<p class="meta mirerr">${esc(R.err)}</p>`:R.text===null?'<p class="meta">Loading the article…</p>':`<div class="md mdview wkread">${md(R.text)}</div>`}</section>`}
+/* ---------- Free books (Storage → Books) ----------
+   Public-domain books to find, read and keep. Two free sources, searched together: Standard Ebooks (carefully
+   edited editions with covers) and Project Gutenberg's books as kept by the Internet Archive (many more, plain
+   text). Both answer browsers directly, so the web app reads them too. "Keep offline" saves the book as a Markdown
+   file in books/ (front matter: title, author, source, cover in attachments), so it reads without internet; the
+   search box filters those first, and Enter searches online. Where you stopped reading is remembered per book. */
+const BK_SE='https://standardebooks.org',BK_IA='https://archive.org';
+let FB={q:'',sq:'',sres:null,sbusy:false,serr:'',read:null,saving:'',dl:null};
+const bkRR=()=>{if(view==='files'&&stTab==='books')rerenderKeep()};
+const bkKey=b=>b.src+'|'+b.id;
+// "Austen, Jane, 1775-1817" → "Jane Austen"
+const bkWho=a=>{a=String(Array.isArray(a)?a.find(x=>!/\[/.test(x))||a[0]||'':a||'').replace(/\s*\[[^\]]*\]\s*/g,' ').trim().replace(/,?\s*\d{3,4}\??-\d{0,4}\??\.?$/,'').replace(/\s*\([^)]*\)\s*/g,' ').trim();const m=a.match(/^([^,]+),\s*([^,]+)$/);return m?`${m[2]} ${m[1]}`:a};
+async function bkFindSE(q){const r=await fetch(`${BK_SE}/ebooks?query=${encodeURIComponent(q)}&per-page=24`);if(!r.ok)throw new Error(`Standard Ebooks answered ${r.status}`);
+ const d=new DOMParser().parseFromString(await r.text(),'text/html');
+ return [...d.querySelectorAll('li[typeof="schema:Book"]')].map(li=>{const id=li.getAttribute('about')||'',im=li.querySelector('img');
+  return {src:'se',id,title:(li.querySelector('[property="schema:name"]')||{}).textContent?.trim()||'',author:[...li.querySelectorAll('.author [property="schema:name"]')].map(x=>x.textContent.trim()).join(', '),cover:im?BK_SE+im.getAttribute('src'):'',url:BK_SE+id}}).filter(b=>b.id&&b.title)}
+async function bkFindIA(q){const ws=q.replace(/[():"\\[\]{}^~*?!+-]/g,' ').split(/\s+/).filter(Boolean).slice(0,8);if(!ws.length)return [];
+ // every word in the title or the author
+ const qs=new URLSearchParams({q:`collection:gutenberg AND ${ws.map(w=>`(title:(${w}) OR creator:(${w}))`).join(' AND ')}`,rows:'30',output:'json','sort[]':'downloads desc'});['identifier','title','creator','language'].forEach(f=>qs.append('fl[]',f));
+ const r=await fetch(`${BK_IA}/advancedsearch.php?${qs}`);if(!r.ok)throw new Error(`The Internet Archive answered ${r.status}`);
+ return (((await r.json()).response||{}).docs||[]).map(x=>({src:'ia',id:x.identifier,title:String(x.title||'').replace(/\s+/g,' ').trim(),author:bkWho(x.creator),lang:Array.isArray(x.language)?x.language[0]:x.language||'',cover:`${BK_IA}/services/img/${x.identifier}`,url:`${BK_IA}/details/${x.identifier}`})).filter(b=>b.title)}
+async function bkSearch(q){q=String(q||'').trim();FB.sq=q;if(!q){FB.sres=null;bkRR();return}FB.sbusy=true;FB.serr='';bkRR();
+ const [se,ia]=await Promise.allSettled([bkFindSE(q),bkFindIA(q)]);
+ // the books whose title or author has every word searched for come first
+ const ws=fold(q).split(/\s+/).filter(Boolean),hit=b=>{const t=fold(b.title+' '+b.author);return ws.every(w=>t.includes(w))?0:1};
+ const a=(se.status==='fulfilled'?se.value:[]).map((b,i)=>[hit(b),i,b]).sort((x,y)=>x[0]-y[0]||x[1]-y[1]).map(x=>x[2]),seen=new Set(a.map(b=>fold(b.title)));
+ // one copy of each book: the Standard Ebooks edition when there is one
+ const b=(ia.status==='fulfilled'?ia.value:[]).filter(x=>{const k=fold(x.title);if(seen.has(k))return false;seen.add(k);return true});
+ FB.sres=[...a,...b];if(!FB.sres.length&&se.status==='rejected'&&ia.status==='rejected')FB.serr='Couldn’t reach the book catalogs. Check your connection and try again.';
+ FB.sbusy=false;bkRR()}
+// The book's text as Markdown
+async function bkTextSE(b){const r=await fetch(`${BK_SE}${b.id}/text/single-page`);if(!r.ok)throw new Error(`Standard Ebooks answered ${r.status}`);
+ const d=new DOMParser().parseFromString(await r.text(),'text/html');
+ d.querySelectorAll('nav,[epub\\:type~="titlepage"],[epub\\:type~="imprint"],[epub\\:type~="colophon"],[epub\\:type~="copyright-page"],[epub\\:type~="loi"],#titlepage,#imprint,#colophon,#uncopyright,#toc').forEach(x=>x.remove());
+ d.querySelectorAll('hgroup').forEach(h=>{const t=[...h.children].map(x=>x.textContent.trim()).filter(Boolean).join(': '),n=d.createElement('h2');n.textContent=t;h.replaceWith(n)});
+ d.querySelectorAll('h1').forEach(h=>{const n=d.createElement('h2');n.textContent=h.textContent;h.replaceWith(n)});
+ // a chapter headed only by its number reads "Chapter IV"
+ d.querySelectorAll('section[epub\\:type~="chapter"]>h2,section[epub\\:type~="chapter"]>h3').forEach(h=>{const t=h.textContent.trim();if(/^([IVXLC]+|\d+)\.?$/.test(t))h.textContent='Chapter '+t});
+ return wikiMd(d.body.innerHTML,BK_SE)}
+async function bkTextIA(b){const m=await (await fetch(`${BK_IA}/metadata/${encodeURIComponent(b.id)}`)).json(),fs=(m.files||[]).filter(f=>/\.txt$/i.test(f.name));
+ const f=fs.filter(x=>!/_djvu\.txt$/i.test(x.name)).sort((x,y)=>(+y.size||0)-(+x.size||0))[0]||fs[0];if(!f)throw new Error('This book has no text to read here.');
+ const r=await fetch(`${BK_IA}/download/${encodeURIComponent(b.id)}/${f.name.split('/').map(encodeURIComponent).join('/')}`);if(!r.ok)throw new Error(`The Internet Archive answered ${r.status}`);
+ return bkTxtMd(await r.text())}
+// Plain Project Gutenberg text → Markdown: without the license before and after the book, one paragraph per block,
+// and short lines like "CHAPTER IV" as headings.
+function bkTxtMd(t){t=t.replace(/\r\n?/g,'\n');
+ const st=[/^\*{3}\s*START OF[\s\S]*?\*{3}.*$/im,/^\*END\*THE SMALL PRINT.*$/im,/^\*{3}START\*.*$/im].map(re=>t.match(re)).find(Boolean);if(st)t=t.slice(st.index+st[0].length);
+ const en=[/^\*{3}\s*END OF.*$/im,/^End of (the )?Project Gutenberg.*$/im,/^End of this Project Gutenberg.*$/im].map(re=>t.match(re)).find(Boolean);if(en)t=t.slice(0,en.index);
+ const head=/^(chapter|book|part|volume|act|scene|canto|letter|stave|section|preface|introduction|prologue|epilogue|contents|cap[ií]tulo|libro|parte)\b|^[IVXLC]+\.?$/i;
+ return t.split(/\n\s*\n/).map(p=>{const lines=p.split('\n').map(l=>l.trim()).filter(Boolean);if(!lines.length)return '';const s=lines.join(' ');
+   if(s.length<70&&lines.length<=2&&head.test(s))return '## '+s.replace(/^#+/,'');
+   return s.replace(/^([#>+-]|\d+\.)\s/,'\\$1 ')}).filter(Boolean).join('\n\n')}
+const bkText=b=>b.src==='se'?bkTextSE(b):bkTextIA(b);
+const bkFile=t=>{const base='books/'+safeName(t);let k=base+'.md',n=2;while(FS[k])k=`${base} ${n++}.md`;return k};
+// Books kept offline, by where they came from
+function bkSaved(){const m={};for(const k of keys('books/')){const s=(FS[k]||'').match(/^source: (https:\/\/\S+)\s*$/m);if(s)m[s[1]]=k}return m}
+function bkLib(){return keys('books/').map(k=>{const n=readNote(FS[k]);return {k,title:n.fm.title||k.slice(6,-3),author:n.fm.author||'',year:n.fm.year||'',cover:n.fm.cover||'',from:n.fm.from||'',url:n.fm.source||'',saved:n.fm.added||n.fm.saved||''}}).sort((a,b)=>String(b.saved).localeCompare(String(a.saved))||a.title.localeCompare(b.title))}
+async function bkRead(b){FB.read={b,text:null,err:'',k:''};bkRR();window.scrollTo(0,0);const k=b.k||bkSaved()[b.url];
+ if(k&&FS[k]&&readNote(FS[k]).fm.saved&&!readNote(FS[k]).fm.added){FB.read.k=k;FB.read.text=readNote(FS[k]).body;bkRR();bkResume();return}
+ if(!b.src){b={...b,src:bkSrcOf(b),id:bkIdOf(b)};FB.read.b=b}
+ try{FB.read.text=await bkText(b)}catch(e){FB.read.err=String(e&&e.message||e)}bkRR();bkResume()}
+// Where you stopped: a share of the page, per book, kept in settings so it follows you to your other devices.
+const bkPosKey=()=>FB.read&&(FB.read.b.url||FB.read.k);
+function bkResume(){const p=(CFG.bkPos||{})[bkPosKey()];if(p>0)setTimeout(()=>{const h=document.documentElement.scrollHeight-innerHeight;if(h>0)window.scrollTo(0,p*h)},60)}
+let bkPosT=0;addEventListener('scroll',()=>{if(view!=='files'||stTab!=='books'||!FB.read||FB.read.text==null)return;clearTimeout(bkPosT);bkPosT=setTimeout(()=>{const h=document.documentElement.scrollHeight-innerHeight,k=bkPosKey();if(h<=0||!k)return;CFG.bkPos={...(CFG.bkPos||{}),[k]:Math.round(scrollY/h*1000)/1000};saveCfg()},800)},{passive:true});
+function bkDel(k){const n=FS[k]&&readNote(FS[k]);if(!n)return;askConfirm({title:'Remove this book?',text:'It leaves Storage. You can find it and add it again any time.',ok:'Remove'}).then(ok=>{if(!ok)return;delete FS[k];save();if(FB.read&&FB.read.k===k)FB.read=null;if(FB.det&&FB.det.b.k===k){const {k:_,...rest}=FB.det.b;FB.det.b=rest;if(!rest.src&&!rest.url)FB.det=null}render();toast('Removed from Storage')})}
+const bkCover=(c,alt,eager)=>c?(/^https:/.test(c)?`<img src="${esc(c)}" alt="${esc(alt||'')}"${eager?'':' loading="lazy"'}>`:`<img data-att="${esc(c)}" alt="${esc(alt||'')}"${eager?'':' loading="lazy"'}>`):`<span class="bkph">${uiIco('book-open','📖')}</span>`;
+function bkCard(b,saved){const k=b.k||saved[b.url];
+ return `<article class="bkcard" data-act="bkOpen" data-val="${esc(b.k?'lib|'+b.k:bkKey(b))}" title="${esc(b.title)}"><span class="bkcov">${bkCover(b.cover,'')}</span><div class="bktx"><b data-notr>${esc(b.title)}</b>${b.author?`<span class="meta" data-notr>${esc(b.author)}${b.year?' · '+esc(String(b.year)):''}</span>`:''}<span class="bksrc meta">${b.k?(b.from?esc(b.from):''):bkSrcOf(b)==='se'?'Standard Ebooks':'Project Gutenberg'}${(CFG.bkPos||{})[b.url||b.k]>0.01?` · ${Math.round(CFG.bkPos[b.url||b.k]*100)}%`:''}</span>
+${k&&!b.k?`<div class="bkacts"><span class="meta">${uiIco('check','✓')} In Storage</span></div>`:''}</div></article>`}
+const bkSearchBox=()=>`<div class="row wksearch"><span class="sbox secsearch" style="flex:1 1 280px;margin:0"><input id="bks" value="${esc(FB.q)}" placeholder="${keys('books/').length?'Search your library, or free books with Enter':'Search free books by title or author'}" aria-label="Search books">${FB.q?`<button class="sclr" data-act="bkSClear" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span><button class="b" data-act="bkSearch">Search</button></div>`;
+function booksView(){if(FB.read)return bkReader();if(FB.det)return bkDetails();
+ const saved=bkSaved(),lib=bkLib(),q=fold(FB.q.trim()),mine=lib.filter(b=>!q||fold(b.title+' '+b.author).includes(q));
+ let body;
+ if(FB.sres||FB.sbusy)body=FB.sbusy&&!FB.sres?'<p class="meta">Searching…</p>':FB.serr?`<p class="meta mirerr">${esc(FB.serr)}</p>`:!FB.sres.length?`<p class="empty">No free books match “${esc(FB.sq)}”. Try the author’s last name or fewer words.</p>`:`<div class="bkgrid">${FB.sres.map(b=>bkCard(b,saved)).join('')}</div>`;
+ else if(lib.length)body=`<h2 class="h2i" style="margin:4px 0 10px">Your library <span class="meta">${mine.length}</span></h2>${mine.length?`<div class="bkgrid">${mine.map(b=>bkCard(b,saved)).join('')}</div>${q?`<div class="wkmore"><button class="g" data-act="bkSearch">${lineIco('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4')}Search free books for “${esc(FB.q.trim())}”</button></div>`:''}`:`<p class="empty">Nothing in your library matches. Press Enter to search free books.</p>`}`;
+ else body=`<p class="empty">Search above for a title or an author: classics, novels, poetry, philosophy, plays… Every book here is in the public domain, free to read here or download as EPUB or PDF.</p>`;
+ return `<section class="wkhead"><h2 class="h2i" style="margin:0 0 6px">${uiIco('books','📚')}Free books</h2><p class="meta" style="margin:0 0 12px">Public-domain books from Standard Ebooks and Project Gutenberg, to read right here.</p>${bkSearchBox()}</section><section>${body}</section>`}
+/* A book's page: cover, title, author, first published, language, length, subjects and what it's about, with
+   Download and Add to Storage. Nothing of the book itself is loaded until you choose Read. Details come from the
+   edition's page (Standard Ebooks) or record (Internet Archive), and the year and pages from Open Library. Added to
+   Storage, a book is a small file in books/ with these details and its cover. */
+function bkFromLib(k){const n=FS[k]&&readNote(FS[k]);if(!n)return null;const f=n.fm;return {k,title:f.title||'',author:f.author||'',year:f.year||'',cover:f.cover||'',url:f.source||'',from:f.from||'',src:'',lang:f.language||'',subjects:f.subjects||[]}}
+async function bkShow(b){FB.det={b,d:null,err:''};FB.dl=null;bkRR();window.scrollTo(0,0);
+ const src=bkSrcOf(b),id=bkIdOf(b),d={subjects:[]};
+ const pageInfo=async()=>{if(src==='se'){const x=new DOMParser().parseFromString(await (await fetch(BK_SE+id)).text(),'text/html'),m=p=>(x.querySelector(`meta[property="${p}"]`)||{}).content||'';
+   d.abstract=m('schema:abstract');const de=x.querySelector('[property="schema:description"]');d.desc=de?[...de.querySelectorAll('p')].map(p=>p.textContent.replace(/\s+/g,' ').trim()).filter(t=>t&&!/support|donation/i.test(t)).slice(0,5).join('\n\n'):'';
+   d.words=+m('schema:wordCount')||0;d.lang=(x.querySelector('[property="schema:inLanguage"]')||{}).getAttribute?.('content')||'';d.subjects=[...new Set([...x.querySelectorAll('ul.tags a')].map(a=>a.textContent.trim()))].slice(0,8)}
+  else if(src==='ia'){const j=(await (await fetch(`${BK_IA}/metadata/${encodeURIComponent(id)}`)).json()).metadata||{},one=v=>Array.isArray(v)?v.join(' '):String(v||'');
+   d.desc=one(j.description).replace(/<[^>]+>/g,' ').replace(/^\s*Book from Project Gutenberg:[^\n]*\n*/i,'').replace(/Library of Congress Classification:.*$/is,'').replace(/[ \t]+/g,' ').trim().slice(0,1500);
+   d.subjects=[...new Set((Array.isArray(j.subject)?j.subject:String(j.subject||'').split(/;\s*/)).map(x=>String(x).replace(/\s*--.*$/,'').trim()).filter(x=>x.length>3&&!/^[A-Z]{1,3}\d*$/.test(x)))].slice(0,8);d.lang=one(j.language)}};
+ const olInfo=async()=>{const r=await getJSON(`https://openlibrary.org/search.json?title=${encodeURIComponent(b.title.replace(/[:;(].*$/,''))}${b.author?'&author='+encodeURIComponent(b.author.split(',')[0]):''}&limit=1&fields=first_publish_year,number_of_pages_median,subject`),x=(r.docs||[])[0];
+  if(x){d.year=x.first_publish_year||'';d.pages=x.number_of_pages_median||0;d.olSubjects=(x.subject||[]).filter(t=>t.length<28&&!/[_:=]|^nyt|^Fiction, general$/i.test(t)).slice(0,6)}};
+ await Promise.allSettled([pageInfo(),olInfo()]);if(d.subjects.length<3&&d.olSubjects)d.subjects=[...new Set([...d.subjects,...d.olSubjects])].slice(0,8);
+ if(FB.det&&FB.det.b===b){FB.det.d=d;bkRR()}}
+const bkLang=c=>{c=String(c||'').trim();if(!c)return '';const iso={eng:'en',spa:'es',fre:'fr',fra:'fr',ger:'de',deu:'de',ita:'it',por:'pt',lat:'la',rus:'ru',dut:'nl',nld:'nl',grc:'el',gre:'el'}[c.toLowerCase()]||c.slice(0,2).toLowerCase();try{const n=new Intl.DisplayNames([LOC()],{type:'language'}).of(iso);return n?n[0].toUpperCase()+n.slice(1):c}catch(e){return c}};
+function bkDetails(){const {b,d}=FB.det,k=b.k||bkSaved()[b.url],src=bkSrcOf(b),D=d||{},year=D.year||b.year||'',busy=FB.saving==='add';
+ const facts=[[ 'Author',b.author],['First published',year],['Language',bkLang(D.lang||b.lang)],['Length',D.pages?`${D.pages} pages`:D.words?`${Math.round(D.words/1000)}k words`:''],['Edition',src==='se'?'Standard Ebooks':src==='ia'?'Project Gutenberg':b.from]].filter(x=>x[1]);
+ const subj=(D.subjects&&D.subjects.length?D.subjects:b.subjects||[]);
+ return `<section class="bkdet"><div class="bkdcov">${bkCover(b.cover,b.title,true)}</div><div class="bkdtx"><h2 data-notr>${esc(b.title)}</h2>${b.author?`<p class="bkdau" data-notr>${esc(b.author)}${year?` · ${esc(String(year))}`:''}</p>`:''}
+<div class="row bkdacts">${bkDlBtns(b,true)}${k?`<span class="meta wkin">${uiIco('check','✓')} In Storage</span><button class="x" data-act="bkDel" data-val="${esc(k)}">Remove</button>`:`<button class="g" data-act="bkAdd" ${busy?'disabled':''}>${lineIco('M12 5v14M5 12h14')}${busy?'Adding…':'Add to Storage'}</button>`}<button class="x" data-act="bkReadD">${uiIco('book-open','📖')}Read here</button></div>
+<dl class="bkfacts">${facts.map(([l,v])=>`<dt>${l}</dt><dd data-notr>${esc(String(v))}</dd>`).join('')}</dl>
+${subj.length?`<div class="bksubj">${subj.map(t=>`<span class="chip" data-notr>${esc(t)}</span>`).join('')}</div>`:''}
+${d===null?'<p class="meta">Loading the details…</p>':D.abstract||D.desc?`<div class="bkabout">${D.abstract?`<p class="bkabs" data-notr>${esc(D.abstract)}</p>`:''}${(D.desc||'').split(/\n{2,}/).filter(Boolean).map(p=>`<p data-notr>${esc(p)}</p>`).join('')}</div>`:''}
+<p class="meta"><button class="x" data-act="olink" data-v="${esc(b.url||'')}">${src==='se'?'Standard Ebooks':'Internet Archive'} ${sym('arrow-square-out')}</button></p></div></section>`}
+async function bkAdd(b){if(!b)return;const old=bkSaved()[b.url];if(old){toast('It’s already in Storage');return}FB.saving='add';bkRR();
+ try{const D=(FB.det&&FB.det.b===b&&FB.det.d)||{},src=bkSrcOf(b);let cover=b.cover||'';
+  if(TAURI&&/^https:/.test(cover))try{const n=await saveCover(cover);if(n)cover=n}catch(e){}
+  const year=D.year||b.year||'',k=bkFile(b.title+(b.author?' – '+b.author:''));
+  FS[k]=writeNote({fm:{title:b.title,author:b.author||'',...(year?{year}:{}),source:b.url,from:src==='se'?'Standard Ebooks':'Project Gutenberg',...(cover?{cover}:{}),...(D.lang?{language:D.lang}:{}),...(D.subjects&&D.subjects.length?{subjects:D.subjects}:{}),added:TD()},
+   body:`# ${b.title}\n\n${b.author?`*${b.author}${year?' · '+year:''}*\n\n`:''}${D.abstract?D.abstract+'\n\n':''}${D.desc||''}\n`});save();
+  if(FB.det&&FB.det.b===b)FB.det.b={...b,k};toast(`“${b.title}” is in Storage`)}
+ catch(e){toast('Couldn’t add it: '+(e&&e.message||e))}finally{FB.saving='';bkRR()}}
+function bkReader(){const R=FB.read,b=R.b,k=R.k||bkSaved()[b.url],busy=FB.saving===bkKey(b),n=k&&FS[k]?readNote(FS[k]):null;
+ return `<section class="wkreader bkreader"><div class="head" style="margin:0 0 6px;align-items:center;justify-content:flex-end"><span class="row" style="margin:0;gap:6px;align-items:center">${bkDlBtns(b,true)}${b.url||n?`<button class="x" data-act="olink" data-v="${esc(b.url||n.fm.source||'')}">${/standardebooks/.test(b.url||(n&&n.fm.source)||'')?'Standard Ebooks':'Internet Archive'} ${sym('arrow-square-out')}</button>`:''}</span></div>
+${R.err?`<p class="meta mirerr">${esc(R.err)}</p>`:R.text===null?'<p class="meta">Loading the book…</p>':`<div class="md mdview wkread bkread">${md(R.text)}</div>`}</section>`}
+/* Downloads. EPUB: Standard Ebooks' own file, saved straight away; Project Gutenberg's books (on the Internet
+   Archive, which doesn't let apps fetch these files) open in the browser to download. PDF: the Internet Archive's
+   PDF when the book has one; otherwise the book as laid out here, through the print dialog's "Save as PDF". */
+const bkSrcOf=b=>b.src||(/standardebooks\.org/.test(b.url||'')?'se':/archive\.org/.test(b.url||'')?'ia':'');
+const bkIdOf=b=>b.id||(bkSrcOf(b)==='se'?String(b.url).replace(BK_SE,''):String(b.url||'').split('/details/')[1]||'');
+function bkDlBtns(b,big){const key=b.k?'lib|'+b.k:bkKey(b),on=FB.dl===key,busy=FB.saving===key;
+ if(busy)return `<span class="meta">${big?'Preparing the download…':'Preparing…'}</span>`;
+ if(!on)return `<button class="${big?'b':'g'} bkdl" data-act="bkDlOpen" data-val="${esc(key)}">${lineIco('M12 4v11M7 10l5 5 5-5M5 20h14')}Download</button>`;
+ return `<span class="bkdlc" role="group" aria-label="Download as"><button class="${big?'b':'g'}" data-act="bkDl" data-val="${esc(key)}" data-fmt="epub">EPUB</button><button class="${big?'b':'g'}" data-act="bkDl" data-val="${esc(key)}" data-fmt="pdf">PDF</button><button class="x" data-act="bkDlOpen" data-val="" aria-label="Cancel" title="Cancel">${lineIco('M6 6l12 12M18 6L6 18')}</button></span>`}
+function bkFromKey(key){if(key.startsWith('lib|')){const k=key.slice(4),n=FS[k]&&readNote(FS[k]);return n?{k,title:n.fm.title||'',author:n.fm.author||'',url:n.fm.source||'',cover:n.fm.cover||'',src:''}:null}
+ return (FB.sres||[]).find(x=>bkKey(x)===key)||(FB.read&&bkKey(FB.read.b)===key?FB.read.b:null)}
+const bkName=(b,ext)=>safeName(b.title+(b.author?' – '+b.author:''))+'.'+ext;
+async function bkDownload(key,fmt){const b=bkFromKey(key);if(!b)return;const src=bkSrcOf(b),id=bkIdOf(b);FB.dl=null;FB.saving=key;bkRR();
+ try{if(src==='se'&&fmt==='epub'){const f=id.replace(/^\/ebooks\//,'').replace(/\//g,'_'),r=await fetch(`${BK_SE}${id}/downloads/${f}.epub?source=download`);
+   if(!r.ok||!/epub|zip|octet/.test(r.headers.get('content-type')||''))throw new Error('Standard Ebooks didn’t send the file. Try again in a moment.');await dl(bkName(b,'epub'),await r.blob());return}
+  if(src==='ia'){const m=await (await fetch(`${BK_IA}/metadata/${encodeURIComponent(id)}`)).json(),fs=m.files||[];
+   const f=fmt==='epub'?fs.find(x=>/epub/i.test(x.format||'')||/\.epub$/i.test(x.name)):fs.find(x=>/pdf/i.test(x.format||'')&&/\.pdf$/i.test(x.name));
+   if(f){openLink(`${BK_IA}/download/${encodeURIComponent(id)}/${f.name.split('/').map(encodeURIComponent).join('/')}`);toast(`The ${fmt.toUpperCase()} opens in your browser to download`);return}
+   if(fmt==='epub'){toast('This edition has no EPUB. PDF works for every book.');return}}
+  if(fmt==='epub'){toast('This book has no EPUB.');return}
+  // PDF from the book's text, laid out for paper
+  const text=b.k&&FS[b.k]?readNote(FS[b.k]).body:FB.read&&FB.read.b===b&&FB.read.text!=null?FB.read.text:await bkText(src==='se'||src==='ia'?{...b,src,id}:b);
+  bkPrint(b,text)}
+ catch(e){toast('Couldn’t download it: '+(e&&e.message||e))}finally{FB.saving='';bkRR()}}
+function bkPrint(b,text){let o=$('bkprint');if(o)o.remove();o=document.createElement('div');o.id='bkprint';o.className='md mdview bkread';
+ o.innerHTML=(/^# /.test(text)?'':`<h1>${esc(b.title)}</h1>${b.author?`<p class="bkpa">${esc(b.author)}</p>`:''}`)+md(text);document.body.appendChild(o);document.body.classList.add('bkprinting');
+ const t=document.title;document.title=b.title+(b.author?' – '+b.author:'');
+ const done=()=>{document.body.classList.remove('bkprinting');o.remove();document.title=t;removeEventListener('afterprint',done)};addEventListener('afterprint',done);
+ toast('Choose “Save as PDF” in the print dialog');setTimeout(()=>{try{window.print()}catch(e){done()}},300)}
+document.addEventListener('input',e=>{if(e.target.id==='bks'){FB.q=e.target.value;if(FB.sres){FB.sres=null;FB.sq='';FB.serr=''}const p=e.target.selectionStart;render();const i=$('bks');if(i){i.focus();i.setSelectionRange(p,p)}}});
+document.addEventListener('keydown',e=>{if(e.target.id!=='bks')return;if(e.key==='Enter'){e.preventDefault();const q=e.target.value.trim();if(q&&!document.querySelector('.bkgrid .bkcard'))bkSearch(q)}else if(e.key==='Escape'){FB.q='';FB.sq='';FB.sres=null;render()}});
+/* Home → Wikipedia to read: Wikipedia's own daily picks for your language (the featured article, where the wiki has
+   one, and what's most read today), plus one article from your Saved list you haven't made a note of. Fetched once a
+   day; the shuffle button shows other most-read articles. They open in Storage → Wikipedia's reader. */
+let WPF=null,wpfBusy=false,wpfOff=0;
+async function wikiFeed(){if(wpfBusy)return;const host=wikiHost(),d=new Date().toISOString().slice(0,10);if(WPF&&WPF.host===host&&WPF.d===d)return;wpfBusy=true;
+ try{const url=`https://${host}/api/rest_v1/feed/featured/${d.replace(/-/g,'/')}`,j=wkApp()?await wikiRaw(url,'GET',{}):await (await fetch(url)).json(),proj='https://'+host;
+  const it=(a,kind)=>{const title=(a.titles&&a.titles.normalized)||String(a.title||'').replace(/_/g,' ');WP.sum[proj+'|'+title]={desc:a.description||'',ext:a.extract||'',img:(a.thumbnail||{}).source||'',url:((a.content_urls||{}).desktop||{}).page||''};return {project:proj,title,kind}};
+  const mr=((j.mostread||{}).articles||[]).filter(a=>(a.namespace?.id??a.namespace??0)===0&&!/^(Main Page|Portada|Wikipedia:)/.test((a.titles||{}).normalized||'')).map(a=>it(a,'trend'));
+  WPF={host,d,tfa:j.tfa?it(j.tfa,'tfa'):null,mr}}
+ catch(e){WPF={host,d,tfa:null,mr:[],err:String(e&&e.message||e)}}finally{wpfBusy=false;if(view==='today')rerenderKeep()}}
+function wikiPicks(){if(!WPF)return [];const out=[];if(WPF.tfa)out.push(WPF.tfa);
+ if(wikiOn()&&WP.list!=null&&WP.list!=='watch'){const notes=wikiNoteMap(),un=(WP.ent[WP.list]||[]).filter(e=>!notes[wkUrl(e)]);if(un.length){const e=un[(new Date().getDate()+wpfOff)%un.length];out.push({project:e.project,title:e.title,kind:'saved'})}}
+ const n=4-out.length,mr=WPF.mr;for(let i=0;i<n&&i<mr.length;i++)out.push(mr[(wpfOff*n+i)%mr.length]);return out}
+/* Searching Wikipedia (works signed in or not). "es:perro" searches another language's Wikipedia. Each result can be
+   read here, added to the reading list on screen (or Saved), saved as a note or sent to Read later. */
+// One search, for Storage → Wikipedia and the Home card (the web app asks Wikipedia directly, anonymously)
+async function wikiFind(q,n=20){const m=q.match(/^([a-z-]{2,12}):(.+)$/),host=m?`${m[1]}.wikipedia.org`:wikiHost(),term=m?m[2].trim():q,proj='https://'+host;
+ const f={action:'query',format:'json',formatversion:'2',generator:'search',gsrsearch:term,gsrlimit:n,gsrnamespace:0,prop:'pageimages|description|extracts',piprop:'thumbnail',pithumbsize:240,exintro:1,exsentences:2,explaintext:1,exlimit:20};
+ const j=wkApp()?await wikiRaw(`${proj}/w/api.php`,'GET',f):await (await fetch(`${proj}/w/api.php?`+new URLSearchParams({...f,origin:'*'}))).json();
+ if(j.error)throw new Error(j.error.info||j.error.code);
+ return (((j.query||{}).pages)||[]).sort((a,b)=>(a.index||0)-(b.index||0)).map(pg=>{WP.sum[proj+'|'+pg.title]={desc:pg.description||'',ext:pg.extract||'',img:(pg.thumbnail||{}).source||'',url:''};return {project:proj,title:pg.title}})}
+async function wikiSearch(q){q=String(q||'').trim();WP.sq=q;if(!q){WP.sres=null;wkRR();return}WP.sbusy=true;WP.serr='';wkRR();
+ try{WP.sres=await wikiFind(q)}catch(e){WP.serr=String(e&&e.message||e);WP.sres=[]}finally{WP.sbusy=false;wkRR()}}
+/* Home → Search Wikipedia: the first results right in the card; "All results" carries the search to Storage →
+   Wikipedia. A result opens in the reader (the web app opens Wikipedia). */
+let HWS={q:'',res:null,busy:false,err:''};
+async function homeWikiSearch(q){q=String(q||'').trim();HWS.q=q;if(!q){HWS.res=null;if(view==='today')rerenderKeep();return}HWS.busy=true;HWS.err='';if(view==='today')rerenderKeep();
+ try{HWS.res=await wikiFind(q,6)}catch(e){HWS.err=String(e&&e.message||e);HWS.res=[]}finally{HWS.busy=false;if(view==='today')rerenderKeep()}}
+const wikiSearchBox=()=>`<div class="row wksearch"><span class="sbox secsearch" style="flex:1 1 280px;margin:0"><input id="wks" value="${esc(WP.q)}" placeholder="${wikiOn()?'Search your lists, or Wikipedia with Enter':'Search Wikipedia'}" aria-label="Search">${WP.q?`<button class="sclr" data-act="wkSClear" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span></div>`;
+function wikiResults(){const notes=wikiNoteMap(),inList=new Set(Object.values(WP.ent).flat().map(e=>e.project+'|'+e.title)),canAdd=wikiOn()&&(WP.lists||[]).length;
+ const tgt=(WP.lists||[]).find(l=>l.id===WP.list)||(WP.lists||[]).find(l=>l.default),tname=tgt?(tgt.default?'Saved':tgt.name):'';
+ if(WP.sbusy&&!WP.sres)return '<p class="meta">Searching…</p>';if(WP.serr)return `<p class="meta mirerr">${esc(WP.serr)}</p>`;if(!WP.sres.length)return `<p class="empty">Nothing on Wikipedia matches “${esc(WP.sq)}”.</p>`;
+ return `<div class="wkgrid">${WP.sres.map(e=>{const k=e.project+'|'+e.title,s=WP.sum[k]||{},nk=notes[wkUrl(e)],had=inList.has(k);return `<article class="wkcard" data-act="wkRead" data-val="${esc(k)}" title="Read ${esc(e.title)}"><span class="wkimg">${s.img?`<img src="${esc(s.img)}" alt="" loading="lazy">`:uiIco('article','📄')}</span><div class="wktx"><b class="wkt" data-notr>${esc(e.title)}</b>${s.desc?`<span class="meta wkdesc" data-notr>${esc(s.desc)}</span>`:''}${s.ext?`<p class="wkext" data-notr>${esc(s.ext)}</p>`:''}<div class="wkacts"><span class="sp"></span>${canAdd?(had?`<span class="meta wkin">${uiIco('check','✓')} In ${esc(tname)}</span>`:`<button class="g wkaddb" data-act="wkAddR" data-val="${esc(k)}" title="Add to ${esc(tname)}">${lineIco('M12 5v14M5 12h14')}${esc(tname)}</button>`):''}${nk?`<button class="cx rbtn on" data-act="wkNote" data-val="${esc(nk)}" title="Saved in Notes: open it" aria-label="Open the note">${uiIco('note','📝')}</button>`:`<button class="cx rbtn" data-act="wkSaveC" data-val="${esc(k)}" title="Save as note" aria-label="Save as note">${uiIco('download-simple','⬇')}</button>`}<button class="cx rbtn" data-act="wkLater" data-val="${esc(k)}" title="Read later" aria-label="Read later">${uiIco('bookmark-simple','🔖')}</button></div></div></article>`}).join('')}</div>`}
+async function wkAddResult(k){const [p,...t]=k.split('|'),title=t.join('|'),tgt=(WP.lists||[]).find(l=>l.id===WP.list)||(WP.lists||[]).find(l=>l.default);if(!tgt)return;
+ try{await wapi({action:'readinglists',command:'createentry',list:tgt.id,project:p,title,token:await wkCsrf()},1);toast(`Added “${title}” to ${tgt.default?'Saved':tgt.name}`);await wikiEntries(tgt.id)}catch(e){toast(String(e&&e.message||e))}wkRR()}
+// "Keep my Saved articles as notes": articles in Saved that aren't notes yet are saved, one after another, whenever
+// the list loads or something is added to it.
+let wpAuto=false;
+async function wikiAutoNotes(){if(!CFG.wikiAutoNote||!wikiOn()||wpAuto||WP.bulk||!wkApp())return;const def=(WP.lists||[]).find(l=>l.default);if(!def||!WP.ent[def.id])return;
+ const notes=wikiNoteMap(),todo=WP.ent[def.id].filter(e=>!notes[wkUrl(e)]);if(!todo.length)return;wpAuto=true;let n=0;
+ try{for(const e of todo){if(!CFG.wikiAutoNote)break;if(!WP.sum[e.project+'|'+e.title]){try{const j=await wikiRaw(`${e.project}/api/rest_v1/page/summary/${encodeURIComponent(e.title.replace(/ /g,'_'))}`,'GET',{});WP.sum[e.project+'|'+e.title]={desc:j.description||'',ext:j.extract||'',img:(j.thumbnail||{}).source||'',url:''}}catch(err){}}
+  try{await wikiSaveNote(e);n++}catch(err){}}}finally{wpAuto=false}
+ if(n){toast(`${n} Saved article${n===1?'':'s'} kept as note${n===1?'':'s'}`);wkRR()}}
+// Enter in the search box: a Wikipedia link opens in the reader; otherwise Wikipedia is searched when nothing in the
+// list on screen matches (or when not signed in, where there's no list)
+function wkEnter(v){const q=String(v||'').trim();if(!q)return;if(/^https?:\/\//i.test(q)){const p=wkParse(q);if(p){wikiRead(p);return}}
+ if(!wikiOn()||!document.querySelector('.wkgrid .wkcard,.wkwl .wkwlrow'))wikiSearch(q)}
+// An article card (Storage → Wikipedia and Storage → All); del adds "remove from this list"
+function wkCard(e,notes,del){const s=WP.sum[e.project+'|'+e.title]||{},lg=wkLang(e.project);return `<article class="wkcard" data-act="wkRead" data-val="${esc(e.project+'|'+e.title)}" title="Read ${esc(e.title)}"><button class="wkimg" data-act="wkRead" data-val="${esc(e.project+'|'+e.title)}" aria-label="Read ${esc(e.title)}">${s.img?`<img src="${esc(s.img)}" alt="" loading="lazy">`:uiIco('article','📄')}</button><div class="wktx"><button class="wkt" data-act="wkRead" data-val="${esc(e.project+'|'+e.title)}"><b data-notr>${esc(e.title)}</b></button>${s.desc?`<span class="meta wkdesc" data-notr>${esc(s.desc)}</span>`:''}${s.ext?`<p class="wkext" data-notr>${esc(s.ext)}</p>`:''}<div class="wkacts"><span class="meta">${lg&&lg!==wikiHost().split('.')[0]?`<span class="wklang">${esc(lg)}</span> · `:''}${e.created?fmt(String(e.created).slice(0,10)):''}</span><span class="sp"></span>${notes[wkUrl(e)]?`<button class="cx rbtn on" data-act="wkNote" data-val="${esc(notes[wkUrl(e)])}" title="Saved in Notes: open it" aria-label="Open the note">${uiIco('note','📝')}</button>`:`<button class="cx rbtn" data-act="wkSaveC" data-val="${esc(e.project+'|'+e.title)}" title="Save as note" aria-label="Save as note" ${WP.savingK===e.project+'|'+e.title?'disabled':''}>${uiIco('download-simple','⬇')}</button>`}<button class="cx rbtn" data-act="wkLater" data-val="${esc(e.project+'|'+e.title)}" title="Read later" aria-label="Read later">${uiIco('bookmark-simple','🔖')}</button>${del?`<button class="cx rbtn" data-act="wkDel" data-val="${e.id}" title="Remove from this list" aria-label="Remove from this list">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</div></div></article>`}
+async function wkAddDo(){const i=$('wkadd'),p=wkParse(i&&i.value);if(!p||WP.list==null||WP.list==='watch')return;WP.adding=true;wkRR();
+ try{await wapi({action:'readinglists',command:'createentry',list:WP.list,project:p.project,title:p.title,token:await wkCsrf()},1);toast(`Saved “${p.title}”`);await wikiEntries(WP.list)}
+ catch(e){toast(String(e&&e.message||e))}finally{WP.adding=false;wkRR();const n=$('wkadd');if(n)n.value=''}}
+async function wkDelDo(id){try{await wapi({action:'readinglists',command:'deleteentry',entry:id,token:await wkCsrf()},1);WP.ent[WP.list]=(WP.ent[WP.list]||[]).filter(e=>e.id!==+id);toast('Removed from the list');wkRR()}catch(e){toast(String(e&&e.message||e))}}
+function wkLaterDo(key){const [project,...t]=key.split('|'),title=t.join('|'),s=WP.sum[key]||{},url=s.url||wkUrl({project,title});const l=stRead('links');const x=l.find(y=>y.url===url);
+ if(x){x.later=true}else l.unshift({d:TD(),title,url,desc:(s.desc||s.ext||'').slice(0,240),tags:[],later:true});stWrite('links',l);save();toast(`“${title}” is in Read later`)}
+document.addEventListener('input',e=>{if(e.target.id==='hwks'){HWS.q=e.target.value;return}if(e.target.id==='wks'){WP.q=e.target.value;if(WP.sres){WP.sres=null;WP.sq='';WP.serr=''}const p=e.target.selectionStart;render();const i=$('wks');if(i){i.focus();i.setSelectionRange(p,p)}}});
+document.addEventListener('keydown',e=>{if(e.target.id==='lname'&&e.key==='Enter'&&edL){e.preventDefault();edL=false;icoPick=null;render();toast('List saved');return}if(e.target.id==='hwks'&&e.key==='Enter'){e.preventDefault();homeWikiSearch(e.target.value)}if(e.target.id==='hwks'&&e.key==='Escape'){HWS={q:'',res:null,busy:false,err:''};render()}if(e.target.id==='wks'&&e.key==='Enter'){e.preventDefault();wkEnter(e.target.value)}if(e.target.id==='wks'&&e.key==='Escape'){WP.q='';WP.sq='';WP.sres=null;render()}if(e.target.id==='wkadd'&&e.key==='Enter'){e.preventDefault();wkAddDo()}if(e.target.id==='wktok'&&e.key==='Enter'){e.preventDefault();const b=document.querySelector('[data-act="wkToken"]');if(b)b.click()}});
+V.files=()=>`<h1>Storage</h1><div class="sttabs">${tileBar('stTab',stTab,[['all','All','squares-four','🗃️','#9a7fd0',stRead('links').length+stRead('images').length+stRead('pdfs').length+stWikiN()],['links','Links','link','🔗','#4a8fd9',stRead('links').length],['images','Images','image','🖼️','#c9629b',stRead('images').length],['pdfs','PDFs','file-pdf','📄','#d4605a',stRead('pdfs').length],['files','Files','folder-open','🗂️','#7a8794',Object.keys(FS).length],['wiki','Wikipedia','book-open','📖','#8a8f98',WP.lists&&WP.list!=null&&WP.ent[WP.list]?WP.ent[WP.list].length:''],['books','Books','books','📚','#b0794a',keys('books/').length||'']])}</div>${stTab==='wiki'?wikiView():stTab==='books'?booksView():stView()}`;
 // PDF previews load their file after each render (an asset or blob URL), like photos.
 function hydratePdf(){document.querySelectorAll('iframe[data-att]:not([src])').forEach(f=>attURL(f.dataset.att).then(u=>{if(u)f.src=u}).catch(()=>{}))}
 document.addEventListener('input',e=>{if(e.target.id==='ipq'){ipQ=e.target.value;const p=e.target.selectionStart;render();const i=$('ipq');if(i){i.focus();i.setSelectionRange(p,p)}}});
@@ -2934,7 +4083,7 @@ const jCatPick=(k,list)=>`<div class="jcatpick">${list.map(x=>`<span class="cate
 // The journal's categories as small tiles under the Entries / Questions tabs: click one to show only those days.
 const jCatBar=()=>{const cs=[...allCats('journal').values()].sort((a,b)=>(b.keys.length-a.keys.length)||alpha(a.name,b.name)),f=jCatF&&jCatF.toLowerCase();
  return `<div class="jcatbar">${cs.map(c=>catTile(c.name,c.keys.length||undefined,1,'journal',c.name.toLowerCase()===f)).join('')}<button class="jcatadd" data-act="catNew" data-sc="journal" title="New category" aria-label="New category">${lineIco('M12 5v14M5 12h14')}</button></div>${catEd&&catEd.sc==='journal'?catEditor():''}`};
-V.journal=()=>`<div class="lnav"><h1 style="margin:0">Journal${(n=>n?`<span class="jstreak" title="Days in a row with an entry">${uiIco('fire','🔥 ')}${n}-day streak</span>`:'')(jStreak())}</h1>${jtab==='entries'||jtab==='all'?`<button class="circ" data-act="jNew" aria-label="New entry" title="New entry" aria-pressed="${jNew}">${lineIco('M12 5v14M5 12h14')}</button>`:''}</div>${tileBar('jtab',jtab,[['all','All','cards','🗂️','#5b9bd5',navCount('journal')+moodsRead().length],['entries','Entries','notebook','📓','#9a5fa0',navCount('journal')],['emotions','Emotions','heart','💗','#e0566f',moodsRead().length],['questions','Questions','question','❓','#e07a3f',allQ().length]])}`+(jtab==='questions'?qView():jtab==='emotions'?jEmotions():jEntries(jtab==='all'));
+V.journal=()=>`<div class="lnav"><h1 style="margin:0">Journal${(n=>n?`<span class="jstreak" title="Days in a row with an entry">${uiIco('fire','🔥 ')}${n}-day streak</span>`:'')(jStreak())}</h1>${jtab==='entries'||jtab==='all'?`<button class="circ" data-act="jNew" aria-label="New entry" title="New entry" aria-pressed="${jNew}">${lineIco('M12 5v14M5 12h14')}</button>`:''}</div>${tileBar('jtab',jtab,[['all','All','cards','🗂️','#5b9bd5',navCount('journal')+moodsRead().length],['entries','Entries','notebook','📓','#9a5fa0',navCount('journal')],['emotions','Emotions','heart','💗','#e0566f',moodsRead().length],['questions','Questions','question','❓','#e07a3f',allQ().length],['trash','Trash','trash','🗑️','#a07870',trashKeys('journal').length]])}`+(jtab==='trash'?trashView('journal'):jtab==='questions'?qView():jtab==='emotions'?jEmotions():jEntries(jtab==='all'));
 const qView=()=>{const all=allQ(),done=all.filter(x=>x.a.length).length;
  const l=all.filter(x=>qf==='all'||(qf==='open'?!x.a.length:x.a.length)).filter(x=>!qs||nq(x.q+' '+x.a.map(y=>y.t).join(' ')).includes(nq(qs)));
  return `<p class="sub">${all.length} asked · ${done} answered · ${all.length-done} still open. Saved in questions.md and your journal files.</p>
@@ -3378,7 +4527,7 @@ function weekCard(x,d){const ws=weekStart(d),t=TD(),e=esc(x.id),st=hStats(x),ws2
 ${hYear.has(x.id)?hHeat(x):''}<div class="row" style="margin:6px 0 0"><button class="x" data-act="hYearT" data-k="${e}" aria-pressed="${hYear.has(x.id)}">${hYear.has(x.id)?'Hide year':'Year'}</button><button class="x" data-act="editH" data-k="${e}">Edit</button><button class="x" data-act="delH" data-k="${e}">${armed==='habit:'+x.id?'Click again to delete':'Delete'}</button></div></section>`}
 /* ---------- calendar day: everything created on or relevant to a date ---------- */
 const sub=t=>`<p class="meta" style="margin:18px 0 4px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:12px">${t}</p>`;
-const noteLines=k=>stripFM(FS[k]).split('\n').filter(l=>l.trim());
+const noteLines=k=>stripFM(FS[k]).split('\n').filter(l=>l.trim()&&!/^!\[[^\]]*\]\([^)]*\)\s*$/.test(l));// picture lines aren't titles or previews
 const habitItem=(x,d)=>{const v=x.log[d],wk=x.period==='weekly',wv=wk?weekVal(x,weekStart(d)):0,r=wk?(weekOk(x,weekStart(d))?true:x.cmp==='atleast'?null:false):hOk(x,d),e=esc(x.id);
   const ctl=wk&&x.kind==='yesno'?`<button class="hcheck ${v==='yes'?'on':''}" data-act="hChk" data-k="${e}" data-d="${d}" aria-pressed="${v==='yes'}"><i>✓</i>${v==='yes'?'Done':'Mark as done'}${d===TD()?' today':''}</button>`
    :x.kind==='yesno'
@@ -3435,7 +4584,7 @@ const mirKind=k=>{for(const[id,,t]of MIRC)if(t&&t(k))return id;return 'other'};
 let MIRM={},MIRA=new Set(),mirTimer=null,mirBusy=false,mirErr='',mirLast=0;
 function mirSoon(ms){if(!TAURI||!CFG.mirDir)return;clearTimeout(mirTimer);mirTimer=setTimeout(mirRun,ms==null?2000:ms)}
 async function mirRun(){if(!TAURI||!CFG.mirDir||LOCKED||!ACCREADY)return;if(mirBusy){mirSoon();return}mirBusy=true;const dir=CFG.mirDir;
- try{const write={},plain={};for(const k in FS)if(FS[k]!==MIRM[k]&&(k===ACCK||mirOn(mirKind(k)))){write[k]=encOn()&&k!==ACCK?await encText(FS[k]):FS[k];plain[k]=FS[k]}
+ try{const write={},plain={};for(const k in FS)if(FS[k]!==MIRM[k]&&!isExtK(k)&&(k===ACCK||mirOn(mirKind(k)))){write[k]=encOn()&&k!==ACCK?await encText(FS[k]):FS[k];plain[k]=FS[k]}
   const att=[];if(mirOn('att')){const rx=/attachments\/([^)\s"'<>]+)/g;for(const k in FS){let m;rx.lastIndex=0;while((m=rx.exec(FS[k])))if(!MIRA.has(m[1]))att.push(decodeURIComponent(m[1]))}}
   const names=[...new Set(att)];if(!Object.keys(write).length&&!names.length){mirBusy=false;return}
   await TAURI.invoke('mirror_files',{dir,write,attachments:names});if(CFG.mirDir!==dir)return;
@@ -3453,12 +4602,29 @@ ${CFG.mirDir?`<p class="path">${esc(CFG.mirDir)}</p>${mirErr?`<p class="meta mir
 let storeBusy=false;
 const storeModeBody=()=>!TAURI?'':`${L('Where your data is kept')}<div class="pseg storeseg" role="group" aria-label="Where your data is kept"><button class="${STORE_DB?'':'on'}" data-act="${STORE_DB?'storeMd':''}" aria-pressed="${!STORE_DB}" ${storeBusy?'disabled':''}>Markdown folder</button><button class="${STORE_DB?'on':''}" data-act="${STORE_DB?'':'storeDb'}" aria-pressed="${STORE_DB}" ${storeBusy?'disabled':''}>App storage</button></div>
 <p class="meta" style="margin:6px 0 0">${STORE_DB?'Your notes, journal, tasks, photos and backups are in a private database inside Prodify. Other apps can’t open them'+(encOn()?', and with encryption on even their names are hidden':'')+'. Switching back writes them out as Markdown files again.':'Your data is plain Markdown files that other apps (Obsidian, any editor, Syncthing) can open. App storage keeps everything in a private database inside Prodify instead'+(ACCT&&ACCT.enc?', with even file names encrypted':'')+'.'}</p>`;
-const storageSection=()=>`<section><h2>Storage</h2>${STORE_DB?'':storageBody()}${storeModeBody()}</section>`;
-async function storeSwitch(to){const db=to==='db',ok=await askConfirm(db?{title:'Keep your data inside Prodify?',text:'Everything in your folder is copied into a private database inside the app. Your folder is left as it is, as a copy, but Prodify stops using it. You can switch back at any time.',ok:'Move into the app'}
+const storageSection=()=>`<section><h2>Storage</h2>${STORE_DB?'':storageBody()}${storeModeBody()}${noteDirsBody()}</section>`;
+// Settings → Storage → Note folders (desktop app): add, open or remove outside folders of Markdown notes.
+const noteDirsBody=()=>{if(!(TAURI&&uDesk()))return '';const ds=extDirs();
+ return `<div class="ndsec">${L('Note folders')}<p class="meta" style="margin:0 0 8px">Show the Markdown notes from other folders (an Obsidian vault, a synced folder…) in Notes. You edit them in place, and each folder shows as a category. They aren’t synced to Prodify Cloud or put in backups.</p>
+${ds.length?`<div class="ndlist">${ds.map(d=>{const n=keys(EXTP+d.id+'/').length,er=extErr[d.id];return `<div class="ndrow"><span class="ndico">${sym('folder')}</span><div class="ndtx"><b data-notr>${esc(d.name)}</b><span class="ndpath" data-notr title="${esc(d.path)}">${esc(d.path)}</span><span class="meta${er?' mirerr':''}">${er?'Can’t be read right now. Is the drive connected?':n===1?'1 note':n+' notes'}</span></div><button class="g" data-act="noteDirOpen" data-v="${esc(d.id)}">Open</button><button class="x" data-act="noteDirDel" data-v="${esc(d.id)}">Remove</button></div>`}).join('')}</div>`:''}
+<div class="row" style="margin:8px 0 0"><button class="g" data-act="noteDirAdd">${sym('folder-plus')}Add folder…</button></div></div>`};
+async function noteDirAdd(){let p;try{p=await TAURI.invoke('pick_folder',{title:'Choose a folder of notes'})}catch(e){toast('Could not open the folder picker: '+e);return}if(!p)return;
+ const t=x=>String(x||'').replace(/[\\/]+$/,''),np=t(p),root=t(BOOT.dir),inside=(a,b)=>a===b||a.startsWith(b+'/')||a.startsWith(b+'\\');
+ if(inside(np,root)||inside(root,np)){toast('That’s Prodify’s own folder, or contains it. Pick another one.');return}
+ if(extDirs().some(d=>t(d.path)===np)){toast('That folder is already there');return}
+ const d={id:Math.random().toString(36).slice(2,8),path:np,name:ufParts(np)[1]||np};CFG.noteDirs=[...(CFG.noteDirs||[]),d];saveCfg();
+ try{await SQ;await extRefresh()}catch(e){}const n=keys(EXTP+d.id+'/').length;toast(`Added “${d.name}” · ${n===1?'1 note':n+' notes'}`);render()}
+async function noteDirDel(id){const d=extDirs().find(x=>x.id===id);if(!d)return;
+ if(!await askConfirm({title:`Stop showing “${d.name}”?`,text:'Its notes leave Prodify. The files stay in the folder, untouched.',ok:'Remove'}))return;
+ try{flushNote()}catch(e){}save();await SQ;const pre=EXTP+id+'/';
+ for(const k of Object.keys(FS))if(k.startsWith(pre))delete FS[k];for(const k of Object.keys(DISK))if(k.startsWith(pre)){delete DISK[k];delete RAW[k]}
+ if(edN&&edN.startsWith(pre)){edN=null;ND=null}if(nViewK&&nViewK.startsWith(pre))nViewK=null;delete extErr[id];
+ CFG.noteDirs=(CFG.noteDirs||[]).filter(x=>x.id!==id);saveCfg();render();toast(`“${d.name}” removed`)}
+async function storeSwitch(to,quiet){const db=to==='db',ok=quiet||await askConfirm(db?{title:'Keep your data inside Prodify?',text:'Everything in your folder is copied into a private database inside the app. Your folder is left as it is, as a copy, but Prodify stops using it. You can switch back at any time.',ok:'Move into the app'}
   :{title:'Go back to the Markdown folder?',text:`Your data is written out as Markdown files in ${BOOT.dir}. Files already there from before are moved into a hidden .prodify-old folder, not deleted.`,ok:'Write the files'});
  if(!ok)return;storeBusy=true;render();
  try{flushNote();save();await SQ;let files=null;
-  if(!db){files={};for(const k in FS)files[k]=encOn()&&k!==ACCK?await encText(FS[k]):FS[k]}
+  if(!db){files={};for(const k in FS)if(!isExtK(k))files[k]=encOn()&&k!==ACCK?await encText(FS[k]):FS[k]}
   const r=await TAURI.invoke('storage_switch',{mode:to,files});
   toast(db?`Moved ${r.files} file${r.files===1?'':'s'} into the app · restarting…`:`Wrote ${r.files} file${r.files===1?'':'s'} to the folder · restarting…`);
   try{sessionStorage.setItem('prodify.switched','1')}catch(e){}setTimeout(()=>location.reload(),900)}
@@ -3518,9 +4684,9 @@ const setSearch=()=>{const w=hWords(setQ),has=t=>w.every(y=>t.includes(y)),inTit
    Sections are matched to a group by their heading (the Account section by its class); anything unknown goes to General. */
 let SETG=null;
 const SETGROUPS=[['look','Appearance','palette','🎨',['Appearance'],'Theme, colors, fonts, sidebar and page width'],['general','General','gear','⚙️',['General','Calendar and time'],'Name, language, weather, time format and calendar'],
- ['sections','Sections and Home','squares-four','▦',['Sections','Home cards'],'Turn sections on or off, icons and Home cards'],['content','Notes, journal and more','note','📝',['Notes','Journal','Reminders','Collections'],'Notes, journal, reminders and collections'],
+ ['sections','Sections and Home','squares-four','▦',['Sections','Home cards'],'Turn sections on or off, icons and Home cards'],['content','Notes, journal and more','note','📝',['Notes','Journal','Reminders','Collections','Music'],'Notes, journal, reminders, collections and music'],
  ['account','Account and data','user-circle','👤',['@acc','Prodify Cloud','Privacy','Users','Storage','Backups','Reset'],'Password, encryption, cloud sync, users, where your data lives and backups'],
- ['ai','AI','sparkle','✨',['AI'],'Use AI or not, AI questions and your API key'],['connections','Connections','link-simple','🔗',['Connections'],'Catalog keys, RetroAchievements and Steam'],['tools','Integrations and commands','plug','🔌',['Integrations','Commands'],'Reminders, calendar and custom commands']];
+ ['ai','AI','sparkle','✨',['AI'],'Use AI or not, AI questions and your API key'],['connections','Connections','link-simple','🔗',['Connections'],'Catalog keys, RetroAchievements and Steam'],['tools','Integrations and commands','plug','🔌',['Integrations','Commands'],'Reminders, calendar and custom commands'],['about','About','info','ℹ️',['About'],'Version, updates, the maker and how to support Prodify']];
 function setSplit(){const t=document.createElement('template'),by={};t.innerHTML=V.settingsAll();
  [...t.content.children].forEach(el=>{const h=((el.querySelector('h2')||{}).textContent||'').trim(),key=el.classList&&el.classList.contains('accsec')?'@acc':h,g=(SETGROUPS.find(x=>x[4].includes(key))||SETGROUPS[1])[0];el._k=key;(by[g]=by[g]||[]).push(el)});
  SETGROUPS.forEach(([id,,,,ks])=>{if(by[id])by[id].sort((a,b)=>(ks.indexOf(a._k)+1||99)-(ks.indexOf(b._k)+1||99))});return by}
@@ -3530,9 +4696,33 @@ const setTiles=by=>`<div class="setgrid">${SETGROUPS.map(([id,l,ic,em,,d])=>{con
 let APPVER=TAURI?'':String(window.PRODIFY_VERSION||'');try{if(TAURI&&window.__TAURI__.app)window.__TAURI__.app.getVersion().then(v=>{APPVER=v;if(view==='settings')rerenderKeep()}).catch(()=>{})}catch(e){}
 const verLine=()=>`<p class="appver" data-notr>Prodify ${APPVER?esc(APPVER):''}${TAURI?'':WEBAPP?' · web':' · preview'}</p>`;
 // The main Settings page ends with "Run setup again" on the left and the version on the right.
-const HELPL=[['Docs','https://gaalpos.github.io/prodify-web/docs/'],['Report a bug','https://gaalpos.github.io/prodify-web/feedback/#bug'],['Request a feature','https://gaalpos.github.io/prodify-web/feedback/#feature']];
+const HELPL=[['Docs','https://prodify.gaalpos.dev/docs/'],['Report a bug','https://prodify.gaalpos.dev/feedback/#bug'],['Request a feature','https://prodify.gaalpos.dev/feedback/#feature']];
+// Settings → About: who makes Prodify and where to follow or support it
+const ABOUTL=[['gaalpos.dev','The maker’s website','https://gaalpos.dev/','globe','🌐'],['Ko-fi','Support Prodify with a coffee','https://ko-fi.com/gaalpos','coffee','☕'],['Bluesky','News and updates','https://bsky.app/profile/gaalpos.com','butterfly','🦋']];
 const helpLinks=()=>`<span class="sethelp">${HELPL.map(([l,u])=>`<a href="${u}" data-act="olink" data-v="${u}">${l}</a>`).join('')}</span>`;
-V.settings=()=>{const page=V.settingsPage();return page+(SETG||setQ.trim()?verLine():`<div class="setfoot"><button class="g" data-act="onbStart">${lineIco('M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4')}Run setup again</button>${helpLinks()}${verLine()}</div>`)};
+/* Updates (the app only). Computers: the updater asks Prodify Cloud whether there's a newer signed release, then
+   downloads it, checks the signature and installs it (Linux asks for the password, as apt does) and Prodify
+   restarts. Phones: the newer .apk opens in the browser to download and install. Checked shortly after opening and
+   every 6 hours; a new version shows in the bell once, and in Settings until it's installed. */
+let UPD=null,updBusy=false,updPct=-1,updMsg='';
+async function updCheck(manual){if(!TAURI||updBusy||updPct>=0)return;updBusy=true;updMsg='';if(manual&&view==='settings')rerenderKeep();
+ try{if(uDesk()){const r=await TAURI.invoke('update_check');UPD=r?{version:r.version,notes:r.notes||''}:null}
+  else{if(!APPVER&&window.__TAURI__.app)APPVER=await window.__TAURI__.app.getVersion();const r=await fetch(`${CLOUD_DEFAULT}/update/android/aarch64/${encodeURIComponent(APPVER)}/apk`);UPD=r.status===200?await r.json():null}
+  if(UPD&&CFG.updSeen!==UPD.version){CFG.updSeen=UPD.version;saveCfg();notify(`Prodify ${UPD.version} is ready`,uDesk()?'Open Settings to update. It takes a moment and Prodify restarts.':'Open Settings to download it.',{ico:'arrow-circle-up',go:{view:'settings'},key:'upd-'+UPD.version})}
+  if(manual&&!UPD)updMsg='You have the latest version.'}
+ catch(e){updMsg=manual?'Couldn’t check for updates: '+(e&&e.message||e):''}
+ finally{updBusy=false;if(view==='settings')rerenderKeep()}}
+async function updInstall(){if(!UPD)return;if(!uDesk()){openLink(UPD.url);return}
+ let off=null;try{const ev=window.__TAURI__.event;if(ev&&ev.listen)off=await ev.listen('update-progress',e=>{const [got,total]=e.payload||[];updPct=total?Math.min(100,Math.round(got/total*100)):0;const b=document.querySelector('.updbar i');if(b)b.style.width=updPct+'%';const t=document.querySelector('.updpct');if(t)t.textContent=updPct+'%'})}catch(e){}
+ updPct=0;updMsg='';if(view==='settings')rerenderKeep();
+ try{flushNote();save();await SQ;await TAURI.invoke('update_install');toast('Updated · restarting…');setTimeout(()=>TAURI.invoke('relaunch'),600)}
+ catch(e){updPct=-1;updMsg='The update didn’t install: '+(e&&e.message||e);if(view==='settings')rerenderKeep()}
+ finally{if(off)off()}}
+const updBox=()=>!TAURI?'':`<div class="updbox">${updPct>=0?`<span>Installing Prodify ${esc(UPD?UPD.version:'')}… <b class="updpct">${updPct}%</b></span><span class="updbar"><i style="width:${updPct}%"></i></span>`
+ :UPD?`<span><b>Prodify ${esc(UPD.version)} is ready.</b> ${uDesk()?(/Linux/i.test(navigator.userAgent)?'Linux asks for your password to install it. ':'')+'Prodify restarts when it’s done.':'It downloads in your browser; open it to install.'}</span><button class="b" data-act="updGo">${uDesk()?'Update and restart':'Download'}</button>`
+ :`<span class="meta">${updBusy?'Checking for updates…':esc(updMsg||'Prodify checks for updates on its own.')}</span><button class="g" data-act="updCheck" ${updBusy?'disabled':''}>Check for updates</button>`}</div>`;
+if(TAURI){setTimeout(()=>updCheck(false),20000);setInterval(()=>updCheck(false),6*3600*1000)}
+V.settings=()=>{const page=V.settingsPage();return page+(SETG||setQ.trim()?updBox()+verLine():`<div class="setfoot"><button class="g" data-act="onbStart">${lineIco('M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4')}Run setup again</button>${helpLinks()}${updBox()}${verLine()}</div>`)};
 V.settingsPage=()=>{if(SETG&&!setQ.trim()){const g=SETGROUPS.find(x=>x[0]===SETG),by=setSplit();if(g)return `<div class="lnav">${backBtn('setGroup','Back to settings','Settings')}</div><h1 class="h1i">${uiIco(g[2],g[3])}${g[1]}</h1>${(by[g[0]]||[]).map(el=>{const h=el.querySelector('h2');if(h&&h.textContent.trim()===g[1])h.remove();return el.outerHTML}).join('')}`;SETG=null}
  return `<h1>Settings</h1><p class="sub">Saved ${TAURI?'on this computer':'in this browser'}. Your notes and journal are not affected by these.</p>
 <div class="hsearch setsearch secsearch">${sym('magnifying-glass')}<input id="setq" value="${esc(setQ)}" placeholder="Search settings" aria-label="Search settings" autocomplete="off">${setQ?'<button class="x" data-act="setqClear" aria-label="Clear search">Clear</button>':''}</div>
@@ -3554,11 +4744,12 @@ ${CFG.navLayout!=='top'?swRow('Auto-hide sidebar','navAuto',!!CFG.navAuto)+'<p c
 ${swRow('Show scrollbars','scrollbars',!!CFG.scrollbars)}<p class="meta" style="margin:6px 0 0">Off hides every scrollbar in the app; you can still scroll with the wheel, touchpad or keyboard.</p>
 ${L('Card colors')}${seg('cardColors',[['soft','Soft'],['vibrant','Vibrant']],CFG.cardColors==='vibrant'?'vibrant':'soft')}<p class="meta" style="margin:6px 0 0">Colors of the side cards and the section tiles (Notes, Collections, Health…).</p>
 ${swRow('Show item counts on cards','navCounts',CFG.navCounts!==false)}
-${secOn('today')?L('Home layout')+seg('homeLayout',[['columns','Columns'],['board','Board']],CFG.homeLayout==='board'?'board':'columns')+'<p class="meta" style="margin:6px 0 0">Board lets you place cards anywhere, with sticky notes, pinned messages and images from Storage.</p>':''}${(secOn('today')&&secOn('notes'))||secOn('journal')?L('Start writing when search finds nothing')+seg('hqMode',[['pause','After a pause'],['enter','When I press Enter'],['off','Off']],hqMode())+'<p class="meta" style="margin:6px 0 0">When nothing matches what you type, Home’s search becomes a new note and the Journal’s a new entry, and you carry on writing there.</p>':''}${swRow('Swipe between sections on phones','swipeNav',CFG.swipeNav!==false)}<p class="meta" style="margin:6px 0 0">Swipe left or right on a section’s main screen to go to the next or previous one, in the order of the tab bar.</p>${secOn('today')?swRow('Search bar above the tab bar on phones','searchLow',!!CFG.searchLow)+'<p class="meta" style="margin:6px 0 0">On a phone, the search bars of Home, Notes, Journal, Collections, Storage and Settings sit just above the icons at the bottom, within reach of your thumb.</p>':''}${secOn('today')?swRow('Keep Home cards in the column you put them','homeFixed',!!CFG.homeFixed)+'<p class="meta" style="margin:6px 0 0">Off: cards flow into the shortest column. On: each card stays in the column you drag it to.</p>':''}${secOn('today')?L('Home columns'):''}${secOn('today')?seg('homeCols',[['auto','Auto'],[2,'2'],[3,'3'],[4,'4']],homeColsCfg())+'<p class="meta" style="margin:6px 0 0">Auto uses 4 columns on big screens (like a full-screen 2K monitor) and 3 otherwise.</p>':''}
+${secOn('today')&&cloudOn()?`<div class="swrow" style="margin:0 0 12px"><span>Same Home on all devices <span class="meta">Home’s cards, order, widths, colors, pages and board are shared by every phone and computer that has this on.</span></span>${tog('homeShared',!!CFG.homeShared,'Same Home on all devices')}</div>`:''}${secOn('today')?L('Home views')+seg('homeViews',[['both','Columns and Board'],['columns','Columns only'],['board','Board only']],homeViews())+`<p class="meta" style="margin:6px 0 0">${homeViews()==='both'?'Home shows a switch between the two.':'Home always opens in this view, without the switch.'}</p>`+(homeViews()==='both'?L('Home layout')+seg('homeLayout',[['columns','Columns'],['board','Board']],CFG.homeLayout==='board'?'board':'columns'):'')+'<p class="meta" style="margin:6px 0 0">Board lets you place cards anywhere, with sticky notes, pinned messages and images from Storage.</p>':''}${(secOn('today')&&secOn('notes'))||secOn('journal')?L('Start writing when search finds nothing')+seg('hqMode',[['pause','After a pause'],['enter','When I press Enter'],['off','Off']],hqMode())+'<p class="meta" style="margin:6px 0 0">When nothing matches what you type, Home’s search becomes a new note and the Journal’s a new entry, and you carry on writing there.</p>':''}${swRow('Swipe between sections on phones','swipeNav',CFG.swipeNav!==false)}<p class="meta" style="margin:6px 0 0">Swipe left or right on a section’s main screen to go to the next or previous one, in the order of the tab bar.</p>${secOn('today')?swRow('Search bar above the tab bar on phones','searchLow',!!CFG.searchLow)+'<p class="meta" style="margin:6px 0 0">On a phone, the search bars of Home, Notes, Journal, Collections, Storage and Settings sit just above the icons at the bottom, within reach of your thumb.</p>':''}${secOn('today')?swRow('Keep Home cards in the column you put them','homeFixed',!!CFG.homeFixed)+'<p class="meta" style="margin:6px 0 0">Off: cards flow into the shortest column. On: each card stays in the column you drag it to.</p>':''}${secOn('today')?L('Home columns'):''}${secOn('today')?seg('homeCols',[['auto','Auto'],[2,'2'],[3,'3'],[4,'4']],homeColsCfg())+'<p class="meta" style="margin:6px 0 0">Auto uses 4 columns on big screens (like a full-screen 2K monitor) and 3 otherwise.</p>':''}
 ${secOn('health')?L('Health overview columns'):''}${secOn('health')?seg('healthCols',[[2,'2'],[3,'3'],[4,'4']],+CFG.healthCols||2):''}<p class="meta" style="margin:6px 0 0">Narrow windows show fewer columns so cards don’t get squeezed.</p></section>
 <section><h2>Calendar and time</h2>${L('Week starts on')}${seg('week',[[1,'Monday'],[0,'Sunday'],[6,'Saturday']],CFG.week)}
 </section>
-<section ${secOn('notes')?'':'hidden'}><h2>Notes</h2>${L('Layout')}${seg('notesView',[['cards','Cards'],['panel','Panel']],CFG.notesView)}<p class="meta" style="margin:6px 0 0">Panel lists your notes in a column and opens the selected one beside it.</p>
+<section ${secOn('notes')?'':'hidden'}><h2>Notes</h2>${L('Layout')}${seg('notesView',[['cards','Cards'],['panel','Panel']],CFG.notesView)}<p class="meta" style="margin:6px 0 0">Panel lists your notes in a column and opens the selected one beside it; drag the line between them to make the list wider or narrower.</p>
+${CFG.notesView==='panel'?L('Note side in Panel')+seg('nEdShow',[['always','Always shown'],['open','Only when a note is open']],CFG.nEdShow==='open'?'open':'always')+'<p class="meta" style="margin:6px 0 0">“Only when a note is open” gives the list the whole width until you open or start a note.</p>':''}
 ${L('Sort by')}${seg('notesSort',[['date','Date created'],['alpha','Alphabetical']],CFG.notesSort)}
 ${L('Open notes in')}${seg('noteOpen',[['edit','Edit mode'],['view','View mode']],CFG.noteOpen||'view')}<p class="meta" style="margin:6px 0 0">New notes always open in Edit mode. Press Ctrl+E to switch.</p>
 ${secOn('journal')?swRow('Show journal entries in Notes','jInNotes',CFG.jInNotes!==false)+'<p class="meta" style="margin:6px 0 0">Journal entries are listed with your notes and open in the same editor.</p>':''}
@@ -3572,7 +4763,7 @@ ${secOn('notes')?swRow('Confirm before deleting a note','confirmNote',CFG.confir
 ${secOn('projects')?swRow('Confirm before deleting a project','confirmProject',CFG.confirmProject):''}
 ${secOn('journal')?swRow('Confirm before deleting a question','confirmQuestion',CFG.confirmQuestion):''}</section>
 <section><h2>Sections</h2><p class="meta" style="margin:0 0 10px">Drag to reorder. Click the icon to change it. 1 col / 2 col / 3 col sets how wide its card is in the Cards layout. The eye hides a section from the sidebar only; it keeps working everywhere else. Turning a section off disables it everywhere: it leaves the sidebar, Home, search, commands, Calendar, reminders and the settings that belong to it, and other sections stop linking to it. Your files are kept and come back when you turn it on.</p>${tabList().map(t=>dndRow('tab',t[0],t[1],secOn(t[0]),t[0]==='settings')).join('')}</section>
-<section><h2>Home cards</h2><p class="meta" style="margin:0 0 10px">You can also drag cards directly on Home with the Customize button.</p>${secOn('collections')||secOn('tasks')?`<div class="row" style="margin:0 0 10px">${secOn('tasks')?'<button class="g" data-act="tcNew">+ Task list card</button>':''}${secOn('collections')?'<button class="g" data-act="ccNew">+ Collection card</button>':''}</div>`:''}${homeList().map(id=>{const x=homeDefs().find(y=>y[0]===id);return dndRow('home',id,x[1],!(CFG.homeOff||[]).includes(id),false,x[2]&&!secOn(x[2])?'· its section is off':'')}).join('')}</section>
+<section><h2>Home cards</h2><p class="meta" style="margin:0 0 10px">You can also drag cards directly on Home with the Customize button.</p>${secOn('tasks')&&userLists().length?`<div class="swrow" style="margin:0 0 12px"><span>Tasks card: new tasks go to <span class="meta">The list picked first when you add a task on Home.</span></span>${htListSel('htdef',htDefList())}</div>`:''}${secOn('collections')||secOn('tasks')?`<div class="row" style="margin:0 0 10px">${secOn('tasks')?'<button class="g" data-act="tcNew">+ Task list card</button>':''}${secOn('collections')?'<button class="g" data-act="ccNew">+ Collection card</button>':''}${secOn('music')?'<button class="g" data-act="mxNew">+ Music card</button>':''}</div>`:''}${homeList().map(id=>{const x=homeDefs().find(y=>y[0]===id);return dndRow('home',id,x[1],!(CFG.homeOff||[]).includes(id),false,x[2]&&!secOn(x[2])?'· its section is off':'')}).join('')}</section>
 ${accSettings()}${usersSettings()}${backupSettings()}
 <section><h2>Integrations</h2>
 ${secOn('tasks')?swRow('In-app reminder banner','intRem',CFG.intRem):''}
@@ -3583,12 +4774,15 @@ ${secOn('calendar')&&secOn('notes')?swRow('Calendar shows notes','calNotes',CFG.
 ${secOn('calendar')&&secOn('habits')?swRow('Calendar shows habits','calHabits',CFG.calHabits):''}
 ${secOn('calendar')&&secOn('projects')?swRow('Calendar shows projects','calProjects',CFG.calProjects):''}</section>
 <section ${secOn('tasks')?'':'hidden'}><h2>Reminders</h2>${TAURI?'<p class="meta" style="margin:0">Reminders appear as a banner and a desktop notification while Prodify is open. Ones you miss show up the next time you open it.</p>':`<p class="meta" style="margin:0 0 10px">Reminders appear as a banner while Prodify is open in a browser tab. Ones you miss show up the next time you open it. Desktop notifications are optional and may not be available in this view.</p><div class="row" style="margin:0"><button class="g" data-act="notif">${NS()==='granted'?'Desktop notifications are on':'Allow desktop notifications'}</button><span class="meta">Status: ${NS()}</span></div>`}</section>
-<section ${secOn('collections')?'':'hidden'}><h2>Collections</h2><h3 class="ptitle" style="margin-top:0">Fields per type</h3>${colFieldSettings()}</section>
+<section ${secOn('music')?'':'hidden'}><h2>Music</h2><p class="meta" style="margin:0 0 10px">The pages Music shows. Turned off, a page leaves Music and its Home cards; nothing you have is deleted.</p>${swRow('Radio and ambient sounds','muRadio',muOnR())}${swRow(TAURI?'This computer (your music folders)':'Your files','muLocal',muOnL())}${swRow('Navidrome','muNav',muOnN())}${swRow('Player card in the cover’s colors','muCoverTint',!!CFG.muCoverTint)}<p class="meta" style="margin:6px 0 0">The Music card on Home takes the colors of the song’s cover (Navidrome covers).</p></section>
+<section ${secOn('collections')?'':'hidden'}><h2>Collections</h2><h3 class="ptitle" style="margin-top:0">Fields per type</h3>${colFieldSettings()}<h3 class="ptitle">Import</h3><div class="row" style="margin:0">${sgImportBtn()}</div><p class="meta" style="margin:6px 0 0">On StoryGraph, open Manage account → Export StoryGraph library and pick the .csv here. Books already in Collections are updated, not doubled; covers come from Open Library.</p></section>
 <section ${secOn('collections')?'':'hidden'}><h2>Connections</h2>${colSettings()}</section>
 ${aiSection()}
 <section><h2>Commands</h2>${cmdSettings()}</section>
 ${storageSection()}
-<section><h2>Reset</h2><div class="row" style="margin:0"><button class="g" data-act="resetCfg">Reset settings</button><button class="g" data-act="wipe">${armed==='wipe'?'Click again to erase everything':'Erase all notes, journal and tasks'}</button></div><p class="meta">${TAURI?'This deletes the Markdown files in your Prodify folder. ':''}Export a .zip from Files first if you want a backup.</p></section>`;
+<section class="aboutsec"><h2>About</h2><div class="aboutapp"><span class="aboutlogo" aria-hidden="true">${appIconSVG(CFG.appIcon||'aurora','about')}</span><div><b>Prodify</b><span class="meta" data-notr>${APPVER?'Version '+esc(APPVER):''}</span><span class="meta">Notes, journal, tasks and habits in plain Markdown.</span></div></div>
+${updBox()}<div class="aboutlinks">${ABOUTL.map(([l,d,u,ic,em])=>`<a class="aboutl" href="${u}" data-act="olink" data-v="${u}"><span class="aboutico">${uiIco(ic,em)}</span><span><b>${l}</b><span class="meta">${d}</span></span>${sym('arrow-square-out')}</a>`).join('')}</div>${helpLinks()}</section>
+<section><h2>Reset</h2><div class="row" style="margin:0"><button class="g" data-act="resetCfg">Reset settings</button><button class="g" data-act="wipe">${armed==='wipe'?'Click again to erase your data':'Erase all notes, journal and tasks'}</button><button class="g gdanger" data-act="wipeAll">Delete everything…</button></div><p class="meta">${TAURI?'This deletes the Markdown files in your Prodify folder. ':''}Export a .zip from Files first if you want a backup.</p></section>`;
 /* ---------- Collections: books, movies, series, anime and games ----------
    Each item is a Markdown file in collections/<type>/ named "Title (Year).md", with Obsidian-style properties
    (type, title, creator, year, status, rating, genres, cover, length, source, added, started, finished) and the
@@ -3610,7 +4804,12 @@ const CFIELDS=[{id:'creator',label:'Creator'},{id:'year',label:'Year'},{id:'leng
  {id:'platform',label:'Platform',types:['movie','series','anime'],def:['movie'],sugg:['Netflix','Disney+','Prime Video','Max','Movistar+','SkyShowtime','Filmin','Crunchyroll','YouTube','Cinema','Blu-ray / DVD']},
  {id:'downloaded',label:'Downloaded',types:['movie','series','anime'],def:['movie'],yesno:1},
  {id:'store',label:'Store',types:['game'],sugg:['Steam','Epic Games','GOG','PlayStation Store','Xbox / Microsoft Store','Nintendo eShop','itch.io','Physical copy']},
- {id:'device',label:'Device',types:['game'],sugg:['PC','Steam Deck','PS5','PS4','Xbox Series','Nintendo Switch','Mobile']}];
+ {id:'device',label:'Device',types:['game'],sugg:['PC','Steam Deck','PS5','PS4','Xbox Series','Nintendo Switch','Mobile']},
+ {id:'isbn',label:'ISBN',types:['book']},
+ {id:'format',label:'Format',types:['book'],sugg:['Paperback','Hardcover','Ebook','Audiobook']},
+ {id:'contributors',label:'Translators and contributors',types:['book']},
+ {id:'owned',label:'Owned',types:['book'],yesno:1},
+ {id:'reading',label:'Moods, pace and characters',types:['book']}];
 const fieldsFor=type=>CFIELDS.filter(f=>(f.types||ALLT).includes(type));
 const fieldOn=(type,id)=>{const c=(CFG.colFields||{})[type];if(Array.isArray(c))return c.includes(id);const f=CFIELDS.find(x=>x.id===id);return !!f&&(f.def||f.types||ALLT).includes(type)};
 const fieldLabel=(type,f)=>f.id==='creator'?ctype(type).by:f.label;
@@ -3623,15 +4822,17 @@ let colFav=false,colTok=0,colType='all',colStat='',colSort=CFG.colSort||'added',
 const colKeys=()=>Object.keys(FS).filter(k=>k.startsWith('collections/')&&k.endsWith('.md'));
 function colRead(k){const n=readNote(FS[k]),f=n.fm,g=f.genres;
  return{k,type:CTYPES.some(t=>t.id===f.type)?f.type:(k.split('/')[1]||'book'),title:String(f.title||noteTitle(k)),creator:String(f.creator||''),year:String(f.year||''),
-  status:CSTAT.includes(f.status)?f.status:'want',rating:/^[1-5]$/.test(String(f.rating))?+f.rating:0,genres:Array.isArray(g)?g.map(String):g?[String(g)]:[],
-  cover:String(f.cover||'').replace(/^\[\[|\]\]$/g,''),length:String(f.length||''),source:String(f.source||''),added:String(f.added||''),started:String(f.started||''),finished:String(f.finished||''),order:+f.order||0,platform:String(f.platform||''),downloaded:/^(yes|no)$/.test(f.downloaded)?f.downloaded:'',store:String(f.store||''),device:String(f.device||''),fav:String(f.favorite)==='true',raId:String(f.ra_id||''),raGot:+f.ra_got||0,raHard:+f.ra_hardcore||0,raTotal:+f.ra_total||0,raAward:String(f.ra_award||''),raPlayed:String(f.ra_played||''),smId:String(f.steam_id||''),smGot:+f.steam_got||0,smTotal:f.steam_total!=null&&String(f.steam_total)!==''?+f.steam_total:-1,smMin:+f.steam_minutes||0,sTot:+f.seasons_total||0,sw:String(f.seasons_watched||'').split(/[\s,]+/).map(Number).filter(n=>n>0).sort((a,b)=>a-b),smPlayed:String(f.steam_played||''),body:n.body}}
+  status:CSTAT.includes(f.status)?f.status:'want',rating:/^(0\.5|[1-4](\.5)?|5)$/.test(String(f.rating))?+f.rating:0,genres:Array.isArray(g)?g.map(String):g?[String(g)]:[],
+  cover:String(f.cover||'').replace(/^\[\[|\]\]$/g,''),length:String(f.length||''),source:String(f.source||''),added:String(f.added||''),started:String(f.started||''),finished:String(f.finished||''),order:+f.order||0,platform:String(f.platform||''),downloaded:/^(yes|no)$/.test(f.downloaded)?f.downloaded:'',store:String(f.store||''),device:String(f.device||''),fav:String(f.favorite)==='true',raId:String(f.ra_id||''),raGot:+f.ra_got||0,raHard:+f.ra_hardcore||0,raTotal:+f.ra_total||0,raAward:String(f.ra_award||''),raPlayed:String(f.ra_played||''),smId:String(f.steam_id||''),smGot:+f.steam_got||0,smTotal:f.steam_total!=null&&String(f.steam_total)!==''?+f.steam_total:-1,smMin:+f.steam_minutes||0,sTot:+f.seasons_total||0,sw:String(f.seasons_watched||'').split(/[\s,]+/).map(Number).filter(n=>n>0).sort((a,b)=>a-b),smPlayed:String(f.steam_played||''),...(ls=>({isbn:String(f.isbn||''),format:String(f.format||''),contributors:String(f.contributors||''),owned:/^(yes|no)$/.test(f.owned)?f.owned:'',paused:String(f.paused)==='true',reads:+f.read_count||0,readDates:String(f.read_dates||''),moods:ls(f.moods),pace:String(f.pace||''),driven:String(f.driven||''),charDev:String(f.character_development||''),lovable:String(f.loveable_characters||''),diverse:String(f.diverse_characters||''),flawed:String(f.flawed_characters||''),warnings:ls(f.content_warnings),warnDesc:String(f.content_warning_notes||''),tags:ls(f.tags)}))(v=>Array.isArray(v)?v.map(String):v?String(v).split(/,\s*/).filter(Boolean):[]),body:n.body}}
 const colWrite=it=>writeNote({fm:{type:it.type,title:it.title,creator:it.creator,year:it.year,status:it.status,rating:it.rating?String(it.rating):'',genres:it.genres,
- cover:it.cover?(/^https?:/.test(it.cover)?it.cover:`[[${it.cover}]]`):'',length:it.length,source:it.source,added:it.added,started:it.started,finished:it.finished,...(it.order?{order:String(it.order)}:{}),...Object.fromEntries(['platform','downloaded','store','device'].filter(x=>it[x]).map(x=>[x,it[x]])),...(it.fav?{favorite:'true'}:{}),...(it.type==='series'&&(it.sTot||(it.sw||[]).length)?{seasons_total:String(it.sTot||0),seasons_watched:(it.sw||[]).join(', ')}:{}),...(it.raId?{ra_id:it.raId,ra_got:String(it.raGot||0),ra_hardcore:String(it.raHard||0),ra_total:String(it.raTotal||0),...(it.raAward?{ra_award:it.raAward}:{}),...(it.raPlayed?{ra_played:it.raPlayed}:{})}:{}),...(it.smId?{steam_id:it.smId,steam_minutes:String(it.smMin||0),...(it.smTotal>=0?{steam_got:String(it.smGot||0),steam_total:String(it.smTotal)}:{}),...(it.smPlayed?{steam_played:it.smPlayed}:{})}:{})},body:it.body||''});
+ cover:it.cover?(/^https?:/.test(it.cover)?it.cover:`[[${it.cover}]]`):'',length:it.length,source:it.source,added:it.added,started:it.started,finished:it.finished,...(it.order?{order:String(it.order)}:{}),...Object.fromEntries(['platform','downloaded','store','device'].filter(x=>it[x]).map(x=>[x,it[x]])),...(it.fav?{favorite:'true'}:{}),...Object.fromEntries([['isbn','isbn'],['format','format'],['contributors','contributors'],['owned','owned'],['readDates','read_dates'],['pace','pace'],['driven','driven'],['charDev','character_development'],['lovable','loveable_characters'],['diverse','diverse_characters'],['flawed','flawed_characters'],['warnDesc','content_warning_notes']].filter(([x])=>it[x]).map(([x,y])=>[y,it[x]])),...(it.paused?{paused:'true'}:{}),...(it.reads?{read_count:String(it.reads)}:{}),...Object.fromEntries([['moods','moods'],['warnings','content_warnings'],['tags','tags']].filter(([x])=>(it[x]||[]).length).map(([x,y])=>[y,it[x]])),...(it.type==='series'&&(it.sTot||(it.sw||[]).length)?{seasons_total:String(it.sTot||0),seasons_watched:(it.sw||[]).join(', ')}:{}),...(it.raId?{ra_id:it.raId,ra_got:String(it.raGot||0),ra_hardcore:String(it.raHard||0),ra_total:String(it.raTotal||0),...(it.raAward?{ra_award:it.raAward}:{}),...(it.raPlayed?{ra_played:it.raPlayed}:{})}:{}),...(it.smId?{steam_id:it.smId,steam_minutes:String(it.smMin||0),...(it.smTotal>=0?{steam_got:String(it.smGot||0),steam_total:String(it.smTotal)}:{}),...(it.smPlayed?{steam_played:it.smPlayed}:{})}:{})},body:it.body||''});
 function colKeyFor(it,cur){const base=`collections/${it.type}/${safeName(it.title||'Untitled')}${it.year?` (${it.year})`:''}`;let k=base+'.md',n=2;while(FS[k]&&k!==cur)k=`${base} ${n++}.md`;return k}
 // Writes an item, renaming its file when the title, year or type changed. Returns the (new) key.
 function colPut(it){const k=colKeyFor(it,it.k);if(it.k&&it.k!==k)delete FS[it.k];FS[k]=colWrite(it)+(it.body&&!it.body.endsWith('\n')?'\n':'');if(colSel===it.k)colSel=k;it.k=k;return k}
 const cimg=(it,big)=>it.cover&&fieldOn(it.type,'cover')?`<img ${/^https?:/.test(it.cover)?`src="${esc(it.cover)}"`:`data-att="${esc(it.cover)}"`} alt="" loading="lazy">`:`<span class="cph">${symbols()?sym(ctype(it.type).sym):ctype(it.type).emoji}</span>`;
-const stars=(n,act)=>`<span class="stars" ${act?'role="group" aria-label="Rating"':`aria-label="${n?n+' of 5 stars':'Not rated'}"`}>${[1,2,3,4,5].map(i=>act?`<button class="star ${i<=n?'on':''}" data-act="col:rate" data-val="${i}" aria-label="${i} star${i>1?'s':''}" aria-pressed="${i<=n}">★</button>`:`<span class="star ${i<=n?'on':''}">★</span>`).join('')}</span>`;
+// half stars: a star is full, half (3.5 → the 4th) or empty; tapping a full star again makes it half
+const starC=(i,n)=>i<=n?'on':i-.5===n?'half':'';
+const stars=(n,act)=>`<span class="stars" ${act?'role="group" aria-label="Rating"':`aria-label="${n?n+' of 5 stars':'Not rated'}"`}>${[1,2,3,4,5].map(i=>act?`<button class="star ${starC(i,n)}" data-act="col:rate" data-val="${i}" aria-label="${i} star${i>1?'s':''}" aria-pressed="${i<=n}">★</button>`:`<span class="star ${starC(i,n)}">★</span>`).join('')}</span>`;
 const hostOf=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return 'source'}};
 const openLink=u=>/^https?:\/\//.test(u)?(TAURI?TAURI.invoke('open_link',{url:u}).catch(e=>toast('Could not open the link: '+e)):window.open(u,'_blank','noopener')):null;
 
@@ -3729,7 +4930,10 @@ async function saveCover(url){if(TAURI)return TAURI.invoke('download_attachment'
  const res=await fetch(url);if(!res.ok)throw new Error(res.status);const blob=await prepImage(await res.blob()),name=attName();await saveAtt(name,blob);ATTURL[name]=URL.createObjectURL(blob);return name}
 // Items whose cover is still an online link (saved before, or when a download failed) get it downloaded, quietly, one by one.
 let coverJob=false;
-async function colOfflineCovers(){if(coverJob||LOCKED)return;coverJob=true;let n=0;
+// Automatic edits (offline covers, games imports) wait for the first Prodify Cloud round after opening, so a change
+// made on another device meanwhile (a delete, say) arrives first instead of being overwritten.
+let cloudFirst=false;const cloudWait=()=>cloudOn()&&!cloudFirst;
+async function colOfflineCovers(){if(cloudWait()){setTimeout(colOfflineCovers,3000);return}if(coverJob||LOCKED)return;coverJob=true;let n=0;
  for(const k of colKeys()){const it=colRead(k);if(!/^https:\/\//.test(it.cover))continue;try{it.cover=await saveCover(it.cover);if(FS[k]!==undefined){colPut(it);n++}}catch(e){}}
  coverJob=false;if(n){save();if(view==='collections'){CD=null;render()}toast(`Saved ${n} cover${n>1?'s':''} for offline use`)}}
 // Select several: in this mode a click on a result ticks it; "Add N" adds them all, one after another.
@@ -3821,10 +5025,11 @@ function quotesPage(){const all=quotesRead().filter(x=>!colQQ||fold(x.q+' '+x.ti
 // Home: this year's collection goals as small progress lines under In progress.
 const colGoalMini=()=>{const y=colYear(),g=(CFG.colGoals||{})[y]||{},ids=Object.keys(g).filter(k=>g[k]>0);if(!ids.length)return '';const all=colKeys().map(colRead);
  return `<div class="hcgoals">${ids.map(k=>{const tp=ctype(k),n=colFinished(all,k,y).length;return `<div style="--gc:${tp.color}"><span class="meta"><span>${tp.label}</span> ${n}/${g[k]}</span><div class="bar"><i style="width:${Math.min(100,Math.round(n/g[k]*100))}%"></i></div></div>`}).join('')}</div>`};
-function colHome(){if(colQuotes)return quotesPage();const all=colKeys().map(colRead),q=colQ.trim();
+function colHome(){if(colQuotes)return quotesPage();if(colType==='ra'&&!raOn())colType='all';const all=colKeys().map(colRead),q=colQ.trim();
  let ls=all.filter(it=>(colType==='all'||it.type===colType)&&(!colStat||it.status===colStat)&&(!colFav||it.fav)&&(!q||wordsMatch([it.title,it.creator,it.year,it.platform,it.store,it.device,...it.genres].join(' '),q)));
  ls=ls.sort(colSortFn());
- const tiles=[['all','All','squares-four','🗂️','#7a8794',all.length],...ctypesOrdered().map(t=>[t.id,t.label,t.sym,t.emoji,t.color,all.filter(x=>x.type===t.id).length])];
+ const tiles=[['all','All','squares-four','🗂️','#7a8794',all.length],...ctypesOrdered().map(t=>[t.id,t.label,t.sym,t.emoji,t.color,all.filter(x=>x.type===t.id).length]),...(raOn()?[['ra','RetroAchievements','trophy','🏆','#e0b23a',all.filter(x=>x.raId).length]]:[])];
+ if(colType==='ra')return `<div class="lnav"><h1 style="margin:0">Collections</h1></div><div class="colhead">${tileBar('col:type',colType,tiles,'ctile')}</div>${raPage(all)}`;
  return `<div class="lnav"><h1 style="margin:0">Collections</h1><button class="circ" data-act="col:add" aria-label="Add to collections" title="Add" aria-pressed="${colAdd}">${lineIco('M12 5v14M5 12h14')}</button></div>
 <div class="colhead">${tileBar('col:type',colType,tiles,'ctile')}<div class="row cextra"><button class="g" data-act="col:statsT" aria-pressed="${colStatsOn}">${symbols()?sym('chart-bar'):'📊'}Goals &amp; stats</button><button class="g" data-act="col:quotesT">${symbols()?sym('quotes'):'❝'}Quotes${(n=>n?` <span class="meta">${n}</span>`:'')(quotesRead().length)}</button><button data-act="col:favf" class="g favf ${colFav?'on':''}" aria-pressed="${colFav}" title="Show only favorites">${heartIco(colFav)}Favorites${(n=>n?` <span class="favn">${n}</span>`:'')(all.filter(x=>x.fav&&(colType==='all'||x.type===colType)).length)}</button>${(raOn()||smOn())&&(colType==='all'||colType==='game')?`<button class="g" data-act="gamesSync" ${raBusy||smBusy?'disabled':''} title="Import your games and achievements from ${[raOn()&&'RetroAchievements',smOn()&&'Steam'].filter(Boolean).join(' and ')}">${uiIco('trophy','🏆')}${raBusy||smBusy?'Syncing…':'Sync games'}</button>`:''}</div></div>${colAdd?colAddPanel():''}${colStatsOn?colStatsPanel(all):colGoalsBar(all)}
 <div class="colbar colbar2"><div class="colctl colfilt">${(o=>`<div class="segsel"><span class="meta msl">Show</span><div class="moods seg">${o.map(([s,l])=>`<button data-act="col:stat" data-val="${s}" class="${colStat===s?'on':''}">${l}</button>`).join('')}</div>${segPick('Show',o,colStat)}</div>`)([['','All'],...CSTAT.map((s,i)=>[s,colType==='all'?CSTATL[i]:ctype(colType).st[i]])])}
@@ -3833,10 +5038,8 @@ ${ls.length?`<div class="cgrid" style="--csz:${cardSzV('col')}">${ls.map(colCard
 function colDetail(){if(!CD||CD.k!==colSel)CD=colRead(colSel);const it=CD,t=ctype(it.type),on=x=>fieldOn(it.type,x);
  const text=(f,ph,extra='')=>`<label class="meta">${esc(fieldLabel(it.type,CFIELDS.find(x=>x.id===f)||{label:f}))} <input data-colf="${f}" value="${esc(it[f])}"${ph?` placeholder="${esc(ph)}"`:''}${extra}></label>`;
  const sugg=f=>{const d=CFIELDS.find(x=>x.id===f);return `<datalist id="dl-${f}">${[...new Set([...colKeys().map(k=>colRead(k)[f]).filter(Boolean),...(d.sugg||[])])].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`};
- return `<div class="lnav">${backBtn('col:back','Back to collections','Collections')}<button class="g" data-act="col:del">Delete…</button></div>
-${coverPanel()}<div class="cdetail cd-${esc(it.type)}" style="--tc:${t.color}"><div><div class="cbig${it.cover&&on('cover')?' hasc':''}">${cimg(it,1)}</div>${on('cover')?`<div class="row" style="justify-content:center"><button class="g" data-act="col:alts">${CALT&&CALT.k===it.k?'Hide covers':it.cover?'Change cover':'Add cover'}</button>${it.cover?'<button class="x" data-act="col:nocover">Remove</button>':''}</div>`:''}</div><div class="cinfo">
-<textarea class="ntitle ctitle" data-colf="title" rows="1" aria-label="Title" spellcheck="false">${esc(it.title)}</textarea><button class="cfavbig ${it.fav?'on':''}" data-act="col:fav" data-k="${esc(it.k)}" aria-pressed="${it.fav}" title="${it.fav?'Remove from favorites':'Add to favorites'}">${heartIco(it.fav)}${it.fav?'Favorite':'Add to favorites'}</button>
-<div class="cfields">
+ // with room, the item's details sit under the cover and the right side keeps what's yours (status, rating, dates, notes)
+ const wide=colWide(),fieldsH=`<div class="cfields">
 <label class="meta">Type <select data-colf="type">${CTYPES.map(x=>`<option value="${x.id}" ${x.id===it.type?'selected':''}>${x.one[0].toUpperCase()+x.one.slice(1)}</option>`).join('')}</select></label>
 ${on('creator')?text('creator'):''}${on('year')?text('year','',' inputmode="numeric"'):''}
 ${on('length')?text('length',{book:'e.g. 320 pages',movie:'e.g. 128 min',series:'e.g. 5 seasons',anime:'e.g. 24 episodes',game:'e.g. 40 hours'}[it.type]):''}
@@ -3844,16 +5047,84 @@ ${on('platform')?text('platform','e.g. Netflix',' list="dl-platform"')+sugg('pla
 ${on('store')?text('store','e.g. Steam',' list="dl-store"')+sugg('store'):''}
 ${on('device')?text('device','e.g. PC',' list="dl-device"')+sugg('device'):''}
 ${on('downloaded')?`<div class="meta cfseg"><span>Downloaded</span><div class="moods seg">${[['yes','Yes'],['no','No']].map(([v,l])=>`<button data-act="col:dl" data-val="${v}" class="${it.downloaded===v?'on':''}" aria-pressed="${it.downloaded===v}">${l}</button>`).join('')}</div></div>`:''}
+${on('isbn')?text('isbn','e.g. 9780441013593',' inputmode="numeric"'):''}${on('format')?text('format','e.g. Paperback',' list="dl-format"')+sugg('format'):''}${on('contributors')?text('contributors','e.g. a translator or illustrator'):''}
+${on('owned')?`<div class="meta cfseg"><span>Owned</span><div class="moods seg">${[['yes','Yes'],['no','No']].map(([v,l])=>`<button data-act="col:owned" data-val="${v}" class="${it.owned===v?'on':''}" aria-pressed="${it.owned===v}">${l}</button>`).join('')}</div></div>`:''}
 ${on('source')?`<label class="meta cwide">Link <input data-colf="source" value="${esc(it.source)}" placeholder="https://…" inputmode="url"></label>`:''}
 ${on('genres')?`<div class="meta cwide">Genres<div class="pval" style="margin-top:4px">${it.genres.map((g,i)=>`<span class="chip">${esc(g)}<button class="cx" data-act="col:gdel" data-i="${i}" aria-label="Remove ${esc(g)}">×</button></span>`).join('')}<input class="pinp" id="colgen" placeholder="${it.genres.length?'Add genre':'Add genres (Enter or comma)'}" aria-label="Add a genre"></div></div>`:''}
-</div>
-${L('Status')}<div class="moods seg">${CSTAT.map((s,i)=>`<button data-act="col:status" data-val="${s}" class="${it.status===s?'on':''}">${t.st[i]}</button>`).join('')}</div>
+</div>`;
+ return `<div class="lnav">${backBtn('col:back','Back to collections','Collections')}<button class="g" data-act="col:del">Delete…</button></div>
+${coverPanel()}<div class="cdetail cd-${esc(it.type)}${wide?' cside':''}" style="--tc:${t.color}"><div><div class="cbig${it.cover&&on('cover')?' hasc':''}">${cimg(it,1)}</div>${on('cover')?`<div class="row" style="justify-content:center"><button class="g" data-act="col:alts">${CALT&&CALT.k===it.k?'Hide covers':it.cover?'Change cover':'Add cover'}</button>${it.cover?'<button class="x" data-act="col:nocover">Remove</button>':''}</div>`:''}${wide?fieldsH:''}</div><div class="cinfo">
+<textarea class="ntitle ctitle" data-colf="title" rows="1" aria-label="Title" spellcheck="false">${esc(it.title)}</textarea><button class="cfavbig ${it.fav?'on':''}" data-act="col:fav" data-k="${esc(it.k)}" aria-pressed="${it.fav}" title="${it.fav?'Remove from favorites':'Add to favorites'}">${heartIco(it.fav)}${it.fav?'Favorite':'Add to favorites'}</button>
+${wide?'':fieldsH}
+${L('Status')}<div class="row cstrow" style="margin:0;gap:8px;flex-wrap:wrap"><div class="moods seg">${CSTAT.map((s,i)=>`<button data-act="col:status" data-val="${s}" class="${it.status===s?'on':''}">${t.st[i]}</button>`).join('')}</div>${it.status==='doing'?`<button class="g cpause${it.paused?' on':''}" data-act="col:paused" aria-pressed="${it.paused}" title="Paused: started but put aside for now">${lineIco('M8 5v14M16 5v14')}${it.paused?'Paused':'Pause'}</button>`:''}</div>
 ${on('rating')?L('Your rating')+stars(it.rating,1):''}
 ${on('dates')?`<div class="row"><label class="meta lab">Started <input type="date" data-colf="started" value="${esc(it.started)}"></label><label class="meta lab">Finished <input type="date" data-colf="finished" value="${esc(it.finished)}"></label></div>`:''}
-${it.type==='series'?szDetail(it):''}${it.type==='game'&&it.raId?raDetail(it):''}${it.type==='game'&&it.smId?smDetail(it):''}
+${it.type==='book'&&on('reading')?bookReading(it):''}${it.type==='series'?szDetail(it):''}${it.type==='game'&&it.raId?raDetail(it):''}${it.type==='game'&&it.smId?smDetail(it):''}
 ${on('notes')?L('Notes')+`<textarea data-colf="body" class="cnotes" placeholder="Your thoughts, quotes, where you left off…">${esc(it.body)}</textarea>`:''}
 ${(qs=>`${L('Quotes and highlights')}${qs.map(x=>quoteCard(x,0)).join('')}<div class="qadd"><textarea id="qnew" placeholder="Add a quote or a moment you want to remember…" rows="2"></textarea><div class="row" style="margin:6px 0 0"><input id="qat" placeholder="${it.type==='book'?'Page (e.g. p. 42)':'Time or episode (e.g. 1:12:05)'}" style="flex:0 0 220px"><button class="g" data-act="col:quoteAdd">${lineIco('M12 5v14M5 12h14')}Add quote</button></div></div>`)(quotesRead().filter(x=>x.k===it.k))}
 <p class="meta">Added ${it.added?fmt(it.added):''}${on('source')&&/^https?:\/\//.test(it.source)?` · <button class="x" data-act="col:link" data-val="${esc(it.source)}" style="margin-left:-6px">Open on ${esc(hostOf(it.source))} ${sym('arrow-square-out')}</button>`:''}</p></div></div>`}
+/* A book's reading details (as StoryGraph keeps them): moods, pace, plot or character driven, the characters, content
+   warnings, tags, and each time it was read. Shown when the book has any of them. */
+const bkYN=v=>({yes:'Yes',no:'No','n/a':'Not sure','a mix':'A mix',plot:'Plot',character:'Character'})[String(v).toLowerCase()]||v;
+function bookReading(it){const rows=[['Moods',(it.moods||[]).map(m=>`<span class="chip" data-notr>${esc(m)}</span>`).join('')],['Pace',esc(it.pace)],['Plot or character driven',esc(bkYN(it.driven))],['Strong character development',esc(bkYN(it.charDev))],['Loveable characters',esc(bkYN(it.lovable))],['Diverse cast of characters',esc(bkYN(it.diverse))],['Flawed main characters',esc(bkYN(it.flawed))],
+  ['Content warnings',(it.warnings||[]).map(m=>`<span class="chip" data-notr>${esc(m)}</span>`).join('')+(it.warnDesc?`<span class="meta" data-notr>${esc(it.warnDesc)}</span>`:'')],['Tags',(it.tags||[]).map(m=>`<span class="chip" data-notr>${esc(m)}</span>`).join('')],
+  ['Times read',it.reads?String(it.reads):''],['When',esc(String(it.readDates||'').split(/,\s*/).filter(Boolean).map(r=>r.split('-').map(x=>x.replace(/\//g,'-')).filter((x,i,a)=>i===0||x!==a[0]).join(' → ')).join(' · '))]].filter(r=>r[1]);
+ if(!rows.length)return '';
+ return `${L('Reading')}<dl class="bkread2">${rows.map(([l,v])=>`<dt>${l}</dt><dd>${v}</dd>`).join('')}</dl>`}
+/* Import from StoryGraph: its "Export your data" .csv (Manage account → Export StoryGraph library). Every row becomes a
+   book in Collections, or updates the same book (same ISBN, or same title and author) if it's already there: status
+   (Paused is kept as In progress + paused), half-star ratings, the dates of each read, how many times, format,
+   ISBN, translators, owned, moods, pace, the character questions, content warnings, tags, and the review as the
+   book's notes. Afterwards covers, years, genres and page counts are filled in from Open Library. */
+function csvRows(t){const rows=[];let row=[],f='',q=false;t=t.replace(/^﻿/,'');
+ for(let i=0;i<t.length;i++){const c=t[i];
+  if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);f='';if(row.some(x=>x!==''))rows.push(row);row=[]}else f+=c}
+ row.push(f);if(row.some(x=>x!==''))rows.push(row);return rows}
+const sgDate=d=>String(d||'').trim().replace(/\//g,'-');
+const sgText=h=>{const d=document.createElement('div');d.innerHTML=String(h||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(p|div)>/gi,'\n');return d.textContent.replace(/ /g,' ').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim()};
+const sgList=v=>String(v||'').split(/,\s*/).map(x=>x.trim()).filter(x=>x&&x!=='""');
+const sgYN=v=>{v=String(v||'').trim();return /^(yes|no)$/i.test(v)?v.toLowerCase():/^n\/a$/i.test(v)?'n/a':v.toLowerCase()==='a mix'?'a mix':/^(plot|character)$/i.test(v)?v.toLowerCase():''};
+function sgImport(text){const rows=csvRows(text);if(rows.length<2){toast('That file has no books in it');return}
+ const H=rows[0].map(h=>h.trim()),col=n=>H.indexOf(n);if(col('Title')<0||col('Read Status')<0){toast('That doesn’t look like a StoryGraph export');return}
+ const g=(r,n)=>{const i=col(n);return i<0?'':String(r[i]||'').trim()};
+ const books=colKeys().map(colRead).filter(x=>x.type==='book'),byIsbn={},byTitle={};books.forEach(b=>{if(b.isbn)byIsbn[b.isbn.replace(/\D/g,'')]=b;byTitle[fold(b.title)+'|'+fold(b.creator.split(',')[0]||'')]=b});
+ let added=0,updated=0;const done=[];
+ for(const r of rows.slice(1)){const title=g(r,'Title').replace(/\s+/g,' ').trim();if(!title)continue;
+  const authors=g(r,'Authors'),isbn=g(r,'ISBN/UID').replace(/[^\dXx]/g,'').length>=10?g(r,'ISBN/UID').trim():'',st=g(r,'Read Status').toLowerCase();
+  const status={'to-read':'want','currently-reading':'doing','read':'done','did-not-finish':'dropped','paused':'doing'}[st]||'want';
+  // the most recent read: its start and end
+  const reads=g(r,'Dates Read').split(/,\s*/).filter(Boolean).map(x=>x.split('-').map(sgDate)).sort((a,b)=>(a[a.length-1]||'').localeCompare(b[b.length-1]||''));const last=reads[reads.length-1]||[];
+  const rate=parseFloat(g(r,'Star Rating'));
+  const it=byIsbn[isbn.replace(/\D/g,'')]||byTitle[fold(title)+'|'+fold(authors.split(',')[0]||'')]||null,base=it||{type:'book',title,creator:'',year:'',genres:[],cover:'',length:'',source:'',added:sgDate(g(r,'Date Added'))||TD(),started:'',finished:'',body:'',order:0};
+  const n={...base,title:it?base.title:title,creator:base.creator||authors,status,paused:st==='paused',
+   rating:rate>0?Math.round(rate*2)/2:base.rating||0,started:last.length>1?last[0]:status==='done'?(last[0]||base.started):base.started,finished:status==='done'?(last[last.length-1]||sgDate(g(r,'Last Date Read'))||base.finished):base.finished,
+   isbn:isbn||base.isbn||'',format:({hardcover:'Hardcover',paperback:'Paperback',digital:'Ebook',audio:'Audiobook'})[g(r,'Format').toLowerCase()]||g(r,'Format')||base.format||'',
+   contributors:g(r,'Contributors')||base.contributors||'',owned:/^yes$/i.test(g(r,'Owned?'))?'yes':/^no$/i.test(g(r,'Owned?'))?'no':base.owned||'',
+   reads:+g(r,'Read Count')||base.reads||0,readDates:g(r,'Dates Read')||base.readDates||'',moods:sgList(g(r,'Moods')),pace:g(r,'Pace'),driven:sgYN(g(r,'Character- or Plot-Driven?')),
+   charDev:sgYN(g(r,'Strong Character Development?')),lovable:sgYN(g(r,'Loveable Characters?')),diverse:sgYN(g(r,'Diverse Characters?')),flawed:sgYN(g(r,'Flawed Characters?')),
+   warnings:sgList(g(r,'Content Warnings')),warnDesc:sgText(g(r,'Content Warning Description')),tags:sgList(g(r,'Tags'))};
+  const rev=sgText(g(r,'Review'));if(rev&&!String(n.body||'').includes(rev))n.body=(n.body?n.body.replace(/\s+$/,'')+'\n\n':'')+rev;
+  if(it){n.k=it.k;updated++}else{delete n.k;added++}
+  colPut(n);done.push(n)}
+ save();render();toast(`StoryGraph: ${added} book${added===1?'':'s'} added, ${updated} updated`);sgEnrich(done.filter(b=>!b.cover||!b.year))}
+// covers, years, genres and pages from Open Library, a few at a time
+let sgQ=[],sgRun=0,sgTot=0,sgDone=0;
+function sgEnrich(list){const add=list.map(b=>b.k).filter(k=>!sgQ.includes(k));sgQ.push(...add);sgTot+=add.length;for(let i=sgRun;i<3;i++)sgOne()}
+async function sgOne(){const k=sgQ.shift();if(!k){if(!sgRun&&sgTot){toast(`Covers and details added for ${sgDone} book${sgDone===1?'':'s'}`);sgTot=0;sgDone=0}return}sgRun++;
+ try{const b=FS[k]&&colRead(k);if(!b)return;const isb=b.isbn.replace(/[^\dXx]/g,'');
+  const q=isb.length>=10?`isbn=${isb}`:`title=${encodeURIComponent(b.title.replace(/[:(].*$/,''))}${b.creator?'&author='+encodeURIComponent(b.creator.split(',')[0]):''}`;
+  const d=(await getJSON(`https://openlibrary.org/search.json?${q}&limit=1&fields=key,first_publish_year,subject,number_of_pages_median,cover_i`)).docs[0];if(!d)return;
+  const cur=colRead(k);if(!cur.year&&d.first_publish_year)cur.year=String(d.first_publish_year);if(!cur.genres.length&&d.subject)cur.genres=d.subject.filter(x=>x.length<26&&!/[()\d:]|review|nyt|best|award|series|translation|lending|protected|accessible|large type|library|syllabus|reading level|juvenile|general|readers/i.test(x)&&!/^[a-z]/.test(x)).slice(0,3);
+  if(!cur.length&&d.number_of_pages_median)cur.length=d.number_of_pages_median+' pages';if(!cur.source&&d.key)cur.source='https://openlibrary.org'+d.key;
+  if(!cur.cover&&d.cover_i){const u=`https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg`;let c=u;if(TAURI)try{const nm=await saveCover(u);if(nm)c=nm}catch(e){}cur.cover=c}
+  colPut(cur);save();sgDone++;if(view==='collections')rerenderKeep()}
+ catch(e){}finally{sgRun--;sgOne()}}
+document.addEventListener('change',e=>{if(!e.target.dataset||e.target.dataset.sgfile===undefined)return;const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;f.text().then(sgImport).catch(err=>toast('Couldn’t read that file: '+err))});
+const sgImportBtn=()=>`<label class="g sgimp">${lineIco('M12 4v11M7 10l5 5 5-5M5 20h14')}Import from StoryGraph<input type="file" accept=".csv,text/csv" hidden data-sgfile></label>`;
+// Wide enough for the details to go under the cover (Collections item page)
+const colWide=()=>innerWidth>=1100;let colWideWas=colWide();
+window.addEventListener('resize',()=>{const w=colWide();if(w===colWideWas)return;colWideWas=w;if(view==='collections'&&colSel){colFlush();rerenderKeep()}});
 V.collections=()=>{if(colSel&&!FS[colSel])colSel=null;return colSel?colDetail():colHome()};
 // Typing in an item's fields saves after a short pause; title or year changes rename the file.
 function colField(f,v){if(!CD)return;CD[f]=v;clearTimeout(colTimer);colTimer=setTimeout(()=>{colTimer=null;if(CD&&FS[CD.k]!==undefined){colPut(CD);save()}},500)}
@@ -3870,7 +5141,7 @@ function colAct(a,b){colFlush();const v=b.dataset.val;if(a==='back'||a==='open'|
  if(a==='multi'){colMulti=!colMulti;colPicks=new Set()}
  if(a==='tog'){const i=+b.dataset.i;colPicks.has(i)?colPicks.delete(i):colPicks.add(i)}
  if(a==='addsel'){colAddMany();return}
- if(a==='type'){colType=colType===v&&!colSel?'all':v;colSel=null;if(colType!=='all')colSType=colType}
+ if(a==='type'){colType=colType===v&&!colSel?'all':v;colSel=null;if(colType!=='all'&&colType!=='ra')colSType=colType}
  else if(a==='inprog'){view='collections';colSel=null;CD=null;colType='all';colStat='doing';colQ='';window.scrollTo(0,0)}
  else if(a==='add'){colAdd=!colAdd;colErr='';if(!colAdd){colRes=null;colSQ='';colMulti=false;colPicks=new Set();colTok++}if(colAdd&&colType!=='all')colSType=colType;setTimeout(()=>{const i=$('cols');if(i)i.focus()})}
  else if(a==='stype'){colSType=v;colRes=null;colPicks=new Set();colErr='';if(colSQ.trim()){colSearch();return}}
@@ -3883,7 +5154,7 @@ function colAct(a,b){colFlush();const v=b.dataset.val;if(a==='back'||a==='open'|
  else if(a==='sugNext'){colSug++}
  else if(a==='sugStart'){const it=FS[b.dataset.k]&&colRead(b.dataset.k);if(it){colSetStatus(it,'doing');colPut(it);toast(`${it.title} · ${statLabel(it.type,'doing')}`)}}
  else if(a==='status'&&CD){colSetStatus(CD,v);colPut(CD)}
- else if(a==='rate'&&CD){CD.rating=CD.rating===+v?0:+v;rateDone(CD);colPut(CD)}
+ else if(a==='rate'&&CD){const r=+v;CD.rating=CD.rating===r?r-.5:CD.rating===r-.5?0:r;rateDone(CD);colPut(CD)}
  else if(a==='del'&&CD){colConfirmDel(CD.k);return}
  else if(a==='link'){openLink(v);return}
  else if(a==='cover'&&CD){pickCover(CD);return}
@@ -3896,6 +5167,8 @@ function colAct(a,b){colFlush();const v=b.dataset.val;if(a==='back'||a==='open'|
  else if(a==='szAll'&&CD){const {t,w}=szProg(CD);if(w===t){CD.sw=[]}else{CD.sw=[...Array(t)].map((_,i)=>i+1);if(CD.status!=='done'){colSetStatus(CD,'done');toast(statLabel(CD.type,'done'))}}colPut(CD)}
  else if(a==='szN'&&CD){CD.sTot=Math.max(0,Math.min(99,(CD.sTot||0)+(+v)));CD.sw=(CD.sw||[]).filter(n=>n<=CD.sTot);colPut(CD)}
  else if(a==='dl'&&CD){CD.downloaded=CD.downloaded===v?'':v;colPut(CD)}
+ else if(a==='owned'&&CD){CD.owned=CD.owned===v?'':v;colPut(CD)}
+ else if(a==='paused'&&CD){CD.paused=!CD.paused;colPut(CD)}
  else if(a==='fld'){const tp=b.dataset.type,id=b.dataset.id,cur=fieldsFor(tp).filter(f=>fieldOn(tp,f.id)).map(f=>f.id);CFG.colFields={...CFG.colFields,[tp]:cur.includes(id)?cur.filter(x=>x!==id):[...cur,id]};saveCfg()}
  else if(a==='fldReset'){CFG.colFields={};saveCfg()}
  else if(a==='gdel'&&CD){CD.genres.splice(+b.dataset.i,1);colPut(CD)}
@@ -4430,10 +5703,11 @@ if(!visTabs().some(t=>t[0]===view))view=visTabs()[0][0];if(view!=='settings'){se
  // going somewhere else starts at the top, as do actions that scroll there themselves first.
  const keepY=view===lastView?window.scrollY:null;
  if(view!==lastView){fromHome=lastView==='today'&&view!=='today'&&Date.now()-mainClickAt<1500;lastView=view}
-const pst=$('pgrid')&&$('pgrid').scrollTop;exsHide();navTrack();{const pg=V[view]();$('main').innerHTML=(view!=='today'&&secRoot()?`<button class="backhome" data-act="nav" data-v="today" title="Home">${lineIco('M15 5l-7 7 7 7')}<span>Home</span></button>`:NAVH.length&&view!=='today'&&!/data-act="navBack"|class="circ backnote"/.test(pg)?`<button class="backhome" data-act="navBack" title="Back">${lineIco('M15 5l-7 7 7 7')}<span data-notr>${esc(navLabel(NAVH[NAVH.length-1]))}</span></button>`:'')+pg}if(pst&&$('pgrid'))$('pgrid').scrollTop=pst;$('main').style.setProperty('--pc',secColor(view));// Page width (Settings → Appearance): on big windows pages stop growing and are centered, with space on both sides.
+const pst=$('pgrid')&&$('pgrid').scrollTop;exsHide();navTrack();{const pg=V[view]();$('main').innerHTML=(view==='files'&&stTab==='wiki'&&WP.read?`<button class="backhome" data-act="wkBack" title="Back">${lineIco('M15 5l-7 7 7 7')}<span>${WP.from==='all'?'All':'Wikipedia'}</span></button>`:view==='files'&&stTab==='books'&&(FB.read||FB.det)?`<button class="backhome" data-act="bkBack" title="Back to Books">${lineIco('M15 5l-7 7 7 7')}<span>Books</span></button>`:view!=='today'&&secRoot()?`<button class="backhome" data-act="nav" data-v="today" title="Home">${lineIco('M15 5l-7 7 7 7')}<span>Home</span></button>`:NAVH.length&&view!=='today'&&!/data-act="navBack"|class="circ backnote"/.test(pg)?`<button class="backhome" data-act="navBack" title="Back">${lineIco('M15 5l-7 7 7 7')}<span data-notr>${esc(navLabel(NAVH[NAVH.length-1]))}</span></button>`:'')+pg}if(pst&&$('pgrid'))$('pgrid').scrollTop=pst;$('main').style.setProperty('--pc',secColor(view));// Page width (Settings → Appearance): on big windows pages stop growing and are centered, with space on both sides.
  const pw={comfortable:'1280px',wide:'1600px',full:'none'}[CFG.pageWidth]||'1600px';$('main').style.maxWidth=view==='settings'?'':pw;$('main').classList.toggle('mcenter',view==='settings'||pw!=='none');
  if(document.querySelectorAll)document.querySelectorAll('.ncard .md').forEach(e=>{if(e.scrollHeight>e.clientHeight+2)e.classList.add('clip')});stMasonry();colHeadFit();document.querySelectorAll('textarea.ctitle').forEach(ctitleFit);fmFit();if(view==='today'){if(boardMode())hbFit();else layoutHome(homeColsCfg())}if(view==='health'&&hv==='overview')layoutHome(+CFG.healthCols||2);if(view==='calendar')calScroll();if(view==='collections')setTimeout(gamesAuto,400);hydrateImgs();hydratePdf();qcButton();showRem();if(keepY&&Math.abs(window.scrollY-keepY)>1)window.scrollTo(0,keepY)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(b.tagName==='A')e.preventDefault();if(b.dataset.act!=='undoN'&&b.dataset.act!=='redoN')flushNote();const a=b.dataset.act,k=b.dataset.k,i=+b.dataset.i,j=+b.dataset.j,v=id=>$(id)?$(id).value.trim():'';
+if(a!=='acctMenu')acctOpen=false;
 if(a!=='delF'&&a!=='wipe'&&a!=='delP'&&a!=='delT'&&a!=='delH'&&a!=='delQ'&&a!=='delList'&&a!=='col:del'&&a!=='hl:wkdel'&&a!=='hl:rtdel'&&a!=='ccDel'&&a!=='tcDel'&&a!=='thDel'&&a!=='bkRestore')armed=null;
 if(a.startsWith('hl:')){hlAct(a.slice(3),b);return}
 if(a.startsWith('pu:')){puAct(a.slice(3),b);render();return}
@@ -4441,6 +5715,9 @@ if(a.startsWith('col:')){if(a==='col:open')hq='';colAct(a.slice(4),b);return}
 if(a==='dl'){dl(k.split('/').pop(),FS[k]);return}
 if(a==='exportAll'){dl('prodify-'+TD()+'.zip',zip(FS));return}
 if(a==='import'){$('imp').click();return}
+if(a==='noteDirAdd'){noteDirAdd();return}
+if(a==='noteDirDel'){noteDirDel(b.dataset.v);return}
+if(a==='noteDirOpen'){const d=extDirs().find(x=>x.id===b.dataset.v);if(d)TAURI.invoke('ext_open',{dir:d.path}).catch(e=>toast(String(e)));return}
 if(a==='dirPick'){TAURI.invoke('pick_folder').then(d=>{if(d){pendDir=d;render()}}).catch(e=>toast('Could not open the folder picker: '+e));return}
 if(a==='dirGo'){switchFolder(b.dataset.copy==='1');return}
 if(a==='dirCancel'){pendDir=null;render();return}
@@ -4450,11 +5727,12 @@ if(a==='navEditDone'){navEditSet(false);return}
 if(a==='nav'&&navEdit&&b.closest('#nav'))return;
 if(a==='nav'){wlFrom=null;mSheet=null;if(b.dataset.v==='settings')SETG=null;// The sidebar starts a fresh trail: back buttons then step within the section (a list goes back to Tasks), never to the section you left.
 if(b.closest('nav,#mtabs,#msheet')){NAVH=[];navSkip=true}
-if(b.dataset.v==='tasks'&&view==='tasks'){curList=null;edL=false}view=b.dataset.v;edT=null;addSubT=null;window.scrollTo(0,0)}
+if(b.dataset.v===view)secHome(view);view=b.dataset.v;edT=null;addSubT=null;window.scrollTo(0,0)}
 else if(a==='mirPick'){TAURI.invoke('pick_folder',{title:'Choose a backup folder'}).then(d=>{if(!d)return;if(d===BOOT.dir){toast('Pick a different folder from the one Prodify uses');return}CFG.mirDir=d;saveCfg();mirReset();render();toast('Backup folder set · copying your data')}).catch(e=>toast('Could not open the folder picker: '+e));return}
 else if(a==='mirNow'){mirReset();toast('Copying to the backup folder…');return}
 else if(a==='mirOff'){CFG.mirDir='';saveCfg();clearTimeout(mirTimer);mirErr='';toast('Backup folder turned off · its files are left as they are')}
 else if(a==='shEdit')shEdit=!shEdit;
+else if(a==='shGo'){shGo(b.dataset.v);return}
 else if(a==='shPick'){const id=b.dataset.v,pk=shPicks();CFG.homeShort=pk.includes(id)?pk.filter(x=>x!==id):[...pk,id];saveCfg()}
 else if(a==='mMore')mSheet=mSheet?null:'more';
 else if(a==='mEditOpen')mSheet='edit';
@@ -4473,7 +5751,54 @@ else if(a==='ask')ansQ=k;
 else if(a==='saveQ'){const t=v(b.dataset.t);if(!t)return;addEntry(TD(),k,t);ansQ=null;toast('Saved to Questions');if(k===curQ){$(b.dataset.t).value='';curQ=null;save();newQ();return}}
 else if(a==='jtab')jtab=b.dataset.val;
 else if(a==='jer')jer=+b.dataset.val;
-else if(a==='stTab'){stTab=b.dataset.val;stQ='';stPrev=null;stRen=null}
+else if(a==='stTab'){const v=b.dataset.val,same=stTab===v;stTab=v;stQ='';stPrev=null;stRen=null;
+ // a tab always opens on its home: no article, book or details left open (and again on the tab you're on: no search either)
+ if(v==='wiki'){WP.read=null;WP.from='';if(same){WP.q='';WP.sq='';WP.sres=null;WP.serr=''}}
+ if(v==='books'){FB.read=null;FB.det=null;FB.dl=null;if(same){FB.q='';FB.sq='';FB.sres=null;FB.serr=''}}
+ window.scrollTo(0,0)}
+else if(a==='wkSignIn'){wikiSignIn();return}
+else if(a==='wkCancel'){WP.signing=false}
+else if(a==='wkToken'){const t=(($('wktok')||{}).value||'').trim();if(!t){toast('Paste the access token first');return}CFG.wikiToken=t;delete CFG.wikiRefresh;delete CFG.wikiExp;saveCfg();WP.lists=null;WP.err='';render();return}
+else if(a==='wkOut'){wikiOut();return}
+else if(a==='wkRefresh'){WP.ent={};WP.wl=null;wikiLoad();return}
+else if(a==='wkList'){const v=b.dataset.val;WP.list=v==='watch'?'watch':+v;WP.q='';render();(async()=>{try{if(WP.list==='watch')await wikiWatch();else await wikiEntries(WP.list)}catch(e){WP.err=String(e&&e.message||e)}wkRR()})();return}
+else if(a==='wkOpen'){openLink(b.dataset.val);return}
+else if(a==='wkAdd'){wkAddDo();return}
+else if(a==='wkDel'){wkDelDo(b.dataset.val);return}
+else if(a==='wkLater'){wkLaterDo(b.dataset.val);return}
+else if(a==='wkRead'||a==='wkSaveC'){const [p,...t]=b.dataset.val.split('|'),e=Object.values(WP.ent).flat().find(x=>x.project===p&&x.title===t.join('|'))||{project:p,title:t.join('|')};if(a==='wkRead'){WP.from=view==='files'&&stTab==='all'?'all':'';stTab='wiki';wikiRead(e)}else wikiSaveDo(e);return}
+else if(a==='wkSaveR'){const e=WP.read&&WP.read.e;wikiSaveDo(e).then(k=>{if(k&&WP.read&&WP.read.e===e){WP.read.text=readNote(FS[k]).body;WP.read.k=k;wkRR()}});return}
+else if(a==='wkBack'){WP.read=null;if(WP.from){stTab=WP.from;WP.from=''}}
+else if(a==='wkNote'){const k=b.dataset.val;if(FS[k]){WP.read=null;view='notes';nmode='notes';edN=k;ND=null;nViewK=k;nView=true;window.scrollTo(0,0)}}
+else if(a==='wkSaveAll'){wikiSaveAll();return}
+else if(a==='wkStopAll'){WP.bulk=null;return}
+else if(a==='wkMore'){wpfOff++}
+else if(a==='bkSearch'){bkSearch(FB.q||($('bks')||{}).value);return}
+else if(a==='bkSClear'){FB.q='';FB.sq='';FB.sres=null;FB.serr=''}
+else if(a==='bkBack'){if(FB.read)FB.read=null;else FB.det=null}
+else if(a==='bkOpen'){const v=b.dataset.val,x=v.startsWith('lib|')?bkFromLib(v.slice(4)):(FB.sres||[]).find(y=>bkKey(y)===v);if(x)bkShow(x);return}
+else if(a==='bkAdd'){if(FB.det)bkAdd(FB.det.b);return}
+else if(a==='bkReadD'){if(FB.det)bkRead(FB.det.b);return}
+else if(a==='bkDlOpen'){FB.dl=b.dataset.val||null}
+else if(a==='bkDl'){bkDownload(b.dataset.val,b.dataset.fmt);return}
+else if(a==='bkDel'){bkDel(b.dataset.val);return}
+else if(a==='shUI'){SHUI=SHUI===b.dataset.val?null:b.dataset.val;if(SHUI)shareSync()}
+else if(a==='shStart'){shareStart(b.dataset.val);return}
+else if(a==='shInvite'){shareInvite(b.dataset.val);return}
+else if(a==='shPermNew'){b.parentElement.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));return}
+else if(a==='shPerm'||a==='shRemove'){const sh=shOf(curList);if(!sh)return;if(a==='shRemove'){askConfirm({title:'Remove this person?',text:'The list leaves their Tasks (they keep a copy of it as it is now).',ok:'Remove'}).then(ok=>{if(ok)shareCall(`/shares/${sh.id}/member`,{userId:b.dataset.u,remove:true},'Removed from the list')});return}shareCall(`/shares/${sh.id}/member`,{userId:b.dataset.u,perm:b.dataset.val});return}
+else if(a==='shStop'){const sh=shOf(b.dataset.val);if(!sh)return;askConfirm({title:'Stop sharing this list?',text:'It leaves everyone else’s Tasks (they keep a copy as it is now). It stays in yours.',ok:'Stop sharing'}).then(ok=>{if(ok){SHUI=null;shareCall(`/shares/${sh.id}`,undefined,'This list isn’t shared anymore')}});return}
+else if(a==='shLeave'){const sh=shOf(b.dataset.val);if(!sh)return;askConfirm({title:'Leave this list?',text:'You keep a copy of it as it is now; it stops updating.',ok:'Leave'}).then(ok=>{if(ok){SHUI=null;shareCall(`/shares/${sh.id}/leave`,{},'You left the list')}});return}
+else if(a==='shAccept'){shareCall(`/shares/${b.dataset.val}/accept`,{},'Added to your lists');return}
+else if(a==='shDecline'){shareCall(`/shares/${b.dataset.val}/decline`,{},'Invitation declined');return}
+else if(a==='hwsGo'){homeWikiSearch(($('hwks')||{}).value);return}
+else if(a==='hwsClear'){HWS={q:'',res:null,busy:false,err:''}}
+else if(a==='hwsAll'){view='files';stTab='wiki';WP.read=null;wikiSearch(HWS.q);return}
+else if(a==='wkAutoT'){CFG.wikiAutoNote=!CFG.wikiAutoNote;saveCfg();render();if(CFG.wikiAutoNote)wikiAutoNotes();return}
+else if(a==='wkSearch'){wikiSearch(WP.q);return}
+else if(a==='wkSClear'){WP.q='';WP.sq='';WP.sres=null;WP.serr=''}
+else if(a==='wkAddR'){wkAddResult(b.dataset.val);return}
+else if(a==='wkHome'){const [p,...t]=b.dataset.val.split('|'),e={project:p,title:t.join('|')};if(!wkApp()){openLink(wkUrl(e));return}view='files';stTab='wiki';wikiRead(e);return}
 else if(a==='stFavF'){stFavF=!stFavF}
 else if(a==='rlDone'){const l=stRead('links'),x=l.find(y=>y.url===b.dataset.val);if(x){x.later=false;stWrite('links',l);toast('Marked as read')}}
 else if(a==='stFolderSet'){const v2=b.dataset.val;stFolder=v2===''?null:v2}
@@ -4542,6 +5867,14 @@ else if(a==='medFsPause'){MT.run?medPause():medStartT();return}
 else if(a==='medFsEnd'){medDone(false);return}
 else if(a==='medFsMin'){MEDFS=false;medFsShow();render();return}
 else if(a==='recapNav'){const t=TD(),cur=recapD&&recapD<=t?recapD:t,n=dAdd(cur,+b.dataset.val);recapD=n>t?t:n}
+else if((a==='thNew'||a==='thEdit'||a==='thImport')&&!themesOk()){thLock=true;THD=null;pendingFocus='#lickey'}
+else if(a==='licLater'){thLock=false}
+else if(a==='licBuy'){cloudBuy('themes');return}
+else if(a==='licSet'){const k=v('lickey');licCheck(k).then(x=>{if(!x||x.p!=='themes'){toast('That license key isn’t valid');return}CFG.license=k.trim();LIC=x;saveCfg();thLock=false;render();toast('Custom themes unlocked. Thank you!')});return}
+else if(a==='licDrop'){delete CFG.license;LIC=null;saveCfg();toast('License removed from this device')}
+else if(a==='planPer'){planPer=b.dataset.val}
+else if(a==='planBuy'){cloudBuy(b.dataset.v);return}
+else if(a==='planManage'){cloudJson('POST','/billing/portal',{}).then(r=>{if(r.url)openLink(r.url)}).catch(e=>toast(e.message));return}
 else if(a==='thNew'){const src=CFG.palette;THD={id:Date.now().toString(36),name:'My theme',light:themeColors(src,0),dark:themeColors(src,1)};thSide=document.documentElement.dataset.theme==='light'?'light':'dark'}
 else if(a==='thEdit'){const t=(CFG.customThemes||[]).find(x=>'c-'+x.id===CFG.palette);if(t)THD=JSON.parse(JSON.stringify(t))}
 else if(a==='thSide'){thSync();thSide=b.dataset.val}
@@ -4568,8 +5901,9 @@ else if(a==='bkRestore'){const n=b.dataset.val;if(armed!=='bk:'+n){armed='bk:'+n
 else if(a==='kbOpen'){KSH=true;kbShow();return}
 else if(a==='kbClose'){KSH=false;kbShow();return}
 else if(a==='cloudUrlSave'){const u=v('cloudurl').replace(/\/+$/,'');if(u&&!/^https?:\/\//.test(u)){toast('Use a full address, starting with https://');return}CFG.cloudUrl=u;CFG.cloud={...(CFG.cloud||{}),url:u};saveCfg();toast(u?'Server saved':'Server cleared')}
+else if((a==='cloudStart'||a==='cloudLogin'||a==='cloudVerify'||a==='cloudCreate')&&!CRYPTO_OK){toast(NOCRYPTO);return}
 else if(a==='cloudStart'){const em=v('cloudemail');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast('Type your email');return}CFG.cloud={...(CFG.cloud||{}),url:cloudUrl(),email:em};saveCfg();cloudBusy=true;render();
- cloudJson('POST','/auth/start',{email:em}).then(r=>{CLOUDUI={step:'code',email:em,dev:r.devCode||''};cloudErr='';pendingFocus='#cloudcode'}).catch(e=>{cloudErr=e.message}).finally(()=>{cloudBusy=false;render()});return}
+ cloudJson('POST','/auth/start',{email:em}).then(r=>{CLOUDUI={step:'code',email:em,dev:r.devCode||'',logged:!!r.logged};cloudErr='';pendingFocus='#cloudcode'}).catch(e=>{cloudErr=e.message}).finally(()=>{cloudBusy=false;render()});return}
 else if(a==='cloudCancel'){CLOUDUI=null}
 else if(a==='cloudVerify'){const code=v('cloudcode');cloudBusy=true;render();
  cloudJson('POST','/auth/verify',{email:CLOUDUI.email,code,device:cloudDevice()}).then(r=>cloudGot(CLOUDUI.email,r,'')).catch(e=>{cloudErr=e.message}).finally(()=>{cloudBusy=false;render()});return}
@@ -4591,10 +5925,21 @@ else if(a==='mfaCopyKey'){navigator.clipboard.writeText(MFAUI.secret).then(()=>t
 else if(a==='mfaDone'){MFAUI=null}
 else if(a==='cloudNow'){cloudSync().then(ch=>{if(!cloudErr)toast(ch?'Synced · changes from your other devices are in':'Synced')});render();return}
 else if(a==='cloudPw'){accViaRec=false;ACCUI='pw';render();setTimeout(()=>{const i=$('accpw0');if(i){i.closest('.accpanel').scrollIntoView({block:'center',behavior:'smooth'});i.focus({preventScroll:true})}},30);return}
-else if(a==='cloudOut'){askConfirm({title:'Sign out of Prodify Cloud?',text:'This device stops syncing. Your data stays here and in the cloud, and you can sign in again at any time.',ok:'Sign out'}).then(ok=>{if(!ok)return;cloudSignOut().then(()=>{toast('Signed out of Prodify Cloud');render()})});return}
+else if(a==='cloudDelGo'){const m=cloudMe(),pw=v('accpw0');if(m.pw&&!pw){toast('Type your password');return}
+ askConfirm({title:'Delete your cloud account?',text:'Everything in Prodify Cloud is deleted and every device is signed out. This can’t be undone.',ok:'Delete account'}).then(async ok=>{if(!ok)return;
+  cloudBusy=true;render();try{const em=CFG.cloud.email;await cloudJson('POST','/account/delete',m.pw?{pw:await cloudPwV(pw,em)}:{});
+   const url=CFG.cloud&&CFG.cloud.url;CFG.cloud={url};CS=null;store.set('prodify.cloudbase'+USUF,null);cloudErr='';cloudFull=false;MFAUI=null;ACCUI=null;saveCfg();toast('Your Prodify Cloud account is deleted')}
+  catch(e){toast(String(e&&e.message||e))}finally{cloudBusy=false;render()}});return}
+else if(a==='cloudOut'){acctOpen=false;cloudSignOutAll();return}
 else if(a==='cloudJoin'){cloudBusy=true;render();cloudApi('GET','/obj/account').then(async r=>{if(!r.ok){toast('This cloud is empty. Create an account with encryption first, then sync.');return}const t=await r.text(),ac=accParse(t);cloudMismatch={text:t,name:ac&&ac.name};pendingFocus='#cloudpw'}).catch(e=>{cloudErr=e.message}).finally(()=>{cloudBusy=false;render()});return}
 else if(a==='cloudAdopt'){const pw=($('cloudpw')||{}).value||'';cloudBusy=true;render();cloudAdopt(pw).then(async ok=>{if(!ok){toast('Wrong password');return}if(!cloudMe().pw)try{await cloudSetPw(pw)}catch(e){}toast('This device now uses your cloud account · syncing…');setTimeout(()=>cloudSync(),50)}).finally(()=>{cloudBusy=false;render()});return}
-else if(a==='raSync'){raSync(false);render();return}
+else if(a==='raSync'){raSync(false).then(()=>{RAREC=null;if(view==='collections'&&colType==='ra')rerenderKeep()});render();return}
+else if(a==='raF'){raF=b.dataset.val}
+else if(a==='raSort'){raSortK=b.dataset.val}
+else if(a==='raGame'){const k=colKeys().find(x=>/\nra_id:/.test(FS[x])&&colRead(x).raId===b.dataset.val);if(k){view='collections';colSel=k;CD=null;window.scrollTo(0,0)}else return}
+else if(a==='updCheck'){updCheck(true);return}
+else if(a==='updGo'){updInstall();return}
+else if(a==='raConnect'){view='settings';SETG='connections';setQ='';window.scrollTo(0,0)}
 else if(a==='smSync'){smSync(false);render();return}
 else if(a==='gamesSync'){(async()=>{if(raOn())await raSync(false);if(smOn())await smSync(false)})();render();return}
 else if(a==='smTest'){const p=smTest();if(ONB){onbShow();p.then(()=>{if(ONB)onbShow()})}return}
@@ -4604,7 +5949,13 @@ else if(a==='raAchLoad'){raLoadGame(b.dataset.val,true);return}
 else if(a==='storeDb'){storeSwitch('db');return}
 else if(a==='storeMd'){storeSwitch('md');return}
 else if(a==='setGroup'){SETG=b.dataset.v||null;setQ='';window.scrollTo(0,0)}
-else if(a==='userGo'){userSwitch(b.dataset.v);return}
+else if(a==='userGo'){acctOpen=false;userSwitch(b.dataset.v);return}
+else if(a==='acctMenu'){acctOpen=!acctOpen;renderNav();return}
+else if(a==='acctClose'){acctOpen=false;renderNav();return}
+else if(a==='acctSet'){acctOpen=false;view='settings';SETG='account';setQ='';window.scrollTo(0,0)}
+else if(a==='acctAdd'){acctOpen=false;// a space with no account yet signs in to the cloud right here; otherwise the new account gets its own space
+ if(!ACCT&&!cloudOn()){view='settings';SETG='account';setQ='';accKind='cloud';pendingFocus='#cloudemail';window.scrollTo(0,0)}
+ else{let n=1,nm='New account';while(USERS.some(u=>u.name===nm))nm='New account '+(++n);userFresh(nm,'settings-cloud');return}}
 else if(a==='userMoveIn'){userMoveIn();return}
 else if(a==='userFolderRen'){userFolderRen(b.dataset.v);return}
 else if(a==='userRen'){usersInit();const u=USERS.find(x=>x.id===b.dataset.v);if(u){UREN={id:u.id,name:u.name};render();const i=$('urename');if(i){i.focus();i.select()}}return}
@@ -4617,7 +5968,8 @@ else if(a==='userAdd'){const nm=v('uname');if(!nm){toast('Type their name');retu
 else if(a==='userDel'){const u=USERS.find(x=>x.id===b.dataset.v);if(!u)return;askConfirm({title:`Remove ${u.name}?`,text:TAURI?`They’re taken off this list. Their folder and files stay where they are (${u.dir}), so you can add them back later.`:'They’re taken off this list. Their data stays in this browser, so you can add them back later.',ok:'Remove'}).then(ok=>{if(!ok)return;USERS=USERS.filter(x=>x.id!==u.id);userSave();render();toast(`${u.name} removed from this list`)});return}
 else if(a==='set'&&b.dataset.s==='u:ask'){store.set('prodify.ask',b.dataset.val==='on'?'1':'0')}
 else if(a==='lockRec'){lockRec=!lockRec;lockShow();return}
-else if(a==='accFreshSet'){accNameDraft=v('accname')||accNameDraft;accFresh=b.dataset.val==='1';render();return}
+else if(a==='accFreshSet'){accNameDraft=v('accname')||accNameDraft;accFresh=+b.dataset.val||0;render();return}
+else if(a==='ownWipe'){ownWipe().then(ok=>{if(!ok)return;accFresh=0;if(ONB){onbA().fresh=0;onbShow()}else render();setTimeout(()=>{const i=$(ONB?'onbemail':'cloudemail');if(i)i.focus()},100)});return}
 else if(a==='accFreshGo'){const nm=v('accname');if(!nm){toast('Type your name');return}const k=accKind;accFresh=false;accNameDraft='';ACCUI=null;accKind=null;userFresh(nm,k==='cloud'?'settings-cloud':'settings');return}
 else if(a==='accKind'){accKind=accKind===b.dataset.val?null:b.dataset.val;accFresh=false;accNameDraft=accNameDraft||CFG.name||'';CLOUDUI=null;cloudErr='';pendingFocus=accKind==='cloud'?'#cloudemail':accKind==='local'?'#accname':null}
 else if(a==='accUi'){if(b.dataset.v==='create'){accFresh=false;accNameDraft=CFG.name||''}ACCUI=ACCUI===b.dataset.v?null:b.dataset.v;pendingFocus=ACCUI==='cloud'?'#cloudemail':ACCUI==='pw'&&accViaRec?'#accpw':'#accpw0';CLOUDUI=null;cloudErr=''}
@@ -4625,9 +5977,13 @@ else if(a==='accCancel'){ACCUI=null;accViaRec=false}
 else if(a==='accEncTog'){accEncOn=!accEncOn;const sw=b;sw.classList.toggle('on',accEncOn);sw.setAttribute('aria-checked',accEncOn);return}
 else if(a==='accCopyRk'){navigator.clipboard.writeText(ACCRK).then(()=>toast('Recovery key copied'),()=>toast('Couldn’t copy it. Select it and copy it by hand.'));return}
 else if(a==='accRkDone'){ACCRK='';ACCUI=null}
+else if(a==='accPwTog'){accNameDraft=v('accname')||accNameDraft;accPwOn=!accPwOn;render();if(accPwOn)pendingFocus='#accpw';return}
+else if(a==='accAddPw'){accKind='local';accPwOn=true;accNameDraft=CFG.name||'';pendingFocus='#accpw'}
+else if(a==='accLocalDel'){askConfirm({title:'Remove the account?',text:'Your notes and files stay as they are; only the account name goes.',ok:'Remove'}).then(ok=>{if(!ok)return;delete CFG.localAcct;CFG.name='';if(ME){ME.name='';userSave()}saveCfg();render()});return}
 else if(a==='accCreate'){const nm=v('accname'),p1=($('accpw')||{}).value||'',p2=($('accpw2')||{}).value||'';
- if(!nm){toast('Type your name');return}if(p1.length<8){toast('Use at least 8 characters for the password');return}if(p1!==p2){toast('The passwords don’t match');return}
- accBusy=true;render();accCreate(nm,p1,accEncOn).then(rk=>{ACCRK=rk;ACCUI='recovery';accKind=null;toast(accEncOn?'Account created · your data is encrypted':'Account created')}).catch(e=>toast('Could not create the account: '+(e&&e.message||e))).finally(()=>{accBusy=false;render()});return}
+ if(!nm){toast('Type your name');return}
+ if(!accPwOn){CFG.name=nm;CFG.localAcct=true;saveCfg();if(ME){ME.name=nm;userSave()}accKind=null;accNameDraft='';toast('Local account created');render();return}if(p1.length<8){toast('Use at least 8 characters for the password');return}if(p1!==p2){toast('The passwords don’t match');return}
+ accBusy=true;render();accCreate(nm,p1,accEncOn).then(rk=>{delete CFG.localAcct;saveCfg();ACCRK=rk;accPwOn=false;ACCUI='recovery';accKind=null;toast(accEncOn?'Account created · your data is encrypted':'Account created')}).catch(e=>toast('Could not create the account: '+(e&&e.message||e))).finally(()=>{accBusy=false;render()});return}
 else if(['accEncGo','accRkGo','accDelGo','accPwGo','accAskGo'].includes(a)){const pw=($('accpw0')||{}).value||'',p1=($('accpw')||{}).value||'',p2=($('accpw2')||{}).value||'';
  if(a==='accPwGo'){if(p1.length<8){toast('Use at least 8 characters for the password');return}if(p1!==p2){toast('The passwords don’t match');return}}
  accBusy=true;render();(async()=>{if(!(a==='accPwGo'&&accViaRec)&&!await accKey(pw,false)){toast('Wrong password');return}
@@ -4650,11 +6006,12 @@ else if(a==='lockIdle'){if(CFG.lock){CFG.lock.idle=+b.dataset.val;saveCfg()}}
 else if(a==='lockNow'){PWLOCK=true;lockShow();return}
 else if(a==='bioUnlock'){bioUnlock();return}
 else if(a==='bioT'){if(bioOn()){bioOff();toast(`${bioName()[0].toUpperCase()+bioName().slice(1)} unlock is off`);render()}else bioEnable().then(()=>render());return}
-else if(a==='onbFreshSet'){onbAccSync();onbA().fresh=b.dataset.val==='1';onbShow();return}
+else if(a==='onbStore'){onbAccSync();ONB.store=b.dataset.val;onbShow();return}
+else if(a==='onbFreshSet'){onbAccSync();onbA().fresh=+b.dataset.val||0;onbShow();return}
 else if(a==='onbFreshGo'){onbSave();CFG.onboarded=true;saveCfg();ONB=null;onbShow();userFresh(CFG.name||'New user',onbA().mode==='cloud'?'onb-cloud':'onb');return}
 else if(a==='onbConn'){ONB.cx=ONB.cx===b.dataset.val?'':b.dataset.val;onbShow();return}
 else if(a==='onbAiT'){CFG.aiUse=!aiOn();saveCfg();onbShow();return}
-else if(a==='onbAcc'){onbAccSync();const A=onbA();A.mode=b.dataset.val;A.err='';onbShow();return}
+else if(a==='onbAcc'){onbAccSync();const A=onbA();A.mode=b.dataset.val;A.err='';if(A.mode==='local'&&A.fresh===2)A.fresh=0;onbShow();return}
 else if(a==='onbPwT'){onbAccSync();const A=onbA();A.pw=!A.pw;onbShow();if(A.pw)setTimeout(()=>{const i=$('onbpw');if(i)i.focus()});return}
 else if(a==='onbEncT'){onbAccSync();onbA().enc=!onbA().enc;onbShow();return}
 else if(['onbAccNext','onbCloudStart','onbCloudVerify','onbCloudJoin','onbCloudCreate','onbCloudBack','onbRkDone','onbCloudLogin','onbCloudMfa','onbCloudLink'].includes(a)){onbAccSync();onbSave();const A=onbA(),nm=CFG.name||'Me';
@@ -4662,9 +6019,9 @@ else if(['onbAccNext','onbCloudStart','onbCloudVerify','onbCloudJoin','onbCloudC
  const run=f=>{A.busy=true;A.err='';onbShow();f().catch(e=>{A.err=String(e&&e.message||e)}).finally(()=>{A.busy=false;onbShow()})};
  if(a==='onbRkDone'){ACCRK='';A.step=A.mode==='cloud'?'ready':null;if(A.mode==='cloud'){cloudSoon(200);onbShow()}else{ONB.i++;onbShow()}return}
  if(a==='onbCloudBack'){A.step=null;A.code='';A.mfa='';A.lpw='';onbShow();return}
- if(a==='onbAccNext'){if(!A.pw){ONB.i++;onbShow();return}if(!pwOk()){onbShow();return}run(async()=>{ACCRK=await accCreate(nm,A.p1,A.enc);A.p1=A.p2='';A.step='rk'});return}
+ if(a==='onbAccNext'){if(!A.pw){if((CFG.name||'').trim()){CFG.localAcct=true;saveCfg()}ONB.i++;onbShow();return}if(!pwOk()){onbShow();return}run(async()=>{ACCRK=await accCreate(nm,A.p1,A.enc);A.p1=A.p2='';A.step='rk'});return}
  if(a==='onbCloudStart'){if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(A.email)){A.err='Type your email';onbShow();return}
-  run(async()=>{CFG.cloud={...(CFG.cloud||{}),url:cloudUrl(),email:A.email};saveCfg();const r=await cloudJson('POST','/auth/start',{email:A.email});A.dev=r.devCode||'';A.step='code';setTimeout(()=>{const i=$('onbcode');if(i)i.focus()})});return}
+  run(async()=>{CFG.cloud={...(CFG.cloud||{}),url:cloudUrl(),email:A.email};saveCfg();const r=await cloudJson('POST','/auth/start',{email:A.email});A.dev=r.devCode||'';A.logged=!!r.logged;A.step='code';setTimeout(()=>{const i=$('onbcode');if(i)i.focus()})});return}
  // signed in (or waiting for the authenticator code): the cloud's account file decides the next step
  const got=async(r,pw)=>{if(r.mfa){A.ticket=r.mfa;A.lpw=pw;A.mfa='';A.step='mfa';setTimeout(()=>{const i=$('onbmfa');if(i)i.focus()});return}
   cloudKeep(A.email,r);A.lpw='';A.p1=A.p2='';const n=await cloudAfterIn(pw);A.step=n;if(n==='ready')cloudSoon(100)};
@@ -4679,7 +6036,7 @@ else if(['onbAccNext','onbCloudStart','onbCloudVerify','onbCloudJoin','onbCloudC
 else if(a==='onbNext'){onbSave();ONB.i++;onbShow();return}
 else if(a==='onbGo'){onbSave();ONB.i=+b.dataset.val;onbShow();return}
 else if(a==='onbPick'){const id=b.dataset.id,on=b.dataset.val==='on',cur=CFG.tabOff||[];CFG.tabOff=on?cur.filter(x=>x!==id):[...new Set([...cur,id])];saveCfg();ONB.i++;apply();render();onbShow();return}
-else if(a==='onbDone'){onbSave();CFG.onboarded=true;saveCfg();ONB=null;onbShow();view='today';render();window.scrollTo(0,0);return}
+else if(a==='onbDone'){onbSave();const st=ONB&&ONB.store;CFG.onboarded=true;saveCfg();ONB=null;if(CFG.folderName&&!(TAURI&&st&&(st==='db')!==STORE_DB)){folderAfterSetup();}if(TAURI&&st&&(st==='db')!==STORE_DB)setTimeout(()=>storeSwitch(st,true),300);onbShow();view='today';render();window.scrollTo(0,0);return}
 else if(a==='onbStart'){ONB={i:0};onbShow();return}
 else if(a==='aiMenu'){aiMenu=!aiMenu}
 else if(a==='aiNote'){aiNote(b.dataset.val);return}
@@ -4740,7 +6097,7 @@ else if(a==='jeSave'){const kk=b.dataset.k;if(FS[kk]){const nn=readNote(FS[kk]),
 else if(a==='jeOpen'){view='notes';nmode='notes';edN=b.dataset.k;ND=null;nViewK=undefined;window.scrollTo(0,0)}
 else if(a==='olink'){openLink(b.dataset.v);return}
 else if(a==='sclr'){const f=b.dataset.for;if(f==='colq')colQ='';else if(f==='q')q='';else if(f==='qsearch')qs='';else if(f==='jq')jq='';else if(f==='stq')stQ='';else if(f==='ipq')ipQ='';else if(f==='hq'){hq='';if(HQP&&!HQP.files)HQP=null}render();const el=$(f);if(el)el.focus();return}
-else if(a==='tcNew'){ccEd=null;tcEd={id:null,title:'',list:(userLists()[0]||{}).id||'all',when:'any',done:false,add:true,sort:'due',limit:'6'};homeEdit=true;view='today';window.scrollTo(0,0);setTimeout(()=>{const i=$('tcTitle');if(i)i.focus()})}
+else if(a==='tcNew'){ccEd=null;mcEd=null;tcEd={id:null,title:'',list:(userLists()[0]||{}).id||'all',when:'any',done:false,add:true,sort:'due',limit:'6'};homeEdit=true;view='today';window.scrollTo(0,0);setTimeout(()=>{const i=$('tcTitle');if(i)i.focus()})}
 else if(a==='tcEdit'){const c=(CFG.taskCards||[]).find(x=>x.id===b.dataset.id);if(c){ccEd=null;tcEd={...c,limit:String(c.limit||6)};window.scrollTo(0,0)}}
 else if(a==='tcSet'){const f=b.dataset.f,t=$('tcTitle');if(tcEd){if(t)tcEd.title=t.value;tcEd[f]=f==='done'||f==='add'?!!b.dataset.val:b.dataset.val}}
 else if(a==='tcCancel'){tcEd=null}
@@ -4750,7 +6107,25 @@ else if(a==='tcDel'){if(!tcEd||!tcEd.id)return;if(armed!=='tc:'+tcEd.id){armed='
 else if(a==='tcView'){const c=(CFG.taskCards||[]).find(x=>x.id===b.dataset.id);if(c){view='tasks';curList=c.list||'all';edL=false;fromHome=true;window.scrollTo(0,0)}}
 else if(a==='tcAdd'){const c=(CFG.taskCards||[]).find(x=>x.id===b.dataset.id),i=document.querySelector(`[data-tca="${CSS.escape(b.dataset.id)}"]`),tt=i&&i.value.trim();if(!c||!tt)return;
  {const n=nlTask(tt);putTasks(tasks().concat([{done:false,title:n.title,due:n.due||(c.list==='today'||c.when==='today'?TD():''),rem:n.rem,proj:n.proj,list:n.list||(SMART.includes(c.list)?'':c.list),rep:n.rep,pri:n.pri,added:TD()}]))}pendingFocus=`[data-tca="${CSS.escape(c.id)}"]`}
-else if(a==='ccNew'){tcEd=null;ccEd={id:null,title:'',type:'all',status:'',fav:false,sort:'added',limit:'8'};homeEdit=true;view='today';setTimeout(()=>{const i=$('ccTitle');if(i)i.focus()})}
+// a cover on a Home music card: opens it in Music
+else if(a==='muOpenIt'){const d=b.dataset,nv=d.src==='nv';view='music';MU.tab=nv?'nav':'local';MU.q='';MU.album=null;MU.artist=null;Object.assign(MU.nv,{album:null,artist:null,pl:null,res:null,sq:''});window.scrollTo(0,0);
+ if(d.kind==='liked'){MU.tab=nvOn()?'nav':'local';MU.nav='likedSongs'}
+ else if(d.kind==='playlist'){MU.nav='playlists';if(nv){render();nvPlaylist(d.val);return}}
+ else if(d.kind==='album'){MU.nav='albums';if(nv){render();nvAlbum(d.val);return}MU.album=d.val}
+ else if(d.kind==='artist'){MU.nav='artists';if(nv){render();nvArtist(d.val);return}MU.artist=d.val}}
+else if(a==='mxNew'){tcEd=null;ccEd=null;mcEd={id:null,title:'',kind:'artists'};homeEdit=true;view='today';window.scrollTo(0,0);setTimeout(()=>{const i=$('mcTitle');if(i)i.focus()})}
+else if(a==='mcEdit'){const c=(CFG.muCards||[]).find(x=>x.id===b.dataset.id);if(c){tcEd=null;ccEd=null;mcEd={...c};window.scrollTo(0,0)}}
+else if(a==='mxSet'){const t=$('mcTitle');if(mcEd){if(t)mcEd.title=t.value;mcEd.kind=b.dataset.val}}
+else if(a==='mxCancel'){mcEd=null}
+else if(a==='mxSave'){const t=$('mcTitle');if(mcEd){const c={id:mcEd.id||Date.now().toString(36),title:(t?t.value:mcEd.title||'').trim(),kind:mcEd.kind||'artists',items:mcEd.kind==='favs'?(mcEd.items||[]):[]};
+ const l=(CFG.muCards||[]).filter(x=>x.id!==c.id),i=(CFG.muCards||[]).findIndex(x=>x.id===c.id);if(i>=0)l.splice(i,0,c);else{l.push(c);hpHideNew('mc:'+c.id)}CFG.muCards=l;CFG.homeOff=(CFG.homeOff||[]).filter(x=>x!=='mc:'+c.id);CFG.boardOff=(CFG.boardOff||[]).filter(x=>x!=='mc:'+c.id);saveCfg();mcEd=null;if(c.kind==='favs'&&!c.items.length){MCPICK=c.id;MCPKIND='artist';MCPQ=''}toast('Card saved')}}
+else if(a==='mxDel'){if(!mcEd||!mcEd.id)return;if(armed!=='mc:'+mcEd.id){armed='mc:'+mcEd.id;render();return}const id=mcEd.id;CFG.muCards=(CFG.muCards||[]).filter(x=>x.id!==id);CFG.homeOrder=(CFG.homeOrder||[]).filter(x=>x!=='mc:'+id);CFG.homeOff=(CFG.homeOff||[]).filter(x=>x!=='mc:'+id);saveCfg();mcEd=null;armed=null;toast('Card deleted')}
+else if(a==='mxDice'){delete MCR[b.dataset.id];muCardPaint('mc:'+b.dataset.id);return}
+else if(a==='mxPlay'){const it=(MCROWS[b.dataset.id]||[])[+b.dataset.i];if(it)muSugPlay(it,!!b.dataset.shuf);return}
+else if(a==='mxPick'){const id=b.dataset.id;MCPICK=MCPICK===id?null:id;MCPQ='';muCardPaint('mc:'+id);return}
+else if(a==='mxPickKind'){MCPKIND=b.dataset.val;MCPQ='';muCardPaint('mc:'+b.dataset.id);setTimeout(()=>{const i=$('mcpkq');if(i)i.focus()},30);return}
+else if(a==='mxPickT'){const c=(CFG.muCards||[]).find(x=>x.id===b.dataset.id),it=MCPROWS[+b.dataset.i];if(c&&it)mcPickT(c,it);return}
+else if(a==='ccNew'){mcEd=null;tcEd=null;ccEd={id:null,title:'',type:'all',status:'',fav:false,sort:'added',limit:'8'};homeEdit=true;view='today';setTimeout(()=>{const i=$('ccTitle');if(i)i.focus()})}
 else if(a==='ccEdit'){const c=(CFG.colCards||[]).find(x=>x.id===b.dataset.id);if(c){tcEd=null;ccEd={...c,limit:String(c.limit||8)};window.scrollTo(0,0)}}
 else if(a==='ccSet'){const f=b.dataset.f,t=$('ccTitle');if(t&&ccEd)ccEd.title=t.value;if(ccEd){ccEd[f]=f==='fav'?!!b.dataset.val:b.dataset.val;if(f==='type')ccEd.status=ccEd.status}}
 else if(a==='ccCancel'){ccEd=null}
@@ -4776,11 +6151,17 @@ else if(a==='kColAdd'){kColAdd(kKeyOf(b));return}
 else if(a==='kColMenu'){const r=b.getBoundingClientRect();openCtx('kc:'+kKeyOf(b)+'|'+b.dataset.val,r.left,r.bottom+4);return}
 else if(a==='delT'){if(CFG.confirmTask&&armed!=='task:'+i)armed='task:'+i;else{const ts=tasks();ts.splice(i,1);putTasks(ts);armed=null}}
 else if(a==='set'&&!ONB&&b.dataset.s==='homeLayout'){homeLayoutSet(b.dataset.val);return}
+// a Music page turned off stops what it was playing
+else if(a==='set'&&['muRadio','muLocal','muNav'].includes(b.dataset.s)&&b.dataset.val==='off'){CFG[b.dataset.s]=false;saveCfg();if(b.dataset.s==='muRadio'&&SND.on)sndPlay(false);const t=muCur();if(t&&(b.dataset.s==='muNav'&&t.src==='nv'||b.dataset.s==='muLocal'&&t.src!=='nv'))muClose();render();return}
+else if(a==='set'&&b.dataset.s==='muCoverTint'){CFG.muCoverTint=b.dataset.val==='on';saveCfg();render();return}
+else if(a==='set'&&!ONB&&b.dataset.s==='homeShared'){CFG.homeShared=b.dataset.val==='on';saveCfg();render();if(CFG.homeShared)homeShareOn();return}
+else if(a==='set'&&!ONB&&b.dataset.s==='homeViews'){const v=b.dataset.val;CFG.homeViews=v;saveCfg();if(v!=='both'&&(v==='board')!==(CFG.homeLayout==='board'))homeLayoutSet(v);else render();return}
 else if(a==='set'&&ONB){const s2=b.dataset.s;let val=b.dataset.val;if(s2==='week'||s2==='size')val=+val;CFG[s2]=val;saveCfg();apply();render();onbShow();return}
 else if(a==='set'&&b.dataset.s.startsWith('mir:')){const id=b.dataset.s.slice(4),cur=MIRC.map(x=>x[0]).filter(mirOn);CFG.mirWhat=b.dataset.val==='on'?[...new Set([...cur,id])]:cur.filter(x=>x!==id);saveCfg();mirReset()}
 else if(a==='set'){const s=b.dataset.s;let val=b.dataset.val;if(s==='week'||s==='size'||(s==='homeCols'&&val!=='auto')||s==='healthCols'||s==='zoom'||s==='navCols')val=+val;if(typeof DEF[s]==='boolean')val=val==='on';CFG[s]=val;saveCfg();apply()}
 else if(a==='resetCfg'){CFG={...DEF};saveCfg();apply()}
-else if(a==='wipe'){if(armed==='wipe'){FS={};edN=edJ=curQ=null;try{localStorage.removeItem('daybook.v1')}catch(e){}armed=null;toast('All data erased')}else armed='wipe'}
+else if(a==='wipe'){if(armed==='wipe'){wipeData();armed=null;toast('All data erased')}else armed='wipe'}
+else if(a==='wipeAll'){wipeAll();return}
 else if(a==='delQ'){const key='q:'+nq(k);if(armed===key||!CFG.confirmQuestion){deleteQ(k);armed=null}else armed=key}
 else if(a==='askGo'){ansQ=k;view='journal';jtab='questions';window.scrollTo(0,0)}
 else if(a==='hOpen'){hday=b.dataset.d;view='habits';window.scrollTo(0,0)}
@@ -4905,15 +6286,60 @@ else if(a==='evNew'){EV={i:null,date:b.dataset.d||sel,title:'',start:'',end:'',a
 else if(a==='evEdit'){if(i<0){bdOpen=true;window.scrollTo(0,0);return render()}const e=events()[i];if(e){EV={i:e.i,date:e.date,title:e.title,start:e.start,end:e.end,allDay:!e.start,rep:e.rep||'',every:e.every||1,days:(e.days||[]).slice()};sel=e.date;pendingFocus='#evt'}}
 else if(a==='hcColor'){const r=b.getBoundingClientRect(),id=b.dataset.id;setTimeout(()=>openCtx('hc:'+id,r.left,r.bottom+6),0);return}
 else if(a==='sndToggle'){sndPlay(!SND.on);if(view==='music')render();return}
+else if(a==='muTab'){MU.tab=b.dataset.val;MU.album=null;MU.artist=null;CFG.muTab=MU.tab;saveCfg();window.scrollTo(0,0)}
+else if(a==='muAddDir'){muAddDir();return}
+else if(a==='muDelDir'){muDelDir(b.dataset.val);return}
+else if(a==='muRescan'){MU.tracks=null;muScan();return}
+else if(a==='muAlbum'){MU.album=b.dataset.val||null;window.scrollTo(0,0)}
+else if(a==='muPlay'){const i=+b.dataset.i;if(MUROWS[i])muPlayList(MUROWS,i);rerenderKeep();return}
+else if(a==='muToggle'){muToggle();return}
+else if(a==='muSP'){MU.sp=b.dataset.val}
+else if(a==='muStatPlay'){muStatPlay(MUSTROWS[+b.dataset.i]);return}
+else if(a==='muShufT'){muShufT();return}
+else if(a==='muMute'){CFG.muMute=!CFG.muMute;if(!CFG.muMute&&muVolV()===0)CFG.muVol=.5;muVolPaint();sndSave();return}
+else if(a==='muQT'){MU.qOpen=!MU.qOpen;muQRepaint();return}
+else if(a==='muQGo'){muQGo(+b.dataset.i);return}
+else if(a==='muQDel'){muQDel(+b.dataset.i);return}
+else if(a==='muNext'){muNext();return}
+else if(a==='muPrev'){muPrev();return}
+else if(a==='muClose'){muClose();return}
+else if(a==='muSClear'){if(MU.tab==='nav'){MU.nv.res=null;MU.nv.sq=''}else MU.q=''}
+else if(a==='nvConnect'){nvConnect();return}
+else if(a==='nvOut'){nvOut();return}
+else if(a==='nvAlbum'){if(b.dataset.val)nvAlbum(b.dataset.val);else{MU.nv.album=null;render()}return}
+else if(a==='nvKind'){MU.nv.kind=b.dataset.val;MU.nv.albums=null;MU.nav='albums';MU.nv.album=null;MU.nv.res=null;nvLoad();return}
+else if(a==='muNav'){MU.nav=b.dataset.val;MU.album=null;MU.artist=null;MU.q='';Object.assign(MU.nv,{album:null,artist:null,pl:null,res:null,sq:''});if(nvOn()&&MU.nav.startsWith('liked'))nvStarLoad(!!MU.nv.starred);if(nvOn()&&MU.nav==='playlists'&&MU.nv.lists)nvLists(true);window.scrollTo(0,0)}
+else if(a==='muArtist'){MU.artist=b.dataset.val||null;MU.album=null;window.scrollTo(0,0)}
+else if(a==='nvArtist'){if(b.dataset.val)nvArtist(b.dataset.val);else{MU.nv.artist=null;render()}return}
+else if(a==='nvPlNew'){MU.nv.newPl=!!b.dataset.val;rerenderKeep();if(MU.nv.newPl)setTimeout(()=>{const i=$('nvplname');if(i)i.focus()},30);return}
+else if(a==='nvPlCreate'){nvPlCreate();return}
+else if(a==='nvPl'){if(b.dataset.val)nvPlaylist(b.dataset.val);else{MU.nv.pl=null;render()}return}
+else if(a==='nvPlPlay'){nvPlaylist(b.dataset.val,true).then(()=>muCardPaint('music'));return}
+else if(a==='muLikeI'){const v=b.dataset.mulike;muLike(v==='cur'?muCur():MUROWS[+v]);return}
+else if(a==='muCardPlay'){const d=b.dataset;muSugPlay({src:d.src,kind:d.kind,id:d.val},!!d.shuf);return}
+else if(a==='muArtLike'){muArtLike(b.dataset.src,b.dataset.val);return}
+else if(a==='muAlbLike'){muAlbLike(b.dataset.src,b.dataset.val);return}
+else if(a==='muShuffle'){muShuffle();return}
+else if(a==='muQuick'){muQuick(b.dataset.val);return}
+else if(a==='muSugScroll'){const g=b.closest('section')&&b.closest('section').querySelector('.musgrid');if(g)g.scrollBy({left:+b.dataset.val*Math.max(120,g.clientWidth-40),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});return}
+else if(a==='muSugPick'){MSPICK=MSPICK?false:'playlist';MSPQ='';muHomeRR();return}
+else if(a==='muPickKind'){MSPICK=b.dataset.val;MSPQ='';muHomeRR();setTimeout(()=>{const i=$('mupkq');if(i)i.focus()},30);return}
+else if(a==='muPickPin'){const it=MSPICKROWS[+b.dataset.i];if(it)muPinT(it);return}
+else if(a==='muPlPin'){const p=(MU.nv.lists||[]).find(x=>x.id===b.dataset.val);if(p)muPinT({src:'nv',kind:'playlist',id:p.id,name:p.name||'',artist:`${p.songCount||0} songs`,cover:p.coverArt||''});return}
+else if(a==='muSugNew'){/* the current picks stay until the new ones arrive, so the card (and Home's layout) doesn't jump */muSugLoad();const bt=b;bt.classList.add('spin');bt.disabled=true;return}
+else if(a==='muSugPlay'){const it=MSUGROWS[+b.dataset.i];if(it)muSugPlay(it,!!b.dataset.shuf);return}
+else if(a==='muSugPin'){const it=MSUGROWS[+b.dataset.i];if(it)muPinT(it);return}
+else if(a==='muPinPage'){const d=b.dataset,cov=d.src==='nv'?(MU.nv.album&&MU.nv.album.info&&MU.nv.album.info.coverArt)||(MU.nv.pl&&MU.nv.pl.info&&MU.nv.pl.info.coverArt)||'':'';muPinT({src:d.src,kind:d.kind,id:d.val,name:d.name,artist:d.artist,cover:cov});return}
+else if(a==='muPlOpen'){view='music';MU.tab=nvOn()?'nav':'local';MU.nav='playlists';MU.nv.pl=null;window.scrollTo(0,0)}
 else if(a==='radPick'){const id=b.dataset.val;CFG.radio=CFG.radio===id?'':id;sndSave();if(!CFG.radio){radioStop();sndPaint()}else if(!SND.on){SND.on=true;SNDS.forEach(([x])=>{if(sndVol(x)>0)sndStart(x)});radioStart()}else radioStart();if(view==='music')render();return}
 else if(a==='sndPick'){const id=b.dataset.val,v=sndVol(id);CFG.sounds={...(CFG.sounds||{}),[id]:v>0?0:.5};sndSave();if(!SND.on&&v<=0)sndPlay(true);else sndLevel(id);sndPaint();if(view==='music')render();return}
 else if(a==='npToggle'){npToggle();return}
 else if(a==='npClear'){CFG.notifs=[];saveCfg();npShow();return}
 else if(a==='npDel'){CFG.notifs=(CFG.notifs||[]).filter(x=>x.id!==b.dataset.k);saveCfg();npShow();return}
 else if(a==='npGo'){const x=b.dataset.h==='1'?(CFG.notifs||[]).find(y=>y.id===b.dataset.k):npToday()[i];const g=x&&x.go;npToggle(false);if(g&&g.view){flushNote&&flushNote();view=g.view;if(g.list){curList=g.list;edL=false}hq='';window.scrollTo(0,0);render()}return}
-else if(a==='trashRestore'){if(FS[k]){const nk=noteRestore(k);save();render();toast(`Restored to ${/^archive\//.test(nk)?'Archived':/^templates\//.test(nk)?'Templates':'Notes'}`)}return}
+else if(a==='trashRestore'){if(FS[k]){const nk=noteRestore(k);save();render();toast(`Restored to ${isJE(nk)?'Journal':/^archive\//.test(nk)?'Archived':/^templates\//.test(nk)?'Templates':'Notes'}`)}return}
 else if(a==='trashDel'){(async()=>{if(!FS[k])return;if(!await askConfirm({title:'Delete forever?',text:`“${wlPlain(noteTitle(k))}” will be deleted permanently. This can’t be undone.`}))return;delete FS[k];save();render();toast('Deleted permanently')})();return}
-else if(a==='trashEmpty'){(async()=>{const ks=keys('trash/');if(!ks.length)return;if(!await askConfirm({title:'Empty Trash?',text:`${ks.length} note${ks.length===1?'':'s'} will be deleted permanently. This can’t be undone.`,ok:'Empty Trash'}))return;ks.forEach(x=>delete FS[x]);save();render();toast('Trash emptied')})();return}
+else if(a==='trashEmpty'){trashEmptyAsk(b.dataset.v||'notes');return}
 else if(a==='homeLayout'){homeLayoutSet(b.dataset.val);return}
 else if(a==='hbDel'){const bid=b.dataset.val,B=HB(),p=B.items[bid];if(!p)return;const isMsg=bid.startsWith('msg:'),id=bid.slice(4),txt=isMsg?boardMsgs()[id]:'';
  if(isMsg){const o=boardMsgs();delete o[id];boardMsgsWrite(o);save()}delete B.items[bid];saveCfg();render();
@@ -4986,7 +6412,9 @@ const catCtx=()=>{const n=ctxK.slice(4),e=allCats(ctxCatSc).get(n.toLowerCase())
 const NAVLAYOUTS=[['side','Sidebar'],['cards','Cards'],['grid','Icon grid'],['icons','Icons'],['top','Top bar']];
 const layoutItems=()=>`<p class="ctxlab">Layout</p>${NAVLAYOUTS.map(([v,l])=>`<button role="menuitemradio" aria-checked="${CFG.navLayout===v}" data-ctx="nlayout" data-v="${v}"><span class="ctxchk">${CFG.navLayout===v?'✓':''}</span>${l}</button>`).join('')}${CFG.navLayout==='cards'?`<p class="ctxlab">Columns</p>${[2,3].map(n=>`<button role="menuitemradio" aria-checked="${navCols()===n}" data-ctx="ncols" data-v="${n}"><span class="ctxchk">${navCols()===n?'✓':''}</span>${n} columns</button>`).join('')}`:''}`;
 // On the sidebar itself (ctxK is "navbar"): keep it shown or let it hide until hovered.
-const sidebarItems=()=>`<p class="ctxlab">Sidebar</p><button role="menuitemradio" aria-checked="${!CFG.navAuto}" data-ctx="nbshow"><span class="ctxchk">${CFG.navAuto?'':'✓'}</span>Always show</button><button role="menuitemradio" aria-checked="${!!CFG.navAuto}" data-ctx="nbhide"><span class="ctxchk">${CFG.navAuto?'✓':''}</span>Hide, show on hover</button>${(t=>t.length?`<p class="ctxlab">Hidden sections</p>${t.map(x=>`<button role="menuitem" data-ctx="nunhid" data-v="${x[0]}">Show <span>${esc(x[1])}</span></button>`).join('')}`:'')(visTabs().filter(x=>navHid(x[0])))}`;
+const sidebarItems=()=>`<p class="ctxlab">Sidebar</p><button role="menuitemradio" aria-checked="${!CFG.navAuto}" data-ctx="nbshow"><span class="ctxchk">${CFG.navAuto?'':'✓'}</span>Always show</button><button role="menuitemradio" aria-checked="${!!CFG.navAuto}" data-ctx="nbhide"><span class="ctxchk">${CFG.navAuto?'✓':''}</span>Hide, show on hover</button>${(t=>t.length?`<button class="ctxdrop" data-ctx="nhidT" aria-expanded="${ctxHidOpen}">Hidden sections<span class="ctxcnt">${t.length}</span>${lineIco(ctxHidOpen?'M6 15l6-6 6 6':'M6 9l6 6 6-6')}</button>${ctxHidOpen?`<div class="ctxsub">${t.map(x=>`<button role="menuitem" data-ctx="nunhid" data-v="${x[0]}">Show <span>${esc(x[1])}</span></button>`).join('')}</div>`:''}`:'')(visTabs().filter(x=>navHid(x[0])))}`;
+// Hidden sections in the sidebar's right-click menu fold away, so the rest of the menu always fits.
+let ctxHidOpen=false;
 const navbarCtx=()=>`${navTouch()?'<button role="menuitem" data-ctx="nedit">Rearrange cards</button><hr class="ctxhr">':''}${layoutItems()}<hr class="ctxhr">${sidebarItems()}`;
 /* On a task (ctxK is "task:<index>"): done, important (high priority), in progress, focus session, edit, subtask,
    due date, list and delete. */
@@ -5042,7 +6470,10 @@ const projCtx=()=>{const p=getP(ctxK.slice(3)),c=pColor(p),own=/^#[0-9a-f]{6}$/i
 async function projDel(id){const p=getP(id);if(!FS['projects/'+id+'.md'])return;
  if(CFG.confirmProject!==false&&!await askConfirm({title:'Delete this project?',text:`“${p.name}” will be deleted. Its tasks and notes are kept.`}))return;
  putTasks(tasks().map(t=>t.proj===id?{...t,proj:''}:t));delete FS['projects/'+id+'.md'];if(curP===id){curP=null;edP=false}armed=null;save();render();toast('Project deleted')}
-const ctxHTML=()=>ctxK.startsWith('kc:')?kcCtx():ctxK==='hl'?hlCtx():ctxK.startsWith('hp:')?hpCtx():ctxK==='navbar'?navbarCtx():ctxK.startsWith('pj:')?projCtx():ctxK.startsWith('pu:')?puCtx():ctxK.startsWith('bi:')?hbCtx():ctxK.startsWith('hc:')?homeCtx():ctxK.startsWith('task:')?taskCtx():ctxK.startsWith('st:')?stCtx():ctxK.startsWith('cat:')?catCtx():ctxK.startsWith('nav:')?navCtx():ctxK.startsWith('col:')?colCtx():ctxK.startsWith('list:')?(l=>`<button role="menuitem" data-ctx="ledit">Edit details</button><button role="menuitem" data-ctx="lpin">${l.pinned==='true'?'Unpin':'Pin'}</button>${SMART.includes(l.id)?'':`<button role="menuitem" class="danger" data-ctx="ldel">${ctxArm?'Click again to delete':'Delete list'}</button>`}`)(getList(ctxK.slice(5))):`<button role="menuitem" data-ctx="pin">${isPinned(ctxK)?'Unpin':'Pin'}</button><button role="menuitem" data-ctx="arch">${isArch(ctxK)?'Unarchive':'Archive'}</button><button role="menuitem" class="danger" data-ctx="del">${trashable(ctxK)?'Move to Trash…':'Delete…'}</button>`;
+async function trashEmptyAsk(kind='notes'){const ks=trashKeys(kind),w=kind==='journal'?'journal entr':'note';if(!ks.length){toast('Trash is already empty');return}if(!await askConfirm({title:'Empty Trash?',text:`${ks.length} ${w}${ks.length===1?(kind==='journal'?'y':''):(kind==='journal'?'ies':'s')} will be deleted permanently. This can’t be undone.`,ok:'Empty Trash'}))return;ks.forEach(x=>delete FS[x]);save();render();toast('Trash emptied')}
+// Right-click on the Trash tile in Notes
+const trashCtx=()=>{const n=trashKeys(ctxK==='jtrash'?'journal':'notes').length;return `<button role="menuitem" data-ctx="topen">Open Trash</button><hr class="ctxhr"><button role="menuitem" class="danger" data-ctx="tempty" ${n?'':'disabled'}>Empty Trash${n?` (${n})`:''}</button>`};
+const ctxHTML=()=>ctxK.startsWith('mu:')?muCtx():ctxK==='ntrash'||ctxK==='jtrash'?trashCtx():ctxK.startsWith('kc:')?kcCtx():ctxK==='hl'?hlCtx():ctxK.startsWith('hp:')?hpCtx():ctxK==='navbar'?navbarCtx():ctxK.startsWith('pj:')?projCtx():ctxK.startsWith('pu:')?puCtx():ctxK.startsWith('bi:')?hbCtx():ctxK.startsWith('hc:')?homeCtx():ctxK.startsWith('task:')?taskCtx():ctxK.startsWith('st:')?stCtx():ctxK.startsWith('cat:')?catCtx():ctxK.startsWith('nav:')?navCtx():ctxK.startsWith('col:')?colCtx():ctxK.startsWith('list:')?(l=>`<button role="menuitem" data-ctx="ledit">Edit details</button><button role="menuitem" data-ctx="lpin">${l.pinned==='true'?'Unpin':'Pin'}</button>${SMART.includes(l.id)||!cloudOn()?'':`<button role="menuitem" data-ctx="lshare">${shOf(l.id)?'Sharing and people…':'Share…'}</button>`}${SMART.includes(l.id)?'':shOf(l.id)?`<hr class="ctxhr"><button role="menuitem" class="danger" data-ctx="lunshare">${shOf(l.id).owner?'Stop sharing…':'Leave list…'}</button>`:`<button role="menuitem" class="danger" data-ctx="ldel">${ctxArm?'Click again to delete':'Delete list'}</button>`}`)(getList(ctxK.slice(5))):`<button role="menuitem" data-ctx="pin">${isPinned(ctxK)?'Unpin':'Pin'}</button><button role="menuitem" data-ctx="arch">${isArch(ctxK)?'Unarchive':'Archive'}</button><button role="menuitem" class="danger" data-ctx="del">${trashable(ctxK)?'Move to Trash…':'Delete…'}</button>`;
 // Saves a copy of a Storage image or PDF, named after its title (the desktop app asks where to save it).
 async function stDownload(x){const ext=(x.att.match(/\.[a-z0-9]+$/i)||[''])[0],name=((x.title||'').replace(/[\\/:*?"<>|]+/g,' ').trim()||'file')+ext;
  try{if(TAURI&&(ACCT||STORE_DB)){const u=await attPlain(x.att);if(u&&await TAURI.invoke('save_download',{name,data:u8b64(u)}))toast('Saved '+name);return}if(TAURI){if(await TAURI.invoke('export_attachment',{name:x.att,saveAs:name}))toast('Saved '+name);return}
@@ -5084,6 +6515,7 @@ function openCtx(k,x,y){ctxK=k;ctxArm=false;ctxAt=Date.now();const m=$('ctx'),mo
  const r=m.getBoundingClientRect(),z=cz();m.style.left=Math.max(8,Math.min(x,innerWidth-r.width-8))/z+'px';m.style.top=Math.max(8,Math.min(y,innerHeight-r.height-8))/z+'px';m.tabIndex=-1;m.focus({preventScroll:true})}
 document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest('[data-md="mark"]')){e.preventDefault();openCtx('hl',e.clientX,e.clientY);return}const hpb=e.target.closest&&e.target.closest('.hpages [data-hp]');if(hpb){e.preventDefault();openCtx('hp:'+hpb.dataset.hp,e.clientX,e.clientY);return}const nb=e.target.closest&&e.target.closest('#nav .navb');if(nb){e.preventDefault();openCtx('nav:'+nb.dataset.v,e.clientX,e.clientY);return}
  const na=e.target.closest&&e.target.closest('#nav,#navgrip,#navedge');if(na&&CFG.navLayout!=='top'){e.preventDefault();openCtx('navbar',e.clientX,e.clientY);return}
+ const ntr=e.target.closest&&e.target.closest('.ntab[data-act="nmode"][data-val="trash"],.ntab[data-act="jtab"][data-val="trash"]');if(ntr){e.preventDefault();openCtx(ntr.dataset.act==='jtab'?'jtrash':'ntrash',e.clientX,e.clientY);return}
  const cb=e.target.closest&&e.target.closest('[data-cat]');if(cb){e.preventDefault();ctxCatSc=cb.dataset.csc||'notes';openCtx('cat:'+cb.dataset.cat,e.clientX,e.clientY);return}
  const tk=e.target.closest&&e.target.closest('[data-tk]');if(tk&&!e.target.closest('input,textarea')){e.preventDefault();openCtx('task:'+tk.dataset.tk,e.clientX,e.clientY);return}
  const puc=e.target.closest&&e.target.closest('[data-pu]');if(puc){e.preventDefault();openCtx('pu:'+puc.dataset.pu,e.clientX,e.clientY);return}
@@ -5099,9 +6531,11 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
  if(!c){if(ctxK&&!(e.target.closest&&e.target.closest('#ctx'))&&Date.now()-ctxAt>400)closeCtx();return}
  e.stopPropagation();flushNote();const k=ctxK;
  if((k==='navbar'||(k&&k.startsWith('nav:')))&&c.dataset.ctx==='nlayout'){closeCtx();CFG.navLayout=c.dataset.v;saveCfg();apply();render();return}
+ if(k==='ntrash'||k==='jtrash'){const a=c.dataset.ctx,jr=k==='jtrash';closeCtx();if(a==='topen'){if(jr){view='journal';jtab='trash'}else{view='notes';nmode='trash';edN=null}render()}else if(a==='tempty')trashEmptyAsk(jr?'journal':'notes');return}
  if(k&&k.startsWith('st:')){stCtxAct(k.slice(3),c.dataset.ctx);return}
  if(k&&k.startsWith('pu:')){puCtxAct(k.slice(3),c.dataset.ctx,c.dataset.v);return}
  if(k&&k.startsWith('task:')){taskCtxAct(+k.slice(5),c.dataset.ctx,c.dataset.v);return}
+ if(k&&k.startsWith('mu:')){muCtxAct(k,c);return}
  if(k&&k.startsWith('pj:')){const id=k.slice(3),a=c.dataset.ctx,p=getP(id);closeCtx();
   const open=()=>{view='projects';curP=id;pfLink=false;pfPick=false;pfQ='';pDone=false;pNoteNew=false;pEdColor=null;edP=false;icoPick=null;window.scrollTo(0,0)};
   if(a==='pjopen')open();else if(a==='pjedit'){open();edP=true}else if(a==='pjicon'){open();edP=true;icoPick='proj:'+id;pcat=0;pq=''}
@@ -5110,15 +6544,19 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
   render();return}
  if(k&&k.startsWith('bi:')){hbCtxAct(k.slice(3),c.dataset.ctx,c.dataset.v);return}
  if(k&&k.startsWith('hc:')){const id=k.slice(3),a=c.dataset.ctx;closeCtx();const o={...hcMap()};
+  if(a==='hcpin'){MSPICK=c.dataset.v;MSPQ='';muHomeRR();setTimeout(()=>{const i=$('mupkq');if(i)i.focus()},50);return}
+  if(a==='hcspan'){const v=+c.dataset.v,m={...(CFG.homeSpan||{})};if(v>1)m[id]=v;else delete m[id];CFG.homeSpan=m;saveCfg();render();return}
   if(a==='hccol')o[id]=c.dataset.v;else if(a==='hcreset')delete o[id];
   else if(a==='hchide'){const hk=homeOffKey();CFG[hk]=[...new Set([...homeOff(),id])];saveCfg();render();toast(boardMode()?'Card hidden on the board. Bring it back from Customize Home':'Card hidden. Bring it back from Customize Home');return}
   else if(a==='hcedit'){homeEdit=true;render();return}
   else if(a==='hcwx'){CFG.wxShow=CFG.wxShow===false;saveCfg();render();return}
   else if(a==='hcclk'){CFG.clockStyle=c.dataset.v;saveCfg();render();return}
+  else if(a==='hctl'){CFG.homeTaskList=c.dataset.v;saveCfg();render();return}
   CFG[hcKey()]=o;saveCfg();render();return}
  if(k&&k.startsWith('hp:')){const i=+k.slice(3),a=c.dataset.ctx;closeCtx();if(a==='hpren'){hpEdit=i;render();const n=$('hpname');if(n){n.focus();n.select()}}else if(a==='hpdel')hpDel(i);else if(a==='hpleft')hpMove(i,-1);else if(a==='hpright')hpMove(i,1);return}
  if(k&&k.startsWith('kc:')){const [key,id]=k.slice(3).split('|'),a=c.dataset.ctx;closeCtx();if(a==='kcren'){KED={key,id};render();const i=$('kren');if(i){i.focus();i.select()}}else if(a==='kcdel')kColDel(key,id);return}
  if(k==='hl'){closeCtx();CFG.hlColor=c.dataset.v;saveCfg();document.querySelectorAll('[data-md="mark"]').forEach(b=>b.innerHTML=hlIco());const ta=$('nb');if(ta&&ta.selectionEnd>ta.selectionStart)mdDo('mark');else if(ta)ta.focus();return}
+ if((k==='navbar'||(k&&k.startsWith('nav:')))&&c.dataset.ctx==='nhidT'){ctxHidOpen=!ctxHidOpen;const m=$('ctx');ctxSet(m);if(!m.classList.contains('ctxmob')){const r=m.getBoundingClientRect(),z=cz();if(r.bottom>innerHeight-8)m.style.top=Math.max(8,innerHeight-r.height-8)/z+'px'}return}
  if(k==='navbar'){const a=c.dataset.ctx;closeCtx();if(a==='nedit'){navEditSet(true);return}if(a==='nunhid'){navHidSet(c.dataset.v,false);render();return}if(a==='nbshow'&&CFG.navAuto)navAutoSet(false);if(a==='nbhide'&&!CFG.navAuto)navAutoSet(true);if(a==='ncols'){CFG.navCols=+c.dataset.v;saveCfg();apply();render()}return}
  if(k&&k.startsWith('cat:')){const n=k.slice(4),a=c.dataset.ctx;
   if(a==='catedit'){closeCtx();const sc=ctxCatSc,b=catBase(n,sc)||{},nm=(allCats(sc).get(n.toLowerCase())||{name:n}).name;catEd={sc,orig:nm,name:nm,sym:b.sym||'folder',emoji:b.emoji||'📁'};icoPick=null;
@@ -5152,6 +6590,10 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
  if(k&&k.startsWith('list:')){const l=getList(k.slice(5)),a=c.dataset.ctx;
   if(a==='ledit'){curList=l.id;edL=true;icoPick=null;view='tasks';closeCtx();render();window.scrollTo(0,0);const n=$('lname');if(n)n.focus();return}
   if(a==='lpin'){l.pinned=l.pinned==='true'?'false':'true';putList(l);closeCtx();save();render();toast(l.pinned==='true'?'List pinned':'List unpinned');return}
+  if(a==='lshare'){closeCtx();view='tasks';curList=l.id;edL=false;SHUI=l.id;render();window.scrollTo(0,0);shareSync();return}
+  // a shared list isn't deleted from here (it would come back with the next sync): the owner stops sharing, others leave
+  if(a==='lunshare'){closeCtx();const sh=shOf(l.id);if(!sh)return;
+   askConfirm(sh.owner?{title:'Stop sharing this list?',text:'It leaves everyone else’s Tasks (they keep a copy as it is now). It stays in yours.',ok:'Stop sharing'}:{title:'Leave this list?',text:'You keep a copy of it as it is now; it stops updating.',ok:'Leave'}).then(ok=>{if(ok){SHUI=null;shareCall(sh.owner?`/shares/${sh.id}`:`/shares/${sh.id}/leave`,sh.owner?undefined:{},sh.owner?'This list isn’t shared anymore':'You left the list')}});return}
   if(a==='ldel'&&!SMART.includes(l.id)){if(!ctxArm){ctxArm=true;ctxSet($('ctx'));$('ctx').querySelector('.danger').focus();return}
    putTasks(tasks().map(t=>t.list===l.id?{...t,list:''}:t));delete FS[listKey(l.id)];if(curList===l.id){curList=null;edL=false}closeCtx();save();render();toast('List deleted, its tasks are still in All')}
   return}
@@ -5160,7 +6602,7 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
  if(c.dataset.ctx==='arch'){const was=isArch(k);archiveNote(k);closeCtx();save();render();toast(was?'Note unarchived':'Note archived');return}
  if(c.dataset.ctx==='del'){closeCtx();noteDel(k)}},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ctxK)closeCtx()});
-window.addEventListener('blur',closeCtx);window.addEventListener('resize',closeCtx);document.addEventListener('scroll',closeCtx,true);
+window.addEventListener('blur',closeCtx);window.addEventListener('resize',closeCtx);document.addEventListener('scroll',e=>{if(e.target&&e.target.closest&&e.target.closest('#ctx'))return;closeCtx()},true);// scrolling inside the menu (Hidden sections) keeps it open
 /* Adding to a list property: Enter or comma adds what was typed; Backspace in an empty box removes the last item. */
 function addChip(inp){const p=inp.dataset.npadd,n=draft();let vals=inp.value.split(',').map(x=>x.trim()).filter(Boolean);
  if(p==='categories')vals=vals.map(catName);if(p==='tags')vals=vals.map(x=>x.replace(/^#/,'').replace(/\s+/g,'-'));
@@ -5430,7 +6872,7 @@ const SC_RX=/^(.*)\.sync-conflict-\d{8}-\d{6}-[A-Z0-9]{7}\.md$/;
 function syncApply(disk){let changed=false,merged=0;const open=ND&&ND.k,col=CD&&CD.k,before=open?FS[open]:null;
  if(open&&disk[open]!==DISK[open])flushNote();// my typing goes into FS first, so it takes part in the merge
  const colCh=!!col&&disk[col]!==DISK[col];if(colCh)colFlush();
- for(const k of new Set([...Object.keys(disk),...Object.keys(DISK)])){const d=disk[k],b=DISK[k];if(d===b)continue;
+ for(const k of new Set([...Object.keys(disk),...Object.keys(DISK)])){const d=disk[k],b=DISK[k];if(d===b||isExtK(k))continue;/* note folders: extRefresh */
   if(d===undefined){// removed on the other device: drop it here too, unless I changed it since
    if(FS[k]===b){delete FS[k];changed=true}delete DISK[k];continue}
   const m=FS[k];if(m===undefined&&b!==undefined){DISK[k]=d;continue}// I deleted it: my delete wins (save removes it)
@@ -5447,7 +6889,7 @@ function syncApply(disk){let changed=false,merged=0;const open=ND&&ND.k,col=CD&&
 let syncBusy=false;
 function syncPoll(){if(!TAURI||STORE_DB||LOCKED||PWLOCK||!ACCREADY||syncBusy||document.hidden||drg)return;syncBusy=true;
  // runs in the save queue, so it never reads the folder halfway through one of our own writes
- queue(async()=>{try{const b=await TAURI.invoke('load_all');if(syncApply(await rawToPlain(b.files||{}))){save();mirSoon();rerenderKeep()}}finally{syncBusy=false}},'changes from other devices')}
+ queue(async()=>{try{const b=await TAURI.invoke('load_all');if(syncApply(await rawToPlain(b.files||{}))){save();mirSoon();rerenderKeep()}if(await extRefresh())save()}finally{syncBusy=false}},'changes from other devices')}
 setInterval(syncPoll,3000);
 mirSoon(4000);// the first copy after opening writes everything oncewindow.addEventListener('focus',()=>setTimeout(syncPoll,0));
 
@@ -5484,8 +6926,9 @@ window.addEventListener('popstate',()=>{inBack=true;let done=false;try{done=appB
    sync, with the last synced version as the base), then pushes local changes "only if the cloud copy is still the
    one I last saw", so nothing is overwritten. Deletes travel as tombstones. CFG.cloud keeps the server, session and
    position; the bases are kept, encrypted, under the "prodify.cloudbase" setting. */
-const CLOUD_DEFAULT='https://prodify-cloud.gaalpos.workers.dev';// Prodify Cloud (cloud/ in the repository); Settings → Account and data → Server can point elsewhere
-const PLANL={free:'Free',basic:'Basic',pro:'Pro'};
+// the web app served by a Prodify Cloud (at /app/), hosted or your own, syncs with that same server
+const CLOUD_DEFAULT=!TAURI&&/^https?:$/.test(location.protocol)&&location.pathname.startsWith('/app/')?location.origin:'https://prodify-cloud.gaalpos.workers.dev';// Prodify Cloud (cloud/ in the repository); Settings → Account and data → Server can point elsewhere
+const PLANL={free:'Free',plus:'Plus',basic:'Plus',pro:'Pro'};
 let CS=null,cloudBusy=false,cloudTimer=null,CLOUDUI=null,cloudErr='',cloudFull=false,cloudMismatch=null;
 const cloudUrl=()=>((CFG.cloud&&CFG.cloud.url)||CFG.cloudUrl||CLOUD_DEFAULT||'').replace(/\/+$/,'');
 const cloudOn=()=>!!(CFG.cloud&&CFG.cloud.token&&cloudUrl());
@@ -5532,6 +6975,12 @@ function cloudSoon(ms){if(!cloudOn())return;clearTimeout(cloudTimer);cloudTimer=
 // One round: pull, merge, push. Returns true when the data here changed.
 async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||cloudBusy||cloudMismatch)return false;cloudBusy=true;let changed=false,again=false,gotAtt=false;
  try{await csLoad();const was=JSON.stringify(Object.keys(FS).map(k=>[k,FS[k].length]));
+  /* Conflicts between devices: the newer change wins, deletes included. CS.mt holds when this device first saw each
+     change it hasn't uploaded yet (edits and deletes); the server says when each change it sends was made. */
+  const mt=CS.mt||(CS.mt={}),now=Date.now();
+  for(const k of Object.keys(FS))if(FS[k]!==CS.base[k]&&!isCfgV(k)&&!mt[k])mt[k]=now;
+  for(const k of Object.keys(CS.base))if(!(k in FS)&&!isCfgV(k)&&!mt[k])mt[k]=now;
+  const mineNewer=(k,it)=>(mt[k]||0)>(+it.updated||0);
   // 1. pull
   let since=CFG.cloud.seq||0,more=true;
   while(more){const r=await cloudJson('GET','/changes?since='+since);
@@ -5540,42 +6989,166 @@ async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||clou
      if(a&&a.kid&&ACCT.kid&&a.kid!==ACCT.kid){cloudMismatch={text:t,name:a.name};throw new Error('This cloud belongs to another Prodify account')}
      if(a&&t!==FS[ACCK]&&!it.deleted){FS[ACCK]=t;ACCT=a;changed=true}CS.base[ACCK]=t;CS.rev[id]=it.rev;continue}
     if(id.startsWith('a/')){if(!it.deleted){const u=new Uint8Array(await (await cloudApi('GET','/obj/'+encodeURIComponent(id))).arrayBuffer());await attWrite(id.slice(2),u);delete ATTURL[id.slice(2)];gotAtt=true}CS.rev[id]=it.rev;continue}
-    if(it.deleted){const k=CS.ids[id];if(k!==undefined){if(FS[k]===CS.base[k]){delete FS[k];changed=true}delete CS.base[k]}CS.rev[id]=it.rev;continue}
+    if(it.deleted){const k=CS.ids[id];if(k!==undefined){// deleted on another device: unless this one changed it later, it goes here too
+      if(k in FS&&(FS[k]===CS.base[k]||!mineNewer(k,it))){delete FS[k];delete mt[k];changed=true;if(ND&&ND.k===k)ND=null;if(edN===k)edN=null;if(CD&&CD.k===k)CD=null;if(colSel===k)colSel=null}
+      delete CS.base[k]}CS.rev[id]=it.rev;continue}
     const res=await cloudApi('GET','/obj/'+encodeURIComponent(id));if(!res.ok)continue;
-    const d=await decText(await res.text()),i=d.indexOf('\n'),k=d.slice(0,i),t=d.slice(i+1),base=CS.base[k],mine=FS[k];
-    if(mine===undefined){if(base===undefined){FS[k]=t;changed=true}}// a file deleted here stays deleted (the delete is pushed below)
+    const d=await decText(await res.text()),i=d.indexOf('\n'),k=d.slice(0,i),t=d.slice(i+1),base=CS.base[k];
+    // an open note or collection item keeps a copy of its file: pending edits go in first, and the copy is rebuilt after
+    if(isCfgV(k)){if(k===CFGV&&CFG.syncSettings!==false&&t!==base&&cfgApply(t))changed=true;if(k===KEYV&&t!==base&&keysApply(t))changed=true;if(k===HOMEV){if(CFG.homeShared){if(t!==base&&homeApply(t))changed=true}else{CS.rev[id]=it.rev;CS.ids[id]=k;continue}}CS.base[k]=t;CS.rev[id]=it.rev;CS.ids[id]=k;continue}// settings never become a file
+    if(ND&&ND.k===k)flushNote();if(CD&&CD.k===k)colFlush();const mine=FS[k];
+    if(mine===undefined){if(base===undefined||!mineNewer(k,it)){FS[k]=t;delete mt[k];changed=true}}// deleted here: stays deleted unless the other device changed it later
     else{const out=merge3(base===undefined?'':base,mine,t);if(out!==mine){FS[k]=out;changed=true}}
+    if(FS[k]!==mine){if(ND&&ND.k===k)ND=null;if(CD&&CD.k===k)CD=null}
     CS.base[k]=t;CS.rev[id]=it.rev;CS.ids[id]=k}
    since=r.seq;more=r.more;CFG.cloud.me=r.me}
   CFG.cloud.seq=since;
   // 2. push changed files, deletes and new attachments
-  for(const k of Object.keys(FS)){if(FS[k]===CS.base[k])continue;const id=await cloudId(k),body=k===ACCK?FS[k]:await encText(k+'\n'+FS[k]);
+  for(const k of Object.keys(FS)){if(FS[k]===CS.base[k]||isExtK(k))continue;const id=await cloudId(k),body=k===ACCK?FS[k]:await encText(k+'\n'+FS[k]);
    const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),body,{'if-match':String(CS.rev[id]||0)});
    if(r.status===409){again=true;continue}if(r.status===413){cloudFull=true;break}if(!r.ok)throw new Error('Upload failed ('+r.status+')');
-   CS.rev[id]=(await r.json()).rev;CS.base[k]=FS[k];CS.ids[id]=k;cloudFull=false}
-  for(const k of Object.keys(CS.base)){if(k in FS)continue;const id=await cloudId(k);
+   CS.rev[id]=(await r.json()).rev;CS.base[k]=FS[k];CS.ids[id]=k;delete mt[k];cloudFull=false}
+  for(const k of Object.keys(CS.base)){if(k in FS||isCfgV(k))continue;const id=await cloudId(k);
    const r=await cloudApi('DELETE','/obj/'+encodeURIComponent(id),undefined,{'if-match':String(CS.rev[id]||0)});
-   if(r.status===409){again=true;continue}if(r.ok){CS.rev[id]=(await r.json()).rev;delete CS.base[k]}}
+   if(r.status===409){again=true;continue}if(r.ok){CS.rev[id]=(await r.json()).rev;delete CS.base[k];delete mt[k]}}
+  if(CFG.syncSettings!==false&&!cloudFull){const t=cfgJSON();if(t!==CS.base[CFGV]){const id=await cloudId(CFGV);
+   const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),await encText(CFGV+'\n'+t),{'if-match':String(CS.rev[id]||0)});
+   if(r.status===409)again=true;else if(r.status===413)cloudFull=true;else if(r.ok){CS.rev[id]=(await r.json()).rev;CS.base[CFGV]=t;CS.ids[id]=CFGV}}}
+  if(CFG.homeShared&&!cloudFull){const t=homeJSON();if(t!==CS.base[HOMEV]){const id=await cloudId(HOMEV);
+   const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),await encText(HOMEV+'\n'+t),{'if-match':String(CS.rev[id]||0)});
+   if(r.status===409)again=true;else if(r.status===413)cloudFull=true;else if(r.ok){CS.rev[id]=(await r.json()).rev;CS.base[HOMEV]=t;CS.ids[id]=HOMEV}}}
+  // connection keys (account-wide); an account that never had any doesn't upload an empty object
+  if(!cloudFull){const t=keysJSON();if(t!==(CS.base[KEYV]||'{}')){const id=await cloudId(KEYV);
+   const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),await encText(KEYV+'\n'+t),{'if-match':String(CS.rev[id]||0)});
+   if(r.status===409)again=true;else if(r.status===413)cloudFull=true;else if(r.ok){CS.rev[id]=(await r.json()).rev;CS.base[KEYV]=t;CS.ids[id]=KEYV}}}
   if(!cloudFull)for(const n of attRefs()){const id='a/'+n;if(CS.rev[id])continue;let u;try{u=await attRead(n)}catch(e){continue}if(!u)continue;if(!isEncB(u))u=await encBytes(u);
    const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),u,{'if-match':'0'});if(r.status===409){CS.rev[id]=(await r.json().catch(()=>({}))).rev||1;continue}if(r.status===413){cloudFull=true;break}if(r.ok)CS.rev[id]=(await r.json()).rev}
   try{CFG.cloud.me=await cloudJson('GET','/me')}catch(e){}
   CFG.cloud.last=Date.now();cloudErr='';await csSave();saveCfg();
   if(changed){save();if(view!=='settings'||!document.activeElement||document.activeElement===document.body)rerenderKeep();else if(view==='settings')rerenderKeep()}
   else if(view==='settings'||gotAtt)rerenderKeep();
-  if(again)cloudSoon(500);return changed}
+  if(again)cloudSoon(500);setTimeout(shareSync,50);return changed}
  catch(e){cloudErr=String(e&&e.message||e);if(view==='settings')rerenderKeep();return false}
- finally{cloudBusy=false}}
-setInterval(()=>cloudSync(),60000);window.addEventListener('focus',()=>cloudSoon(300));
+ finally{cloudBusy=false;cloudFirst=true}}
+/* ---------- Shared task lists (Prodify Cloud accounts) ----------
+   A shared list is an ordinary list here (lists/sh-<id>.md, its tasks in tasks.md as "(list: sh-<id>)"), so everything
+   Tasks does works on it. Each round, its text (the list's name, color and icon, then its task lines) is compared
+   with the shared copy on Prodify Cloud and merged line by line, like a file between devices; "Can view" members'
+   changes are undone. The shared copy is encrypted with the list's own random key; each member gets that key wrapped
+   with their account's public key (ECDH P-256), so the server can't read the list. The account's key pair is one
+   more encrypted cloud object (prodify:pair), shared by its devices. A list whose sharing ends (stopped, left or
+   removed) stays here as an ordinary list. */
+const PAIRV='prodify:pair',ECP={name:'ECDH',namedCurve:'P-256'};
+let SH={list:[],keys:{},raw:{},pair:null,pubSent:false},shBusy=false,shViewWarned={},SHUI=null;
+// one at a time (a sync and a click can both ask); a pair made meanwhile on another device wins
+let shPairP=null;
+function shPair(){if(SH.pair)return Promise.resolve(SH.pair);if(!shPairP)shPairP=shPairMake().finally(()=>{shPairP=null});return shPairP}
+async function shPairMake(retry){await csLoad();let t=CS.base[PAIRV];const id=await cloudId(PAIRV);
+ if(!t){const g=await cloudApi('GET','/obj/'+encodeURIComponent(id));if(g.ok){const d=await decText(await g.text());t=d.slice(d.indexOf('\n')+1)}}
+ if(!t){const kp=await crypto.subtle.generateKey(ECP,true,['deriveKey']);t=JSON.stringify({priv:await crypto.subtle.exportKey('jwk',kp.privateKey)});
+  const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),await encText(PAIRV+'\n'+t),{'if-match':String(CS.rev[id]||0)});
+  if(r.status===409)return retry?null:shPairMake(true);if(r.ok)CS.rev[id]=(await r.json()).rev}
+ CS.base[PAIRV]=t;CS.ids[id]=PAIRV;const {priv}=JSON.parse(t);
+ SH.pair={priv:await crypto.subtle.importKey('jwk',priv,ECP,false,['deriveKey']),pub:{kty:'EC',crv:'P-256',x:priv.x,y:priv.y}};
+ if(!SH.pubSent){await cloudJson('PUT','/keys/me',{pub:JSON.stringify(SH.pair.pub)});SH.pubSent=true}return SH.pair}
+async function shWrap(pub,raw){const r=await crypto.subtle.importKey('jwk',pub,ECP,false,[]),e=await crypto.subtle.generateKey(ECP,true,['deriveKey']);
+ const k=await crypto.subtle.deriveKey({name:'ECDH',public:r},e.privateKey,{name:'AES-GCM',length:256},false,['encrypt']),iv=crypto.getRandomValues(new Uint8Array(12)),ej=await crypto.subtle.exportKey('jwk',e.publicKey);
+ return JSON.stringify({e:{x:ej.x,y:ej.y},iv:u8b64(iv),ct:u8b64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,raw)))})}
+async function shUnwrap(w){const o=JSON.parse(w),ep=await crypto.subtle.importKey('jwk',{kty:'EC',crv:'P-256',x:o.e.x,y:o.e.y},ECP,false,[]);
+ const k=await crypto.subtle.deriveKey({name:'ECDH',public:ep},SH.pair.priv,{name:'AES-GCM',length:256},false,['decrypt']);return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64u8(o.iv)},k,b64u8(o.ct)))}
+async function shKey(sh){if(SH.keys[sh.id])return SH.keys[sh.id];const raw=await shUnwrap(sh.wrapped);SH.raw[sh.id]=raw;return SH.keys[sh.id]=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt'])}
+const shLid=sid=>'sh-'+sid,shOf=lid=>String(lid||'').startsWith('sh-')?SH.list.find(x=>x.id===lid.slice(3)):null;
+const shareText=lid=>{const l=getList(lid);return `name: ${l.name}\ncolor: ${l.color}\nsymbol: ${l.symbol||''}\nemoji: ${l.emoji||''}\n---\n`+taskMd(tasks().filter(t=>t.list===lid).map(t=>({...t,list:''})))};
+function shareApply(lid,text){const i=text.indexOf('\n---\n'),head=i<0?'':text.slice(0,i),body=i<0?text:text.slice(i+5),m={};head.split('\n').forEach(l=>{const x=l.match(/^(\w+): ?(.*)$/);if(x)m[x[1]]=x[2]});
+ const cur=FS[listKey(lid)]?getList(lid):{id:lid,pinned:'false',order:'99'};putList({...cur,id:lid,name:m.name||cur.name||'Shared list',color:m.color||cur.color,symbol:m.symbol||cur.symbol||'list-bullets',emoji:m.emoji||cur.emoji||'📋'});
+ const ts=tasks(),at=ts.findIndex(t=>t.list===lid),rest=ts.filter(t=>t.list!==lid),mine=parseTasks(body).map(t=>({...t,list:lid}));rest.splice(at<0?rest.length:Math.min(at,rest.length),0,...mine);putTasks(rest)}
+// A list whose sharing ended stays as an ordinary list, under a new id
+function shDetach(lid){if(!FS[listKey(lid)])return;const l=getList(lid);let id=slug(l.name)||'list',n=2;while(FS[listKey(id)])id=slug(l.name)+'-'+n++;putList({...l,id});delete FS[listKey(lid)];putTasks(tasks().map(t=>t.list===lid?{...t,list:id}:t));if(curList===lid)curList=id;return l.name}
+// asked while a round runs: another round follows it (so an accept or invite is never skipped); the promise is
+// for that next round
+let shAgainP=null;
+async function shareSync(){if(!cloudOn()||!encOn()||!ACCREADY)return;if(shBusy){if(!shAgainP){let r;shAgainP=new Promise(x=>r=x);shAgainP.res=r}return shAgainP}shBusy=true;let changed=false,again=false;
+ try{if(!await shPair())return;const r=await cloudJson('GET','/shares');SH.list=r.shares||[];CS.shb=CS.shb||{};
+  for(const sh of SH.list){if(sh.status!=='accepted')continue;const lid=shLid(sh.id);let K;try{K=await shKey(sh)}catch(e){continue}
+   const b=CS.shb[sh.id]||{rev:-1,text:null};let base=b.text,rev=b.rev,remote=null;
+   if(sh.rev!==b.rev){const res=await cloudApi('GET',`/shares/${sh.id}/data`);rev=+res.headers.get('x-rev')||0;remote=res.status===200?new TextDecoder().decode(await openB(K,b64u8(await res.text()))):''}
+   const local=FS[listKey(lid)]?shareText(lid):null;let next=local;
+   if(remote!==null){next=local===null?remote:merge3(base==null?'':base,local,remote);if(next!==local&&next){shareApply(lid,next);changed=true}base=remote}
+   if(sh.perm==='view'){if(base&&next!==base){shareApply(lid,base);changed=true;if(!shViewWarned[sh.id]){shViewWarned[sh.id]=1;toast(`“${getList(lid).name}” is shared with you to view, so changes to it aren’t kept`)}}CS.shb[sh.id]={rev,text:base};continue}
+   if(next&&next!==base){const pr=await cloudApi('PUT',`/shares/${sh.id}/data`,u8b64(await sealB(K,new TextEncoder().encode(next))),{'if-match':String(rev)});
+    if(pr.status===409)again=true;else if(pr.ok){rev=(await pr.json()).rev;base=next}}
+   CS.shb[sh.id]={rev,text:base}}
+  for(const k of keys('lists/')){const id=k.slice(6,-3);if(!id.startsWith('sh-'))continue;const sid=id.slice(3);if(CS.shb[sid]&&!SH.list.some(x=>x.id===sid&&x.status==='accepted')){const nm=shDetach(id);delete CS.shb[sid];changed=true;if(nm)toast(`“${nm}” isn’t shared anymore. It stays in your lists.`)}}
+  for(const sh of SH.list)if(sh.status==='pending'&&!(CFG.notifs||[]).some(x=>x.key==='share-'+sh.id))notify('A task list was shared with you',`${sh.invitedBy} invited you to a list. Open Tasks to accept it.`,{ico:'users',go:{view:'tasks'},key:'share-'+sh.id});
+  await csSave()}
+ catch(e){}finally{shBusy=false}
+ if(changed){save();rerenderKeep()}else if(view==='tasks')rerenderKeep();
+ if(shAgainP){const p=shAgainP;shAgainP=null;await shareSync();p.res&&p.res()}else if(again)setTimeout(shareSync,800)}
+/* Near real time: an edit to a shared list goes up within a moment (shareSoon), and while Prodify is open its shared
+   lists are checked every 4 seconds (every 30 in the background) with GET /shares/revs, a tiny request; a list that
+   changed is fetched and merged right away. */
+let shTimer=null;
+function shareSoon(ms=600){try{if(shBusy||!SH.list.some(x=>x.status==='accepted'))return}catch(e){return}clearTimeout(shTimer);shTimer=setTimeout(shareSync,ms)}
+let shTick=0,shPolling=false;
+async function sharePoll(){if(shPolling||shBusy||!cloudOn()||!encOn()||!ACCREADY||!SH.list.length)return;shPolling=true;
+ try{const r=await cloudJson('GET','/shares/revs'),cur=new Map(SH.list.map(x=>[x.id,x])),shb=(CS&&CS.shb)||{};
+  const diff=(r.revs||[]).length!==SH.list.length||(r.revs||[]).some(x=>{const o=cur.get(x.id);return !o||o.status!==x.status||(x.status==='accepted'&&(shb[x.id]||{}).rev!==x.rev)});
+  if(diff)await shareSync()}catch(e){}finally{shPolling=false}}
+setInterval(()=>{shTick++;const front=!document.hidden&&document.hasFocus();if(front?shTick%4===0:shTick%30===0)sharePoll()},1000);
+async function shareStart(lid){const l=getList(lid);if(!cloudOn()){toast('Sign in to Prodify Cloud to share lists');return}
+ try{const pr=await shPair();if(!pr)throw new Error('Try again in a moment');const raw=crypto.getRandomValues(new Uint8Array(32)),sid=u8b64(crypto.getRandomValues(new Uint8Array(16))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  await cloudJson('POST','/shares',{id:sid,wrapped:await shWrap(pr.pub,raw)});const nid=shLid(sid);
+  putList({...l,id:nid});delete FS[listKey(lid)];putTasks(tasks().map(t=>t.list===lid?{...t,list:nid}:t));if(curList===lid)curList=nid;if(CFG.homeTaskList===lid){CFG.homeTaskList=nid;saveCfg()}
+  SH.raw[sid]=raw;SH.keys[sid]=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);CS.shb=CS.shb||{};CS.shb[sid]={rev:0,text:null};save();SHUI=nid;
+  await shareSync();toast(`“${l.name}” is ready to share. Invite people below.`)}catch(e){toast('Couldn’t share it: '+(e&&e.message||e))}render()}
+async function shareInvite(lid){const sh=shOf(lid),em=(($('shem')||{}).value||'').trim(),perm=(document.querySelector('.shperm button.on')||{}).dataset?.val||'edit';if(!sh||!em)return;
+ try{const k=await cloudJson('GET','/keys?email='+encodeURIComponent(em));if(!SH.raw[sh.id])await shKey(sh);
+  await cloudJson('POST',`/shares/${sh.id}/invite`,{email:em,perm,wrapped:await shWrap(JSON.parse(k.pub),SH.raw[sh.id])});toast(`Invited ${em}. The list shows in their Tasks once they accept.`);await shareSync()}
+ catch(e){toast(String(e&&e.message||e))}render()}
+async function shareCall(path,body,msg){try{await cloudJson(body===undefined?'DELETE':'POST',path,body);if(msg)toast(msg);await shareSync()}catch(e){toast(String(e&&e.message||e))}render()}
+// The Share panel on a list's page
+function sharePanel(l){const sh=shOf(l.id);if(!cloudOn())return `<section class="shpanel"><p class="meta" style="margin:0">Sign in to Prodify Cloud to share this list with other Prodify Cloud accounts.</p></section>`;
+ if(!sh)return `<section class="shpanel"><h2 class="h2i" style="margin:0 0 4px">${uiIco('users','👥')}Share this list</h2><p class="meta" style="margin:0 0 10px">Invite other Prodify Cloud accounts by email. The list shows up in their Tasks and stays in sync; each person can edit it or only view it. It’s encrypted, so Prodify Cloud can’t read it.</p><button class="b" data-act="shStart" data-val="${esc(l.id)}">Start sharing</button></section>`;
+ const owner=sh.owner,ppl=sh.members||[],seg=(u)=>`<div class="moods seg shrole">${[['edit','Can edit'],['view','Can view']].map(([v,t])=>`<button class="${u.perm===v?'on':''}" data-act="shPerm" data-val="${v}" data-u="${esc(u.userId)}" ${owner?'':'disabled'}>${t}</button>`).join('')}</div>`;
+ return `<section class="shpanel"><h2 class="h2i" style="margin:0 0 10px">${uiIco('users','👥')}Shared ${owner?'by you':`by ${esc((ppl.find(x=>x.perm==='owner')||{}).email||'')}`}</h2>
+<div class="shppl">${ppl.map(u=>`<div class="shrow"><span class="shav">${esc((u.email[0]||'?').toUpperCase())}</span><span class="shwho"><b data-notr>${esc(u.email)}</b><span class="meta">${u.perm==='owner'?'Owner':u.status==='pending'?'Invited, hasn’t accepted yet':u.perm==='edit'?'Can edit':'Can view'}</span></span>${u.perm==='owner'?'':owner?`${seg(u)}<button class="cx rbtn" data-act="shRemove" data-u="${esc(u.userId)}" title="Remove" aria-label="Remove ${esc(u.email)}">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</div>`).join('')}</div>
+${owner?`<div class="row shinv"><input id="shem" type="email" placeholder="Their Prodify Cloud email" autocomplete="off" aria-label="Email to invite"><div class="moods seg shperm"><button class="on" data-act="shPermNew" data-val="edit">Can edit</button><button data-act="shPermNew" data-val="view">Can view</button></div><button class="b" data-act="shInvite" data-val="${esc(l.id)}">Invite</button></div>
+<div class="row" style="margin:12px 0 0"><button class="g gdanger" data-act="shStop" data-val="${esc(l.id)}">Stop sharing</button></div>`:`<p class="meta" style="margin:10px 0 0">You ${sh.perm==='edit'?'can edit':'can view'} this list.</p><div class="row" style="margin:8px 0 0"><button class="g gdanger" data-act="shLeave" data-val="${esc(l.id)}">Leave list</button></div>`}</section>`}
+// Invitations, at the top of Tasks
+const shareInvites=()=>{const p=SH.list.filter(x=>x.status==='pending');return p.length?`<section class="shinvs">${p.map(x=>`<div class="shrow"><span class="shav">${uiIco('users','👥')}</span><span class="shwho"><b data-notr>${esc(x.invitedBy)}</b><span class="meta">shared a task list with you · ${x.perm==='edit'?'you can edit it':'you can view it'}</span></span><button class="b" data-act="shAccept" data-val="${esc(x.id)}">Accept</button><button class="g" data-act="shDecline" data-val="${esc(x.id)}">Decline</button></div>`).join('')}</section>`:''};
+setInterval(()=>cloudSync(),60000);
+/* Near real time: while Prodify is in front, every 5 seconds it asks the cloud whether anything changed since the last
+   sync (an empty answer when nothing did), and syncs at once when another device changed something: Home, notes,
+   tasks or settings show up within seconds. Its own uploads are recognized and skipped. */
+let cpSince=0,cpTick=0,cpBusy=false;
+async function cloudPoll(){if(cpBusy||!cloudOn()||!encOn()||!ACCREADY||PWLOCK||WHO||cloudBusy||cloudMismatch||!CS)return;cpBusy=true;
+ try{const since=Math.max(cpSince,CFG.cloud.seq||0),r=await cloudJson('GET','/changes?since='+since);cpSince=Math.max(since,+r.seq||0);
+  if((r.items||[]).some(it=>CS.rev[it.id]!==it.rev))cloudSoon(0)}catch(e){}finally{cpBusy=false}}
+setInterval(()=>{if(document.hidden||!document.hasFocus())return;if(++cpTick%5===0)cloudPoll()},1000);window.addEventListener('focus',()=>cloudSoon(300));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloudSoon(300)});// phones: back to the app
 // Joining a cloud that belongs to another account: this device takes that account (its password unlocks it), and
 // its own notes are re-encrypted with that account's key and merged into the cloud on the next round.
 async function cloudAdopt(pw){const t=cloudMismatch&&cloudMismatch.text,a=accParse(t);if(!a)return false;const k=await accKey(pw,false,a)||await accKey(pw,true,a);if(!k)return false;
  DKRAW=k;DK=await aesKey(k);NHK=null;ACCT=a;FS[ACCK]=t;Object.keys(FS).forEach(x=>{if(x!==ACCK)NEEDW.add(x)});CS={base:{},rev:{},ids:{}};CFG.cloud.seq=0;cloudMismatch=null;save();await SQ;await accConvertExtra(true);return true}
+/* Sign out: the account leaves this device. What isn't in the cloud yet is uploaded first (asking before going on if
+   that fails), then this device's copy, the account and its settings are removed, as with Delete everything, and
+   setup opens. Everything stays in Prodify Cloud: signing in again brings it back. */
+async function cloudSignOutAll(){
+ if(!await askConfirm({title:'Sign out of Prodify Cloud?',text:`Your account and its notes, tasks and files leave this ${TAURI?'device':'browser'}. Everything stays in Prodify Cloud, and signing in again brings it back.`,ok:'Sign out'}))return;
+ toast('Uploading your latest changes…');
+ try{flushNote()}catch(e){}save();await SQ;cloudErr='';
+ for(let i=0;i<40&&cloudBusy;i++)await new Promise(r=>setTimeout(r,250));
+ for(let i=0;i<3;i++){clearTimeout(cloudTimer);await cloudSync();if(cloudErr||!cloudTimer)break}
+ const why=cloudErr||(cloudFull?'Your Prodify Cloud storage is full.':!ACCREADY||!encOn()?'This account isn’t syncing right now.':'');
+ if(why&&!await askConfirm({title:'Some changes aren’t in the cloud',text:`${why} Changes made on this ${TAURI?'device':'browser'} since the last sync would be lost. Sign out anyway?`,ok:'Sign out anyway'}))return;
+ await wipeAll(true)}
 async function cloudSignOut(){try{await cloudJson('POST','/auth/logout',{})}catch(e){}const url=CFG.cloud&&CFG.cloud.url;CFG.cloud={url};saveCfg();CS=null;MFAUI=null;CLOUDUI=null;store.set('prodify.cloudbase'+USUF,null);cloudErr='';cloudMismatch=null;cloudFull=false}
 const mfaBlock=(m,dis)=>{const U=MFAUI;
  const panel=!U?'':U.step==='setup'?`<div class="accpanel mfaset"><p style="margin:0 0 8px">Scan this with an authenticator app (Google Authenticator, Aegis, 1Password…), then type the 6-digit code it shows.</p><div class="mfaqr">${qrSvg(U.uri)}</div>${/Android|iPhone|iPad/i.test(navigator.userAgent)?`<a class="g mfaopen" href="${esc(U.uri)}">Open in my authenticator app</a>`:''}<p class="meta" style="margin:8px 0 2px">Can’t scan it? Enter this key:</p><div class="row" style="margin:0"><code class="mfakey" data-notr>${esc(U.secret.replace(/(.{4})/g,'$1 ').trim())}</code><button class="g" data-act="mfaCopyKey">Copy</button></div>${L('Code')}<input id="mfacode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" aria-label="Code"><div class="row"><button class="b" data-act="mfaOn" ${dis}>Turn on</button><button class="g" data-act="mfaT">Cancel</button></div></div>`
   :U.step==='backup'?`<div class="accpanel"><p style="margin:0 0 6px">Backup codes: if you lose your phone, each one signs you in once. Keep them somewhere safe. They aren’t shown again.</p><div class="mfacodes" data-notr>${U.codes.map(c=>`<code>${esc(c)}</code>`).join('')}</div><div class="row"><button class="g" data-act="mfaCopy">Copy</button><button class="b" data-act="mfaDone">I’ve saved them</button></div></div>`
   :`<div class="accpanel"><p style="margin:0 0 6px">Type a code from your authenticator app, or a backup code, to turn it off.</p><input id="mfacode" inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="123456" aria-label="Code"><div class="row"><button class="b" data-act="mfaOff" ${dis}>Turn off</button><button class="g" data-act="mfaT">Cancel</button></div></div>`;
  return `<div class="swrow" style="margin-top:10px"><span>Two-step verification <span class="meta">${m.mfa?'On: signing in also asks for a code from your authenticator app.':'Signing in also asks for a code from an authenticator app on your phone.'}</span></span>${swBtn(!!m.mfa||(U&&U.step==='setup'),'data-act="mfaT" '+dis,'Two-step verification')}</div>${panel}`};
+if(ACCREADY&&!LOCKED)extRefresh().catch(()=>{});
 cloudSoon(2500);// first round shortly after opening (skipped while locked)
 
 /* ---------- RetroAchievements (Games collection) ----------
@@ -5617,6 +7190,23 @@ async function raSync(quiet){if(!raOn()||raBusy)return;raBusy=true;if(!quiet)ren
   raMsg='';if(!quiet||added)toast(added||updated?`RetroAchievements · ${added} added, ${updated} updated`:'RetroAchievements · everything is up to date');return{added,updated}}
  catch(e){raMsg=String(e&&e.message||e);if(!quiet)toast('RetroAchievements: '+raMsg)}
  finally{raBusy=false;if(view==='collections'||view==='settings')rerenderKeep()}}
+/* Collections → RetroAchievements (shown when it's connected): your totals, the achievements you earned lately (fetched
+   when the page opens, kept for this session) and every game with achievements, filtered and sorted. */
+let raF='all',raSortK='played',RAREC=null;
+async function raLoadRecent(force){if(!raOn()||(RAREC&&!force))return;RAREC={busy:true};
+ try{const u=await raUser(),l=await raApi('API_GetUserRecentAchievements',{u,m:60*24*30});RAREC={l:Array.isArray(l)?l:[]}}catch(e){RAREC={err:String(e&&e.message||e)}}
+ if(view==='collections'&&colType==='ra')rerenderKeep()}
+function raPage(all){const gs=all.filter(x=>x.type==='game'&&x.raId);if(!RAREC)setTimeout(()=>raLoadRecent(),0);
+ const pc=x=>x.raTotal?x.raGot/x.raTotal:0,aw=r=>gs.filter(x=>r.test(x.raAward)),got=gs.reduce((a,x)=>a+x.raGot,0),hard=gs.reduce((a,x)=>a+x.raHard,0),tot=gs.reduce((a,x)=>a+x.raTotal,0);
+ const F={all:()=>true,progress:x=>x.raGot>0&&x.raGot<x.raTotal&&!/mastered|completed/.test(x.raAward),mastered:x=>/mastered|completed/.test(x.raAward),beaten:x=>/beaten/.test(x.raAward),notstarted:x=>!x.raGot};
+ const S={played:(a,b)=>(b.raPlayed||'').localeCompare(a.raPlayed||''),progress:(a,b)=>pc(b)-pc(a)||b.raGot-a.raGot,title:(a,b)=>alpha(a.title,b.title),achievements:(a,b)=>b.raGot-a.raGot};
+ const ls=gs.filter(F[raF]||F.all).sort(S[raSortK]||S.played),seg=(act,cur,o)=>`<div class="moods seg">${o.map(([v,l])=>`<button data-act="${act}" data-val="${v}" class="${cur===v?'on':''}" aria-pressed="${cur===v}">${l}</button>`).join('')}</div>`;
+ const recent=!RAREC||RAREC.busy?'<p class="meta">Loading your latest achievements…</p>':RAREC.err?`<p class="meta mirerr">${esc(RAREC.err)}</p>`:RAREC.l.length?`<div class="rarec">${RAREC.l.slice(0,12).map(a=>`<button class="rarecit" data-act="raGame" data-val="${esc(String(a.GameID))}" title="${esc(a.Description||'')}">${a.BadgeURL?`<img src="${esc(raImg(a.BadgeURL))}" alt="" loading="lazy">`:`<span class="rabadge">${uiIco('trophy','🏆')}</span>`}<span><b data-notr>${esc(a.Title||'')}</b><span class="meta" data-notr>${esc(a.GameTitle||'')}</span><span class="meta">${a.Points?`${a.Points} pts · `:''}${a.Date?fmt(String(a.Date).slice(0,10)):''}${+a.HardcoreMode?' · hardcore':''}</span></span></button>`).join('')}</div>`:'<p class="meta">No achievements in the last 30 days.</p>';
+ return `<section class="rapage"><div class="head" style="margin:0 0 10px;align-items:center"><h2 class="h2i" style="margin:0">${uiIco('trophy','🏆')}<span data-notr>${esc(CFG.raUser||'RetroAchievements')}</span></h2><span class="row" style="margin:0;gap:8px"><span class="meta">${CFG.raLast?'Synced '+nAgo(CFG.raLast).toLowerCase():''}</span><button class="g" data-act="raSync" ${raBusy?'disabled':''}>${raBusy?'Syncing…':'Sync now'}</button><button class="x" data-act="col:link" data-val="https://retroachievements.org/user/${esc(encodeURIComponent(CFG.raUser||''))}">Profile ${sym('arrow-square-out')}</button></span></div>
+<div class="rastats"><div><b>${got}</b><span class="meta">Achievements</span></div><div><b>${hard}</b><span class="meta">Hardcore</span></div><div><b>${gs.length}</b><span class="meta">Games</span></div><div><b>${aw(/mastered|completed/).length}</b><span class="meta">Mastered</span></div><div><b>${aw(/beaten/).length}</b><span class="meta">Beaten</span></div><div><b>${tot?Math.round(got/tot*100):0}%</b><span class="meta">Completion</span></div></div></section>
+<section><h2 style="margin:0 0 10px">Latest achievements</h2>${recent}</section>
+<section><div class="colbar" style="margin:0 0 10px">${seg('raF',raF,[['all','All'],['progress','In progress'],['beaten','Beaten'],['mastered','Mastered'],['notstarted','Not started']])}<span class="nsort segsel"><span class="meta">Sort</span>${seg('raSort',raSortK,[['played','Last played'],['progress','Progress'],['achievements','Achievements'],['title','Title']])}</span></div>
+${ls.length?`<div class="ralist rabig">${ls.map(x=>{const p=Math.round(pc(x)*100),al=raAwardLabel(x.raAward);return `<button class="rarow" data-act="col:open" data-k="${esc(x.k)}" data-colk="${esc(x.k)}"><span class="racov">${cimg(x)}</span><span class="ratx"><b data-notr>${esc(x.title)}</b><span class="meta" data-notr>${esc(x.creator||'')}</span><span class="rabar"><i style="width:${p}%"></i></span><span class="meta">${x.raGot} of ${x.raTotal} · ${p}%${x.raHard?` · ${x.raHard} hardcore`:''}${al?` · <span class="raaw">${al}</span>`:''}${x.raPlayed?` · ${fmt(x.raPlayed.slice(0,10))}`:''}</span></span></button>`}).join('')}</div>`:`<p class="empty">${gs.length?'No games match this filter.':'No games yet. Press Sync now to import them.'}</p>`}</section>`}
 // A game's achievements, fetched when its page opens (kept for this session).
 async function raLoadGame(id,force){if(!raOn()||(!force&&RAG[id]))return;RAG[id]={busy:true};if(force)render();
  try{const u=await raUser(),g=await raApi('API_GetGameInfoAndUserProgress',{u,g:id,a:1});RAG[id]={g}}catch(e){RAG[id]={err:String(e&&e.message||e)}}
@@ -5633,7 +7223,7 @@ const raSettings=()=>`<div class="rasettings consec"><h3 class="conh">RetroAchie
 <div class="row" style="margin:0"><button class="x" data-act="col:link" data-val="https://retroachievements.org/controlpanel.php" style="margin-left:-6px">Get your key (Settings → Keys) ${sym('arrow-square-out')}</button><button class="g" data-act="raTest" ${raOn()?'':'disabled'}>Test connection</button><button class="g" data-act="raSync" ${raOn()&&!raBusy?'':'disabled'}>${raBusy?'Syncing…':'Sync now'}</button></div>
 ${raMsg?`<p class="meta ${/^Connected/.test(raMsg)?'':'mirerr'}" style="margin:6px 0 0">${esc(raMsg)}</p>`:CFG.raLast?`<p class="meta" style="margin:6px 0 0">Last synced ${fmt(new Date(CFG.raLast).toISOString().slice(0,10))}</p>`:''}</div>`;
 // Opening Games syncs on its own at most every 30 minutes.
-const raAuto=()=>{if(raOn()&&!raBusy&&Date.now()-(CFG.raLast||0)>30*60000)raSync(true)};
+const raAuto=()=>{if(cloudWait()){setTimeout(raAuto,4000);return}if(raOn()&&!raBusy&&Date.now()-(CFG.raLast||0)>30*60000)raSync(true)};
 
 /* ---------- Steam (Games collection) ----------
    With a Steam profile and the person's own Steam Web API key (Settings → Notes, journal and more → Collections),
@@ -5704,7 +7294,7 @@ const smSettings=()=>`<div class="rasettings smsettings consec"><h3 class="conh"
 <p class="meta" style="margin:6px 0 0">In Steam, set Edit profile → Privacy settings → “Game details” to Public, or Steam won’t share your games.</p>
 ${smMsg?`<p class="meta ${/^Connected/.test(smMsg)&&!/private/.test(smMsg)?'':'mirerr'}" style="margin:6px 0 0">${esc(smMsg)}</p>`:CFG.smLast?`<p class="meta" style="margin:6px 0 0">Last synced ${fmt(new Date(CFG.smLast).toISOString().slice(0,10))}</p>`:''}</div>`;
 // Opening Games syncs each connected service on its own at most every 30 minutes.
-const gamesAuto=()=>{raAuto();if(smOn()&&TAURI&&!smBusy&&Date.now()-(CFG.smLast||0)>30*60000)smSync(true)};
+const gamesAuto=()=>{if(cloudWait()){setTimeout(gamesAuto,4000);return}raAuto();if(smOn()&&TAURI&&!smBusy&&Date.now()-(CFG.smLast||0)>30*60000)smSync(true)};
 
 // Settings → AI: one switch for every AI feature, then (when on) the journal questions and the API key.
 const aiSection=()=>`<section class="aisec"><h2>AI</h2>${swRow('Use AI','aiUse',aiOn())}<p class="meta" style="margin:6px 0 0">${aiOn()?'AI can suggest journal questions and help with your notes (summaries, tags, rewriting). It only runs when you set it up below, and only what it needs is sent to Anthropic.':'AI is off: nothing is sent to an AI service, new journal questions come from the built-in list, and the AI tools in Notes are hidden.'}</p>
