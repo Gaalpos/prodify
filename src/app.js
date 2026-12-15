@@ -186,6 +186,33 @@ const THEMES={
 const themeVars=(t,dark)=>{const v={...t[dark?'dark':'light']},a=ACC[CFG.accent]||ACC.teal;
  if(t.acc){v.ac=a[dark?2:0];v.onac=dark?'#14181c':'#ffffff';if(t.acc==='full')v.acs=a[dark?3:1]}
  return Object.entries(v).map(([k,x])=>`--${k}:${x}`).join(';')};
+/* Material 3 Expressive (Design style → Expressive): every color comes from one seed color. Tonal palettes are built in
+   CIE LCh (tone = lightness 0–100, at the seed's hue and a set chroma) and mapped to Material's color roles, then to the
+   app's color variables (--x… for the roles the app has no variable for). The theme picker steps aside while it's on. */
+const EXSEEDS=[['#6750a4','Violet'],['#3f5aa8','Blue'],['#1f6f78','Teal'],['#2f7a4a','Green'],['#8a6d12','Olive'],['#b4530c','Orange'],['#b0405c','Rose'],['#8a4a8f','Plum']];
+const exSeed=()=>/^#[0-9a-f]{6}$/i.test(CFG.exSeed||'')?CFG.exSeed:EXSEEDS[0][0];
+function hexLch(hex){const m=String(hex).match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i);if(!m)return{L:50,C:40,h:290};
+ const [r,g,b]=m.slice(1).map(x=>{const v=parseInt(x,16)/255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4});
+ const X=(0.4124*r+0.3576*g+0.1805*b)/0.95047,Y=0.2126*r+0.7152*g+0.0722*b,Z=(0.0193*r+0.1192*g+0.9505*b)/1.08883,f=t=>t>0.008856?Math.cbrt(t):7.787*t+16/116;
+ const L=116*f(Y)-16,A=500*(f(X)-f(Y)),B=200*(f(Y)-f(Z));return{L,C:Math.hypot(A,B),h:(Math.atan2(B,A)*180/Math.PI+360)%360}}
+// A tone of a hue at a chroma, as sRGB hex; chroma is lowered until the color fits sRGB.
+function lchHex(L,C,h){const rgb=c=>{const a=c*Math.cos(h*Math.PI/180),b=c*Math.sin(h*Math.PI/180),fy=(L+16)/116,fx=fy+a/500,fz=fy-b/200,inv=t=>t**3>0.008856?t**3:(t-16/116)/7.787;
+  const X=0.95047*inv(fx),Y=L>8?fy**3:L/903.3,Z=1.08883*inv(fz);return [3.2406*X-1.5372*Y-0.4986*Z,-0.9689*X+1.8758*Y+0.0415*Z,0.0557*X-0.2040*Y+1.0570*Z].map(v=>v<=0.0031308?12.92*v:1.055*Math.max(0,v)**(1/2.4)-0.055)};
+ const ok=v=>v.every(x=>x>=-0.002&&x<=1.002);let out=rgb(C);
+ if(!ok(out)){let lo=0,hi=C;for(let i=0;i<20;i++){const m=(lo+hi)/2;if(ok(rgb(m)))lo=m;else hi=m}out=rgb(lo)}
+ return '#'+out.map(v=>Math.round(Math.min(1,Math.max(0,v))*255).toString(16).padStart(2,'0')).join('')}
+function exRoles(seed,dark){const {C,h}=hexLch(seed),pc=Math.min(72,Math.max(C,44)),P=t=>lchHex(t,t>=85?Math.min(pc,20):pc,h),S=t=>lchHex(t,t>=85?11:16,h),T=t=>lchHex(t,t>=85?20:30,(h+60)%360),Q=t=>lchHex(t,30,(h+300)%360),N=t=>lchHex(t,5,h),V=t=>lchHex(t,10,h);
+ return dark?{bg:N(6),sf:N(13),fld:N(22),ink:N(92),mut:V(80),line:V(30),ac:P(80),onac:P(20),acs:S(30),am:T(80),pl:Q(80),
+   xpc:P(30),xonpc:P(90),xsc:S(30),xonsc:S(90),xtc:T(30),xontc:T(90),xhi:N(22),xmid:N(17),xout:V(60),xinv:N(90),xoninv:N(20),xerr:lchHex(80,40,30),xshadow:'rgba(0,0,0,.5)'}
+  :{bg:N(95),sf:N(99),fld:N(91),ink:N(10),mut:V(30),line:V(86),ac:P(40),onac:P(100),acs:S(90),am:T(40),pl:Q(40),
+   xpc:P(90),xonpc:P(10),xsc:S(90),xonsc:S(10),xtc:T(90),xontc:T(10),xhi:N(90),xmid:N(93),xout:V(50),xinv:N(20),xoninv:N(95),xerr:lchHex(40,60,30),xshadow:'rgba(0,0,0,.18)'}}
+const exVars=dark=>Object.entries(exRoles(exSeed(),dark)).map(([k,x])=>`--${k}:${x}`).join(';');
+const isEx=()=>CFG.uiStyle==='expressive';
+// Your own color: the page recolors live while the picker moves; the choice is kept when it closes.
+document.addEventListener('input',e=>{if(e.target.id!=='exseedc')return;CFG.exSeed=e.target.value;apply()});
+document.addEventListener('change',e=>{if(e.target.id!=='exseedc')return;CFG.exSeed=e.target.value;saveCfg();apply();rerenderKeep()});
+const exSeedPick=()=>{const cur=exSeed().toLowerCase(),custom=!EXSEEDS.some(([c])=>c===cur);
+ return `<div class="exseeds" role="group" aria-label="Color">${EXSEEDS.map(([c,n])=>`<button class="exsw${c===cur?' on':''}" data-act="exSeed" data-val="${c}" title="${n}" aria-label="${n}" aria-pressed="${c===cur}" style="--sw:${c};--sw2:${lchHex(90,16,hexLch(c).h)};--sw3:${lchHex(70,30,(hexLch(c).h+60)%360)}"><i></i></button>`).join('')}<label class="exsw excustom${custom?' on':''}" title="Your own color" style="--sw:${cur}"><input type="color" id="exseedc" value="${cur}" aria-label="Your own color">${sym('eyedropper')||'+'}</label></div>`};
 /* Custom themes: CFG.customThemes = [{id, name, light:{…}, dark:{…}}], added to THEMES as "c-<id>". Each can be exported
    as a .prodify-theme.json file and imported again (here or on another computer). */
 const TCOLS=[['bg','Background'],['sf','Cards'],['ink','Text'],['mut','Secondary text'],['line','Lines'],['ac','Accent'],['acs','Accent tint'],['am','Events'],['pl','Journal']];
@@ -235,12 +262,12 @@ function zoomStep(d){const i=ZOOMS.indexOf(ZOOMS.includes(+CFG.zoom)?+CFG.zoom:1
 document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const k=e.key,z=onBoard()?hbZoomStep:zoomStep;if(k==='='||k==='+'){e.preventDefault();z(1)}else if(k==='-'||k==='_'){e.preventDefault();z(-1)}else if(k==='0'){e.preventDefault();z(0)}});
 function apply(){applyZoom();appIconApply();document.body.classList.toggle('shine',CFG.shine!==false);document.body.classList.toggle('shine-plain',CFG.shineColor==='white');document.body.classList.toggle('shine-rainbow',CFG.shineColor==='rainbow');document.body.classList.toggle('vivid',CFG.cardColors==='vibrant');document.documentElement.classList.toggle('noscroll',!CFG.scrollbars);document.documentElement.lang=CFG.lang==='es'?'es':'en';setTimeout(()=>{if(CFG.lang==='es')i18nRun(document.body);else i18nRestore(document.body)});
  const r=document.documentElement,a=ACC[CFG.accent]||ACC.teal,ap=document.getElementById('app');if(ap){ap.className='nav-'+(CFG.navLayout||'side')+(CFG.navAuto&&CFG.navLayout!=='top'?' navauto':'')+(CFG.navLayout==='cards'&&navCols()===3?' navc3':'');ap.classList.remove('navshow')}navWidth();
- CFG.theme==='system'?r.removeAttribute('data-theme'):r.setAttribute('data-theme',CFG.theme);r.dataset.style=['accent','colorful','mono','material'].includes(CFG.uiStyle)?CFG.uiStyle:'default';r.dataset.pal=THEMES[CFG.palette]?CFG.palette:'classic';
- const t=THEMES[CFG.palette]||THEMES.classic,dk=themeVars(t,1);
- document.getElementById('sty').textContent=`:root{${themeVars(t,0)}}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${dk};color-scheme:dark}}:root[data-theme="dark"]{${dk};color-scheme:dark}${fontCSS()}body{font-size:${CFG.size}px}`}
+ CFG.theme==='system'?r.removeAttribute('data-theme'):r.setAttribute('data-theme',CFG.theme);r.dataset.style=['accent','colorful','mono','material','expressive'].includes(CFG.uiStyle)?CFG.uiStyle:'default';r.dataset.pal=THEMES[CFG.palette]?CFG.palette:'classic';
+ const t=THEMES[CFG.palette]||THEMES.classic,dk=isEx()?exVars(1):themeVars(t,1);
+ document.getElementById('sty').textContent=`:root{${isEx()?exVars(0):themeVars(t,0)}}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${dk};color-scheme:dark}}:root[data-theme="dark"]{${dk};color-scheme:dark}${fontCSS()}body{font-size:${CFG.size}px}`}
 // Default keeps the original mix (Figtree interface, Literata writing). Any other choice sets the font for the whole app;
 // the Markdown editor and code stay monospace unless the chosen font is itself monospace.
-const fontCSS=()=>{const f=FONTS[CFG.font];if(!f)return '';const mono=CFG.font==='mono'||CFG.font==='jetbrains';
+const fontCSS=()=>{if(isEx())return '';const f=FONTS[CFG.font];if(!f)return '';const mono=CFG.font==='mono'||CFG.font==='jetbrains';
  return `body,body *:not(code):not(.mono){font-family:${f}!important}`+(mono?`.mono,code{font-family:${f}!important}`:'')};
 const clock=()=>{const d=new Date(),h=d.getHours();return CFG.time==='12'?`${h%12||12}:${pad(d.getMinutes())} ${h<12?'AM':'PM'}`:`${pad(h)}:${pad(d.getMinutes())}`};
 const pad=n=>String(n).padStart(2,'0');
@@ -1389,7 +1416,7 @@ const setRow=(x,w)=>{const c=x[2]();if(x[3]==='raw')return `<div class="setrow">
 const onOff=k=>tog(k,!!CFG[k]);
 const SETS=()=>[
  ['Theme','color color palette appearance classic oled notepad forest aqua princess custom new theme create edit import export colors editor json',()=>themeGrid()],
- ['Design style','appearance style black gray grey monochrome mono grayscale dark accent filled buttons colorful colourful color vibrant tinted material android google shapes buttons fields rounded look prodify',()=>seg('uiStyle',[['default','Prodify'],['accent','Accent'],['colorful','Colorful'],['mono','Black & gray'],['material','Material']],['accent','colorful','mono','material'].includes(CFG.uiStyle)?CFG.uiStyle:'default')],
+ ['Design style','appearance style black gray grey monochrome mono grayscale dark accent filled buttons colorful colourful color vibrant tinted material android google shapes buttons fields rounded look prodify',()=>seg('uiStyle',[['default','Prodify'],['accent','Accent'],['colorful','Colorful'],['mono','Black & gray'],['material','Material'],['expressive','Expressive']],['accent','colorful','mono','material','expressive'].includes(CFG.uiStyle)?CFG.uiStyle:'default')],
  ['Mode','dark light system appearance night theme',()=>seg('theme',[['system','System'],['light','Light'],['dark','Dark']],CFG.theme)],
  ...((THEMES[CFG.palette]||THEMES.classic).acc?[['Accent color','color appearance',()=>`<div class="moods">${Object.entries(ACC).map(([k,a])=>`<button data-act="set" data-s="accent" data-val="${k}" class="${CFG.accent===k?'on':''}"><span class="dot" style="background:${a[0]}"></span>${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div>`]]:[]),
  ['Font','typeface writing serif sans mono jetbrains appearance',()=>seg('font',[['jetbrains','JetBrains Mono'],['default','Classic'],['serif','Serif'],['sans','Sans'],['mono','Mono']],CFG.font)],
@@ -2972,7 +2999,7 @@ ${L('What should we call you?')}<input id="onbname" value="${esc(CFG.name||'')}"
  else if(id==='look')body=`${icon('settings')}<h1>Make it yours</h1><p class="onbdesc">Pick how Prodify looks. There are more themes, colors and fonts in Settings → Appearance.</p>
 ${L('Mode')}${seg('theme',[['system','System'],['light','Light'],['dark','Dark']],CFG.theme)}
 ${L('Theme')}<div class="tgrid onbthemes">${Object.keys(THEMES).filter(k=>!THEMES[k].custom).map(themeCard).join('')}</div>
-${L('Design style')}${seg('uiStyle',[['default','Prodify'],['accent','Accent'],['colorful','Colorful'],['mono','Black & gray'],['material','Material']],['accent','colorful','mono','material'].includes(CFG.uiStyle)?CFG.uiStyle:'default')}
+${L('Design style')}${seg('uiStyle',[['default','Prodify'],['accent','Accent'],['colorful','Colorful'],['mono','Black & gray'],['material','Material'],['expressive','Expressive']],['accent','colorful','mono','material','expressive'].includes(CFG.uiStyle)?CFG.uiStyle:'default')}
 <div class="onbnav"><button class="b onbbig" data-act="onbNext">Continue${lineIco('M9 5l7 7-7 7')}</button></div>`;
  else{const used=ONBF.filter(f=>secOn(f[0])),off=ONBF.filter(f=>!secOn(f[0]));
   body=`<div class="onbhero"><span class="onblogo done">${lineIco('M5 12.5l4.5 4.5L19 7')}</span><h1>You’re all set${CFG.name?', '+esc(CFG.name):''}</h1><p class="sub">${used.length} of ${n} features are on. Turn any of them on or off later in Settings → Sections.</p></div>
@@ -4727,12 +4754,12 @@ V.settingsPage=()=>{if(SETG&&!setQ.trim()){const g=SETGROUPS.find(x=>x[0]===SETG
  return `<h1>Settings</h1><p class="sub">Saved ${TAURI?'on this computer':'in this browser'}. Your notes and journal are not affected by these.</p>
 <div class="hsearch setsearch secsearch">${sym('magnifying-glass')}<input id="setq" value="${esc(setQ)}" placeholder="Search settings" aria-label="Search settings" autocomplete="off">${setQ?'<button class="x" data-act="setqClear" aria-label="Clear search">Clear</button>':''}</div>
 ${setQ.trim()?setSearch():setTiles(setSplit())}`};
-V.settingsAll=()=>`<section><h2>Appearance</h2>${L('Theme')}${themeGrid()}
+V.settingsAll=()=>`<section><h2>Appearance</h2>${isEx()?`${L('Color')}${exSeedPick()}<p class="meta" style="margin:6px 0 0">Expressive builds every color from this one, in light and dark. Themes come back when you choose another design style.</p>`:L('Theme')+themeGrid()}
 ${L('Mode')}${seg('theme',[['system','System'],['light','Light'],['dark','Dark']],CFG.theme)}
 ${L('App icon')}${appIconPick()}<p class="meta" style="margin:6px 0 0">${/Android|iPhone|iPad/i.test(navigator.userAgent)?'The icon on your home screen stays Aurora; phones only allow the one that came with the app.':/Linux/.test(navigator.userAgent)?'Changes the window icon right away; the taskbar and app menu change after Prodify restarts.':'Changes the window and taskbar icon. The icon in your Start menu stays Aurora.'}</p>
-${L('Design style')}${seg('uiStyle',[['default','Prodify'],['accent','Accent'],['colorful','Colorful'],['mono','Black & gray'],['material','Material']],['accent','colorful','mono','material'].includes(CFG.uiStyle)?CFG.uiStyle:'default')}<p class="meta" style="margin:6px 0 0">Changes shapes, buttons, fields and type across the app. Works with any theme and color.</p>
-${(THEMES[CFG.palette]||THEMES.classic).acc?`${L('Accent color')}<div class="moods">${Object.entries(ACC).map(([k,a])=>`<button data-act="set" data-s="accent" data-val="${k}" class="${CFG.accent===k?'on':''}"><span class="dot" style="background:${a[0]}"></span>${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div>`:''}
-${L('Font')}${seg('font',[['jetbrains','JetBrains Mono'],['default','Classic'],['serif','Serif'],['sans','Sans'],['mono','Mono']],CFG.font)}<p class="meta" style="margin:6px 0 0">JetBrains Mono is the default. Classic uses Figtree for menus and Literata for writing. The others change the whole app.</p>
+${L('Design style')}${seg('uiStyle',[['default','Prodify'],['accent','Accent'],['colorful','Colorful'],['mono','Black & gray'],['material','Material'],['expressive','Expressive']],['accent','colorful','mono','material','expressive'].includes(CFG.uiStyle)?CFG.uiStyle:'default')}<p class="meta" style="margin:6px 0 0">Changes shapes, buttons, fields and type across the app. Works with any theme and color.</p>
+${!isEx()&&(THEMES[CFG.palette]||THEMES.classic).acc?`${L('Accent color')}<div class="moods">${Object.entries(ACC).map(([k,a])=>`<button data-act="set" data-s="accent" data-val="${k}" class="${CFG.accent===k?'on':''}"><span class="dot" style="background:${a[0]}"></span>${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div>`:''}
+${isEx()?'':`${L('Font')}${seg('font',[['jetbrains','JetBrains Mono'],['default','Classic'],['serif','Serif'],['sans','Sans'],['mono','Mono']],CFG.font)}<p class="meta" style="margin:6px 0 0">JetBrains Mono is the default. Classic uses Figtree for menus and Literata for writing. The others change the whole app.</p>`}
 ${L('Text size')}${seg('size',[[14,'Small'],[16,'Medium'],[18,'Large']],CFG.size)}
 ${L('Zoom')}${seg('zoom',ZOOMS.map(z=>[z,z+'%']),ZOOMS.includes(+CFG.zoom)?+CFG.zoom:100)}<p class="meta" style="margin:6px 0 0">Makes everything bigger or smaller. Ctrl + and Ctrl − also zoom, Ctrl 0 goes back to 100%.</p>
 ${L('Page width')}${seg('pageWidth',[['comfortable','Comfortable'],['wide','Wide'],['full','Full']],{comfortable:1,wide:1,full:1}[CFG.pageWidth]?CFG.pageWidth:'wide')}<p class="meta" style="margin:6px 0 0">How wide pages get on big windows. The rest is left as space on both sides.</p>
@@ -5869,6 +5896,7 @@ else if(a==='qcType'){qcSync();const to=b.dataset.val;if(to!==QC.type){qcCarry(Q
 else if(a==='qcMood'){qcSync();const n=+b.dataset.n;QC.f.mood=QC.f.mood===n?0:n;qcShow();return}
 else if(a==='qcSave'){qcSave();return}
 else if(a==='ipAddT'){ipAdd=!ipAdd;ipQ='';if(ipAdd)pendingFocus='#ipq'}
+else if(a==='exSeed'){CFG.exSeed=b.dataset.val;saveCfg();apply();rerenderKeep()}
 else if(a==='ipStart'){const it=FS[b.dataset.k]&&colRead(b.dataset.k);if(it){colSetStatus(it,'doing');colPut(it);toast(`${it.title} · ${statLabel(it.type,'doing')}`);ipAdd=false;ipQ=''}}
 else if(a==='ipWeb'){const q=ipQ.trim();ipAdd=false;ipQ='';view='collections';colSel=null;CD=null;colAdd=true;colSQ=q;colRes=null;window.scrollTo(0,0);render();setTimeout(()=>{const i=$('cols');if(i)i.value=q;colSearch()},30);return}
 else if(a==='medDur'){medSetDur(+b.dataset.val)}
