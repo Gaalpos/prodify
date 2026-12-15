@@ -37,13 +37,16 @@ tables are set up and updated on every start, and your data stays in the `prodif
 | `ADMIN_SECRET` | A long random secret for the admin page: accounts, plans, pausing sign-ups. `openssl rand -hex 32` makes one. Without it, the admin page is off. |
 | `RESEND_API_KEY`, `MAIL_FROM` | Sign-in codes by email, through [Resend](https://resend.com) (free up to 3,000 emails a month; verify your domain there). Leave the key empty and codes are printed in the server log instead: look for `[sign-in code]` in `docker compose logs`. That's fine for a personal or family server. |
 | `SIGNUPS` | `closed` stops new accounts (the ones already there keep working). Create your accounts first, then close it. |
+| `STORAGE_LIMIT` | Storage for each account. Empty for no limit (the default), or a size such as `500MB`, `50GB` or `2TB`. The hosted plans don't apply here. |
 | `PORT` | The port on this machine. Default 8787. |
 
 ## Connect the apps
 
-In Prodify, open **Settings → Account and data → Prodify Cloud**, open **Server**, enter your server's address (for
-example `https://prodify.example.com` or `https://minipc.tail1234.ts.net`) and press **Save**. Then sign in or create an
-account as usual. Each device has to be pointed at the server once.
+The address goes in the sign-in form, under **Server**. On a local account, open **Settings → Account and data** and
+choose **Move…** next to *Move to Prodify Cloud*; if the device is signed in to the hosted Prodify Cloud, **Sign out**
+there first. Then open **Server**, enter your server's HTTPS address (for example `https://prodify.example.com` or
+`https://minipc.tail1234.ts.net`), press **Save**, then **Email me a code** (the first time, choose a password and **Create account**; on other devices, sign in with it). Each device has to be pointed at the
+server once. The guide on the website has the full steps: https://prodify.gaalpos.dev/docs/selfhost/
 
 Accounts on your server are separate from the hosted Prodify Cloud.
 
@@ -60,13 +63,21 @@ certificate, for the web app and every app.
 
 ## Back it up
 
-Everything is in the `prodify-data` volume. To copy it:
+Everything is in the `prodify-data` volume. Stop the server for a moment so the database is copied in one piece:
 
 ```bash
-docker run --rm -v selfhost_prodify-data:/data -v "$PWD":/backup alpine tar czf /backup/prodify-data.tgz -C /data .
+docker compose stop
+docker run --rm -v prodify-cloud_prodify-data:/data -v "$PWD":/backup alpine tar czf /backup/prodify-data.tgz -C /data .
+docker compose start
 ```
 
-(The volume's full name is `<folder>_prodify-data`; `docker volume ls` shows it.)
+(The volume's full name is `<folder>_prodify-data`; `docker volume ls` shows it.) To restore, replacing what's there:
+
+```bash
+docker compose stop
+docker run --rm -v prodify-cloud_prodify-data:/data -v "$PWD":/backup alpine sh -c "rm -rf /data/* && tar xzf /backup/prodify-data.tgz -C /data"
+docker compose start
+```
 
 ## Safety
 

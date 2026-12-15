@@ -196,7 +196,7 @@ function acct(u) {
     <div class="top"><div class="t"><p class="email">${esc(u.email)}</p><div style="margin-top:6px">${badges}</div></div>
       <span class="votes" title="Last active">${ago(u.lastSeen)}</span></div>
     <div class="meter" title="${pct}%"><i class="${pct >= 90 ? 'full' : ''}" style="width:${pct}%"></i></div>
-    <div class="facts"><span>Storage: <b>${size(u.used)} of ${size(u.quota)}</b></span><span>Files: <b>${u.files}</b></span><span>Created: <b>${when(u.created)}</b></span>${u.planUntil ? `<span>Paid until: <b>${when(u.planUntil)}</b></span>` : ''}</div>
+    <div class="facts"><span>Storage: <b>${u.quota ? `${size(u.used)} of ${size(u.quota)}` : `${size(u.used)}, no limit`}</b></span><span>Files: <b>${u.files}</b></span><span>Created: <b>${when(u.created)}</b></span>${u.planUntil ? `<span>Paid until: <b>${when(u.planUntil)}</b></span>` : ''}</div>
     ${devs}
     <div class="acts"><span class="lbl">Plan</span>${plans.map((p) => `<button type="button" class="st ${u.plan === p ? 'on' : ''}" data-plan="${p}" aria-pressed="${u.plan === p}">${cap(p)}</button>`).join('')}
       <span class="sp"></span><a class="btn" href="mailto:${esc(u.email)}" style="text-decoration:none">Email</a>${u.devices.length ? '<button type="button" class="btn danger" data-signout>Sign out everywhere</button>' : ''}${u.blocked ? '<button type="button" class="btn" data-unblock>Unblock</button>' : '<button type="button" class="btn danger" data-block>Block</button>'}<button type="button" class="btn danger" data-del>Delete…</button></div>
