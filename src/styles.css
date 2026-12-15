@@ -3501,3 +3501,13 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .excustom{background:var(--sw);color:#fff}
 .excustom .sym{width:22px;height:22px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.4))}
 .excustom input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;padding:0;border:0}
+.exwall{color:#fff}.exwall .sym{position:absolute;width:20px;height:20px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.45))}.exwall.on .sym{display:none}
+/* Settings → Palette: one card per palette style, with the primary, secondary and tertiary colors it makes */
+.expals{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+.expal{all:unset;cursor:pointer;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 8px 10px;border-radius:20px;font-size:13px;font-weight:600;color:var(--mut);transition:border-radius .35s cubic-bezier(.3,1.4,.5,1),background-color .2s}
+.expal:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.expal.on{color:var(--ink);background:var(--acs);border-radius:14px}
+.expal:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.expv{display:flex;align-items:center;justify-content:center;gap:4px;width:100%;height:52px;border-radius:16px;box-shadow:inset 0 0 0 1px var(--line)}
+.expv i{width:22px;height:22px;border-radius:50%}
+.expv i:first-child{width:28px;height:28px}

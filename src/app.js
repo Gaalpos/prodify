@@ -190,7 +190,20 @@ const themeVars=(t,dark)=>{const v={...t[dark?'dark':'light']},a=ACC[CFG.accent]
    CIE LCh (tone = lightness 0–100, at the seed's hue and a set chroma) and mapped to Material's color roles, then to the
    app's color variables (--x… for the roles the app has no variable for). The theme picker steps aside while it's on. */
 const EXSEEDS=[['#6750a4','Violet'],['#3f5aa8','Blue'],['#1f6f78','Teal'],['#2f7a4a','Green'],['#8a6d12','Olive'],['#b4530c','Orange'],['#b0405c','Rose'],['#8a4a8f','Plum']];
-const exSeed=()=>/^#[0-9a-f]{6}$/i.test(CFG.exSeed||'')?CFG.exSeed:EXSEEDS[0][0];
+/* Wallpaper colors (Android 12+): MainActivity.kt exposes the system's Material You palettes as window.ProdifyAndroid.
+   Read at start and again whenever Prodify comes back to the front, in case the wallpaper changed. */
+let EXWALL=null;
+const exWallRead=()=>{let o=null;try{const t=window.ProdifyAndroid&&window.ProdifyAndroid.wallpaperColors();o=t?JSON.parse(t):null}catch(e){}const ch=JSON.stringify(o)!==JSON.stringify(EXWALL);EXWALL=o;return ch};
+exWallRead();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&exWallRead()&&isEx()&&CFG.exSeed==='wallpaper'){apply();if(view==='settings')rerenderKeep()}});
+const exWall=()=>CFG.exSeed==='wallpaper'&&!!EXWALL;
+const exSeed=()=>exWall()?EXWALL.accent1:/^#[0-9a-f]{6}$/i.test(CFG.exSeed||'')?CFG.exSeed:EXSEEDS[0][0];
+/* Palette styles, like Android's wallpaper styles: for primary, secondary, tertiary, neutral and neutral variant, a hue
+   shift from the seed and a chroma (-1: the seed's own, at least 44). Match Android takes all five from the system. */
+const EXPALS=[['tonal','Tonal'],['vibrant','Vibrant'],['expressive','Expressive'],['fruit','Fruit salad'],['rainbow','Rainbow'],['muted','Muted'],['mono','Mono']];
+const EXPAL={tonal:[[0,-1],[0,16],[60,30],[0,5],[0,10]],vibrant:[[0,90],[15,28],[30,38],[0,10],[0,14]],expressive:[[240,48],[45,28],[120,38],[15,9],[15,14]],
+ fruit:[[-50,56],[-50,42],[0,42],[0,12],[0,18]],rainbow:[[0,56],[0,18],[60,28],[0,0],[0,0]],muted:[[0,16],[0,10],[0,18],[0,2],[0,3]],mono:[[0,0],[0,0],[0,0],[0,0],[0,0]]};
+const exPal=()=>CFG.exPal==='system'?(exWall()?'system':'tonal'):EXPAL[CFG.exPal]?CFG.exPal:'tonal';
 function hexLch(hex){const m=String(hex).match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i);if(!m)return{L:50,C:40,h:290};
  const [r,g,b]=m.slice(1).map(x=>{const v=parseInt(x,16)/255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4});
  const X=(0.4124*r+0.3576*g+0.1805*b)/0.95047,Y=0.2126*r+0.7152*g+0.0722*b,Z=(0.0193*r+0.1192*g+0.9505*b)/1.08883,f=t=>t>0.008856?Math.cbrt(t):7.787*t+16/116;
@@ -201,7 +214,10 @@ function lchHex(L,C,h){const rgb=c=>{const a=c*Math.cos(h*Math.PI/180),b=c*Math.
  const ok=v=>v.every(x=>x>=-0.002&&x<=1.002);let out=rgb(C);
  if(!ok(out)){let lo=0,hi=C;for(let i=0;i<20;i++){const m=(lo+hi)/2;if(ok(rgb(m)))lo=m;else hi=m}out=rgb(lo)}
  return '#'+out.map(v=>Math.round(Math.min(1,Math.max(0,v))*255).toString(16).padStart(2,'0')).join('')}
-function exRoles(seed,dark){const {C,h}=hexLch(seed),pc=Math.min(72,Math.max(C,44)),P=t=>lchHex(t,t>=85?Math.min(pc,20):pc,h),S=t=>lchHex(t,t>=85?11:16,h),T=t=>lchHex(t,t>=85?20:30,(h+60)%360),Q=t=>lchHex(t,30,(h+300)%360),N=t=>lchHex(t,5,h),V=t=>lchHex(t,10,h);
+function exRoles(seed,dark,pal=exPal()){const {C,h}=hexLch(seed);
+ const spec=pal==='system'&&EXWALL?['accent1','accent2','accent3','neutral1','neutral2'].map(k=>{const x=hexLch(EXWALL[k]);return [x.h,x.C,1]}):(EXPAL[pal]||EXPAL.tonal).map(([dh,c])=>[(h+dh+360)%360,c<0?Math.min(72,Math.max(C,44)):c]);
+ // Light container tones keep less chroma, as in Material; very light tints otherwise turn neon.
+ const mk=([hh,c])=>t=>lchHex(t,t>=85?Math.min(c*.7,22):c,hh),[P,S,T,N,V]=spec.map(mk),Q=mk([(spec[2][0]+240)%360,spec[2][1]]);
  return dark?{bg:N(6),sf:N(13),fld:N(22),ink:N(92),mut:V(80),line:V(30),ac:P(80),onac:P(20),acs:S(30),am:T(80),pl:Q(80),
    xpc:P(30),xonpc:P(90),xsc:S(30),xonsc:S(90),xtc:T(30),xontc:T(90),xhi:N(22),xmid:N(17),xout:V(60),xinv:N(90),xoninv:N(20),xerr:lchHex(80,40,30),xshadow:'rgba(0,0,0,.5)'}
   :{bg:N(95),sf:N(99),fld:N(91),ink:N(10),mut:V(30),line:V(86),ac:P(40),onac:P(100),acs:S(90),am:T(40),pl:Q(40),
@@ -211,8 +227,12 @@ const isEx=()=>CFG.uiStyle==='expressive';
 // Your own color: the page recolors live while the picker moves; the choice is kept when it closes.
 document.addEventListener('input',e=>{if(e.target.id!=='exseedc')return;CFG.exSeed=e.target.value;apply()});
 document.addEventListener('change',e=>{if(e.target.id!=='exseedc')return;CFG.exSeed=e.target.value;saveCfg();apply();rerenderKeep()});
-const exSeedPick=()=>{const cur=exSeed().toLowerCase(),custom=!EXSEEDS.some(([c])=>c===cur);
- return `<div class="exseeds" role="group" aria-label="Color">${EXSEEDS.map(([c,n])=>`<button class="exsw${c===cur?' on':''}" data-act="exSeed" data-val="${c}" title="${n}" aria-label="${n}" aria-pressed="${c===cur}" style="--sw:${c};--sw2:${lchHex(90,16,hexLch(c).h)};--sw3:${lchHex(70,30,(hexLch(c).h+60)%360)}"><i></i></button>`).join('')}<label class="exsw excustom${custom?' on':''}" title="Your own color" style="--sw:${cur}"><input type="color" id="exseedc" value="${cur}" aria-label="Your own color">${sym('eyedropper')||'+'}</label></div>`};
+const exSeedPick=()=>{const cur=exSeed().toLowerCase(),wall=exWall(),custom=!wall&&!EXSEEDS.some(([c])=>c===cur),tri=c=>{const x=hexLch(c).h;return `--sw:${c};--sw2:${lchHex(90,16,x)};--sw3:${lchHex(70,30,(x+60)%360)}`};
+ return `<div class="exseeds" role="group" aria-label="Color">${EXWALL?`<button class="exsw exwall${wall?' on':''}" data-act="exSeed" data-val="wallpaper" title="Wallpaper colors" aria-label="Wallpaper colors" aria-pressed="${wall}" style="${tri(EXWALL.accent1)}"><i></i>${sym('image')}</button>`:''}${EXSEEDS.map(([c,n])=>`<button class="exsw${!wall&&c===cur?' on':''}" data-act="exSeed" data-val="${c}" title="${n}" aria-label="${n}" aria-pressed="${!wall&&c===cur}" style="${tri(c)}"><i></i></button>`).join('')}<label class="exsw excustom${custom?' on':''}" title="Your own color" style="--sw:${wall?'#888888':cur}"><input type="color" id="exseedc" value="${wall?'#6750a4':cur}" aria-label="Your own color">${sym('eyedropper')||'+'}</label></div>`};
+// Palette styles, each previewed with the colors it would make from the current seed (in the current mode).
+const exPalPick=()=>{const dk=document.documentElement.getAttribute('data-theme')==='dark'||(CFG.theme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches),cur=exPal();
+ const o=[...(exWall()?[['system','Match Android']]:[]),...EXPALS];
+ return `<div class="expals" role="group" aria-label="Palette">${o.map(([id,n])=>{const r=exRoles(exSeed(),dk,id);return `<button class="expal${cur===id?' on':''}" data-act="exPal" data-val="${id}" aria-pressed="${cur===id}"><span class="expv" style="background:${r.sf}"><i style="background:${r.ac}"></i><i style="background:${r.xsc}"></i><i style="background:${r.am}"></i></span><span>${n}</span></button>`}).join('')}</div>`};
 /* Custom themes: CFG.customThemes = [{id, name, light:{…}, dark:{…}}], added to THEMES as "c-<id>". Each can be exported
    as a .prodify-theme.json file and imported again (here or on another computer). */
 const TCOLS=[['bg','Background'],['sf','Cards'],['ink','Text'],['mut','Secondary text'],['line','Lines'],['ac','Accent'],['acs','Accent tint'],['am','Events'],['pl','Journal']];
@@ -4754,7 +4774,7 @@ V.settingsPage=()=>{if(SETG&&!setQ.trim()){const g=SETGROUPS.find(x=>x[0]===SETG
  return `<h1>Settings</h1><p class="sub">Saved ${TAURI?'on this computer':'in this browser'}. Your notes and journal are not affected by these.</p>
 <div class="hsearch setsearch secsearch">${sym('magnifying-glass')}<input id="setq" value="${esc(setQ)}" placeholder="Search settings" aria-label="Search settings" autocomplete="off">${setQ?'<button class="x" data-act="setqClear" aria-label="Clear search">Clear</button>':''}</div>
 ${setQ.trim()?setSearch():setTiles(setSplit())}`};
-V.settingsAll=()=>`<section><h2>Appearance</h2>${isEx()?`${L('Color')}${exSeedPick()}<p class="meta" style="margin:6px 0 0">Expressive builds every color from this one, in light and dark. Themes come back when you choose another design style.</p>`:L('Theme')+themeGrid()}
+V.settingsAll=()=>`<section><h2>Appearance</h2>${isEx()?`${L('Color')}${exSeedPick()}<p class="meta" style="margin:6px 0 0">Expressive builds every color from this one, in light and dark. Themes come back when you choose another design style.</p>${L('Palette')}${exPalPick()}`:L('Theme')+themeGrid()}
 ${L('Mode')}${seg('theme',[['system','System'],['light','Light'],['dark','Dark']],CFG.theme)}
 ${L('App icon')}${appIconPick()}<p class="meta" style="margin:6px 0 0">${/Android|iPhone|iPad/i.test(navigator.userAgent)?'The icon on your home screen stays Aurora; phones only allow the one that came with the app.':/Linux/.test(navigator.userAgent)?'Changes the window icon right away; the taskbar and app menu change after Prodify restarts.':'Changes the window and taskbar icon. The icon in your Start menu stays Aurora.'}</p>
 ${L('Design style')}${seg('uiStyle',[['default','Prodify'],['accent','Accent'],['colorful','Colorful'],['mono','Black & gray'],['material','Material'],['expressive','Expressive']],['accent','colorful','mono','material','expressive'].includes(CFG.uiStyle)?CFG.uiStyle:'default')}<p class="meta" style="margin:6px 0 0">Changes shapes, buttons, fields and type across the app. Works with any theme and color.</p>
@@ -5896,7 +5916,8 @@ else if(a==='qcType'){qcSync();const to=b.dataset.val;if(to!==QC.type){qcCarry(Q
 else if(a==='qcMood'){qcSync();const n=+b.dataset.n;QC.f.mood=QC.f.mood===n?0:n;qcShow();return}
 else if(a==='qcSave'){qcSave();return}
 else if(a==='ipAddT'){ipAdd=!ipAdd;ipQ='';if(ipAdd)pendingFocus='#ipq'}
-else if(a==='exSeed'){CFG.exSeed=b.dataset.val;saveCfg();apply();rerenderKeep()}
+else if(a==='exSeed'){const w=b.dataset.val==='wallpaper';CFG.exSeed=b.dataset.val;if(w&&!CFG.exPal)CFG.exPal='system';saveCfg();apply();rerenderKeep()}
+else if(a==='exPal'){CFG.exPal=b.dataset.val;saveCfg();apply();rerenderKeep()}
 else if(a==='ipStart'){const it=FS[b.dataset.k]&&colRead(b.dataset.k);if(it){colSetStatus(it,'doing');colPut(it);toast(`${it.title} · ${statLabel(it.type,'doing')}`);ipAdd=false;ipQ=''}}
 else if(a==='ipWeb'){const q=ipQ.trim();ipAdd=false;ipQ='';view='collections';colSel=null;CD=null;colAdd=true;colSQ=q;colRes=null;window.scrollTo(0,0);render();setTimeout(()=>{const i=$('cols');if(i)i.value=q;colSearch()},30);return}
 else if(a==='medDur'){medSetDur(+b.dataset.val)}
