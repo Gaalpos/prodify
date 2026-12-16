@@ -3511,3 +3511,14 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .expv{display:flex;align-items:center;justify-content:center;gap:4px;width:100%;height:52px;border-radius:16px;box-shadow:inset 0 0 0 1px var(--line)}
 .expv i{width:22px;height:22px;border-radius:50%}
 .expv i:first-child{width:28px;height:28px}
+/* Home music card: the controls row fits its card. The volume slider shrinks first; on narrow cards volume and the
+   like heart move to a second line, where the slider gets the room. The buttons keep their size. */
+.muhome{container-type:inline-size}
+.muhome .muhr{min-width:0;flex:1}
+.muhome .muhctl{min-width:0}
+.muhome .muhctl>*:not(.muvol):not(.sp){flex:none}
+.muhome .muhctl .sp{min-width:4px}
+.muhome .muvol{flex:0 1 130px;min-width:0}
+.muhome .muvol input[type=range]{flex:1 1 auto;width:auto;min-width:0;margin:0 6px 0 2px}
+@container (max-width:460px){.muhome .muhctl{flex-wrap:wrap;row-gap:4px}.muhome .muhctl .sp{display:none}.muhome .muvol{flex:1 1 150px}}
+@container (max-width:400px){.muhome .muhnow .mucov{width:64px}.muhome .muhnow{gap:10px}}
