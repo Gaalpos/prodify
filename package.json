@@ -1,7 +1,7 @@
 {
   "name": "prodify",
   "private": true,
-  "version": "1.31.0",
+  "version": "1.31.1",
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "tauri": "tauri",
