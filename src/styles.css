@@ -766,7 +766,7 @@ button.b.tick .sym{width:18px;height:18px}
 .srow .rchk.sm:hover{border-color:var(--tc,var(--ac))}
 .sact{display:flex;gap:2px;opacity:0;transition:opacity .15s}
 .srow:hover .sact,.sact:focus-within{opacity:1}
-@media (max-width:760px){.sact{opacity:1}}
+@media (max-width:760px){.sact{opacity:1}.srow{flex-wrap:wrap;row-gap:0}.srow .sact{flex-basis:100%;padding-left:28px}}
 .sub.sjoin{gap:0;margin:6px 0 2px;padding:3px 3px 3px 10px;background:var(--bg);border:1px solid var(--line);border-radius:999px;transition:border-color .15s,box-shadow .15s}
 .sub.sjoin:focus-within{border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 22%,transparent)}
 .sub.sjoin input{border:0!important;background:none!important;box-shadow:none!important;min-height:30px!important;padding:4px 6px}
@@ -1438,11 +1438,11 @@ body.onboarding #app{filter:blur(6px);pointer-events:none}
 .onbcard{width:min(560px,100%);max-height:calc(100vh - 40px);overflow-y:auto;background:var(--sf);border:1px solid var(--line);border-radius:22px;box-shadow:0 30px 80px rgba(0,0,0,.45);padding:18px 26px 26px}
 .onbtop{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:10px;margin:0 0 8px}
 .onbback{width:36px;height:36px}
-.onbdots{display:flex;justify-content:center;gap:6px}
+.onbdots{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;min-width:0}
 .onbdots i{width:7px;height:7px;border-radius:50%;background:color-mix(in srgb,var(--ink) 18%,transparent);transition:width .2s,background .2s}
 .onbdots i.past{background:color-mix(in srgb,var(--ac) 55%,transparent)}
 .onbdots i.on{width:22px;border-radius:999px;background:var(--ac)}
-.onbskip{font-size:13px;min-width:80px;text-align:right}
+.onbskip{font-size:13px;min-width:80px;text-align:right;white-space:nowrap}
 .onbbody{display:flex;flex-direction:column;align-items:stretch}
 .onbbody h1{margin:10px 0 6px;font-size:28px}
 .onbhero{display:flex;flex-direction:column;align-items:center;text-align:center;margin:6px 0 8px}
