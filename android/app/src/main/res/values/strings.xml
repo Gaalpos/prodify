@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English interface text. Spanish comes from src/i18n.js: run `node spec/tools/strings.mjs` after changing this file.
+     Write a phrase exactly as the desktop app does, and it is translated already. -->
+<resources>
+    <string name="app_name" translatable="false">Prodify</string>
+
+    <string name="nav_home">Home</string>
+    <string name="nav_tasks">Tasks</string>
+    <string name="nav_notes">Notes</string>
+    <string name="nav_journal">Journal</string>
+    <string name="nav_more">More</string>
+
+    <string name="add_task">Add task</string>
+    <string name="new_task">New task</string>
+    <string name="add">Add</string>
+    <string name="cancel">Cancel</string>
+    <string name="done">Done</string>
+    <string name="due_today">Due today</string>
+    <string name="overdue">Overdue</string>
+    <string name="tomorrow">Tomorrow</string>
+    <string name="no_tasks">No tasks yet</string>
+
+    <string name="password">Password</string>
+    <string name="unlock">Unlock</string>
+    <string name="wrong_password">Wrong password</string>
+    <string name="recovery_key">Recovery key</string>
+    <string name="use_recovery_key">Use the recovery key instead</string>
+    <string name="use_password">Use the password instead</string>
+    <string name="locked_title">Your data is encrypted</string>
+    <string name="locked_body">Enter your Prodify password to open it on this phone.</string>
+
+    <string name="coming_soon">Coming soon</string>
+    <string name="coming_soon_body">This part of Prodify isn\'t in the Android app yet. Until it is, use it in the desktop or web app.</string>
+</resources>

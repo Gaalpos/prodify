@@ -1,0 +1,71 @@
+[
+  {
+    "done": false,
+    "title": "Plan trip",
+    "due": "2026-03-01",
+    "remind": "",
+    "project": "",
+    "list": "",
+    "added": "",
+    "doneOn": "",
+    "status": "",
+    "repeat": "",
+    "priority": "",
+    "subtasks": [
+      {
+        "done": false,
+        "title": "Book flights"
+      },
+      {
+        "done": true,
+        "title": "Pick dates"
+      },
+      {
+        "done": false,
+        "title": "Deeper subtask lines count as subtasks too"
+      }
+    ]
+  },
+  {
+    "done": false,
+    "title": "Out of order (priority: high)",
+    "due": "2026-01-10",
+    "remind": "",
+    "project": "",
+    "list": "",
+    "added": "",
+    "doneOn": "",
+    "status": "",
+    "repeat": "",
+    "priority": "",
+    "subtasks": []
+  },
+  {
+    "done": false,
+    "title": "Unknown attribute (color: red)",
+    "due": "",
+    "remind": "",
+    "project": "",
+    "list": "",
+    "added": "",
+    "doneOn": "",
+    "status": "",
+    "repeat": "",
+    "priority": "",
+    "subtasks": []
+  },
+  {
+    "done": false,
+    "title": "Trailing spaces",
+    "due": "",
+    "remind": "",
+    "project": "",
+    "list": "",
+    "added": "",
+    "doneOn": "",
+    "status": "",
+    "repeat": "",
+    "priority": "",
+    "subtasks": []
+  }
+]

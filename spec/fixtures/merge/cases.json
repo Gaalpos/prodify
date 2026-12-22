@@ -1,0 +1,12 @@
+[
+  {"name": "nobody changed", "base": "a\nb", "mine": "a\nb", "theirs": "a\nb"},
+  {"name": "only mine changed", "base": "a\nb", "mine": "a\nB", "theirs": "a\nb"},
+  {"name": "only theirs changed", "base": "a\nb", "mine": "a\nb", "theirs": "A\nb"},
+  {"name": "different lines", "base": "a\nb\nc", "mine": "A\nb\nc", "theirs": "a\nb\nC"},
+  {"name": "same line both sides", "base": "a\nb\nc", "mine": "a\nmine\nc", "theirs": "a\ntheirs\nc"},
+  {"name": "both added at end", "base": "# Tasks\n\n- [ ] one\n", "mine": "# Tasks\n\n- [ ] one\n- [ ] two\n", "theirs": "# Tasks\n\n- [ ] one\n- [ ] three\n"},
+  {"name": "both made the same change", "base": "x", "mine": "y", "theirs": "y"},
+  {"name": "mine deleted a line theirs kept", "base": "a\nb\nc", "mine": "a\nc", "theirs": "a\nb\nc\nd"},
+  {"name": "empty base (new on both)", "base": "", "mine": "one\ntwo", "theirs": "one\nthree"},
+  {"name": "task checked here, renamed there", "base": "- [ ] Buy milk\n- [ ] Call", "mine": "- [x] Buy milk (done: 2026-01-01)\n- [ ] Call", "theirs": "- [ ] Buy oat milk\n- [ ] Call"}
+]

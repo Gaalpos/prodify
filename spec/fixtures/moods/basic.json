@@ -1,0 +1,25 @@
+[
+  {
+    "date": "2026-01-02",
+    "time": "08:10",
+    "mood": 4,
+    "emotions": [
+      "Grateful",
+      "Calm"
+    ]
+  },
+  {
+    "date": "2026-01-01",
+    "time": "22:00",
+    "mood": 2,
+    "emotions": []
+  },
+  {
+    "date": "2026-01-02",
+    "time": "19:45",
+    "mood": 3,
+    "emotions": [
+      "Tired"
+    ]
+  }
+]

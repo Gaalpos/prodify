@@ -1,0 +1,46 @@
+{
+  "id": "launch",
+  "name": "Launch 1.0",
+  "status": "active",
+  "created": "2025-11-01",
+  "color": "#6f7fb0",
+  "symbol": "rocket",
+  "emoji": "🚀",
+  "description": "Get the first public version out.\n\nSecond paragraph of the description.",
+  "notes": [
+    "notes/Launch plan 2025-11-01.md",
+    "archive/Old idea 2025-10-01.md"
+  ],
+  "milestones": [
+    {
+      "done": true,
+      "date": "2025-12-01",
+      "title": "Beta"
+    },
+    {
+      "done": false,
+      "date": "2026-01-15",
+      "title": "Release"
+    }
+  ],
+  "files": [
+    {
+      "kind": "links",
+      "title": "Design doc",
+      "url": "https://example.com/doc",
+      "attachment": ""
+    },
+    {
+      "kind": "images",
+      "title": "Mockup",
+      "url": "",
+      "attachment": "mockup.jpg"
+    },
+    {
+      "kind": "pdfs",
+      "title": "Spec",
+      "url": "",
+      "attachment": "spec.pdf"
+    }
+  ]
+}

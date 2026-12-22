@@ -1,0 +1,42 @@
+[
+  {
+    "name": "nobody changed",
+    "result": "a\nb"
+  },
+  {
+    "name": "only mine changed",
+    "result": "a\nB"
+  },
+  {
+    "name": "only theirs changed",
+    "result": "A\nb"
+  },
+  {
+    "name": "different lines",
+    "result": "A\nb\nC"
+  },
+  {
+    "name": "same line both sides",
+    "result": "a\nmine\ntheirs\nc"
+  },
+  {
+    "name": "both added at end",
+    "result": "# Tasks\n\n- [ ] one\n- [ ] two\n- [ ] three\n"
+  },
+  {
+    "name": "both made the same change",
+    "result": "y"
+  },
+  {
+    "name": "mine deleted a line theirs kept",
+    "result": "a\nc\nd"
+  },
+  {
+    "name": "empty base (new on both)",
+    "result": "one\ntwo\nthree"
+  },
+  {
+    "name": "task checked here, renamed there",
+    "result": "- [x] Buy milk (done: 2026-01-01)\n- [ ] Buy oat milk\n- [ ] Call"
+  }
+]
