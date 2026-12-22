@@ -218,6 +218,13 @@ struct Boot {
     storage: String,
 }
 
+/// "fdroid" when built with PRODIFY_FDROID set (F-Droid's build recipe does): F-Droid
+/// delivers updates itself, so the app leaves its own update check off.
+#[tauri::command]
+fn build_flavor() -> &'static str {
+    if option_env!("PRODIFY_FDROID").is_some() { "fdroid" } else { "" }
+}
+
 #[tauri::command]
 async fn load_all(app: AppHandle) -> Result<Boot, String> {
     let root = files_root(&app)?;
@@ -1658,6 +1665,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            build_flavor,
             set_launcher_icon,
             relaunch,
             user_folder_move,

@@ -1,0 +1,90 @@
+[
+  {
+    "date": "2026-01-05",
+    "start": "",
+    "end": "",
+    "title": "Dentist",
+    "repeat": "",
+    "every": 1,
+    "days": []
+  },
+  {
+    "date": "2026-01-06",
+    "start": "09:00",
+    "end": "10:30",
+    "title": "Team sync",
+    "repeat": "",
+    "every": 1,
+    "days": []
+  },
+  {
+    "date": "2026-01-06",
+    "start": "09:15",
+    "end": "",
+    "title": "Coffee with Ana",
+    "repeat": "",
+    "every": 1,
+    "days": []
+  },
+  {
+    "date": "2026-01-07",
+    "start": "14:00",
+    "end": "15:00",
+    "title": "Review",
+    "repeat": "weekly",
+    "every": 1,
+    "days": []
+  },
+  {
+    "date": "2026-01-08",
+    "start": "",
+    "end": "",
+    "title": "Rotating shift",
+    "repeat": "weekly",
+    "every": 2,
+    "days": [
+      1,
+      3,
+      5
+    ]
+  },
+  {
+    "date": "2026-01-09",
+    "start": "",
+    "end": "",
+    "title": "Payday",
+    "repeat": "monthly",
+    "every": 1,
+    "days": []
+  },
+  {
+    "date": "2026-01-10",
+    "start": "",
+    "end": "",
+    "title": "Standup",
+    "repeat": "weekly",
+    "every": 1,
+    "days": [
+      2,
+      4
+    ]
+  },
+  {
+    "date": "2026-02-14",
+    "start": "",
+    "end": "",
+    "title": "Anniversary",
+    "repeat": "yearly",
+    "every": 1,
+    "days": []
+  },
+  {
+    "date": "2026-01-11",
+    "start": "",
+    "end": "",
+    "title": "Walk",
+    "repeat": "daily",
+    "every": 1,
+    "days": []
+  }
+]

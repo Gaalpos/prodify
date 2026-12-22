@@ -10,6 +10,16 @@ const MB = 1024 * 1024, GB = 1024 * MB;
 // "basic" is the old name for Plus (accounts set by hand before payments); migration 0004 renames them.
 export const PLANS = { free: 1 * GB, plus: 20 * GB, pro: 100 * GB, basic: 20 * GB };
 export const PAID = ['plus', 'pro', 'basic'];
+/* An account's storage limit in bytes; 0 means no limit. Hosted Prodify Cloud goes by the plan. A self-hosted server
+   (SELFHOST=1) goes by STORAGE_LIMIT instead, the same for every account: empty or "unlimited" for no limit, or a size
+   like 500MB, 50GB or 2TB. */
+export function quotaOf(env, u) {
+  if (env && env.SELFHOST === '1') {
+    const m = String(env.STORAGE_LIMIT || '').trim().match(/^(\d+(?:\.\d+)?)\s*(MB|GB|TB)$/i);
+    return m ? Math.round(+m[1] * { MB, GB, TB: 1024 * GB }[m[2].toUpperCase()]) : 0;
+  }
+  return PLANS[u.plan] || PLANS.free;
+}
 export const CATALOG = {
   plus_month: { kind: 'plan', plan: 'plus', period: 'month', eur: 0.99, usd: 0.99 },
   plus_year: { kind: 'plan', plan: 'plus', period: 'year', eur: 9.99, usd: 9.99 },

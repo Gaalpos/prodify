@@ -1,0 +1,152 @@
+[
+  {
+    "from": "2026-01-01",
+    "repeat": "daily",
+    "next": "2026-01-02"
+  },
+  {
+    "from": "2026-01-01",
+    "repeat": "weekdays",
+    "next": "2026-01-02"
+  },
+  {
+    "from": "2026-01-01",
+    "repeat": "weekly",
+    "next": "2026-01-08"
+  },
+  {
+    "from": "2026-01-01",
+    "repeat": "monthly",
+    "next": "2026-02-01"
+  },
+  {
+    "from": "2026-01-01",
+    "repeat": "yearly",
+    "next": "2027-01-01"
+  },
+  {
+    "from": "2026-01-02",
+    "repeat": "daily",
+    "next": "2026-01-03"
+  },
+  {
+    "from": "2026-01-02",
+    "repeat": "weekdays",
+    "next": "2026-01-05"
+  },
+  {
+    "from": "2026-01-02",
+    "repeat": "weekly",
+    "next": "2026-01-09"
+  },
+  {
+    "from": "2026-01-02",
+    "repeat": "monthly",
+    "next": "2026-02-02"
+  },
+  {
+    "from": "2026-01-02",
+    "repeat": "yearly",
+    "next": "2027-01-02"
+  },
+  {
+    "from": "2026-01-03",
+    "repeat": "daily",
+    "next": "2026-01-04"
+  },
+  {
+    "from": "2026-01-03",
+    "repeat": "weekdays",
+    "next": "2026-01-05"
+  },
+  {
+    "from": "2026-01-03",
+    "repeat": "weekly",
+    "next": "2026-01-10"
+  },
+  {
+    "from": "2026-01-03",
+    "repeat": "monthly",
+    "next": "2026-02-03"
+  },
+  {
+    "from": "2026-01-03",
+    "repeat": "yearly",
+    "next": "2027-01-03"
+  },
+  {
+    "from": "2026-01-31",
+    "repeat": "daily",
+    "next": "2026-02-01"
+  },
+  {
+    "from": "2026-01-31",
+    "repeat": "weekdays",
+    "next": "2026-02-02"
+  },
+  {
+    "from": "2026-01-31",
+    "repeat": "weekly",
+    "next": "2026-02-07"
+  },
+  {
+    "from": "2026-01-31",
+    "repeat": "monthly",
+    "next": "2026-03-03"
+  },
+  {
+    "from": "2026-01-31",
+    "repeat": "yearly",
+    "next": "2027-01-31"
+  },
+  {
+    "from": "2026-12-31",
+    "repeat": "daily",
+    "next": "2027-01-01"
+  },
+  {
+    "from": "2026-12-31",
+    "repeat": "weekdays",
+    "next": "2027-01-01"
+  },
+  {
+    "from": "2026-12-31",
+    "repeat": "weekly",
+    "next": "2027-01-07"
+  },
+  {
+    "from": "2026-12-31",
+    "repeat": "monthly",
+    "next": "2027-01-31"
+  },
+  {
+    "from": "2026-12-31",
+    "repeat": "yearly",
+    "next": "2027-12-31"
+  },
+  {
+    "from": "2028-02-29",
+    "repeat": "daily",
+    "next": "2028-03-01"
+  },
+  {
+    "from": "2028-02-29",
+    "repeat": "weekdays",
+    "next": "2028-03-01"
+  },
+  {
+    "from": "2028-02-29",
+    "repeat": "weekly",
+    "next": "2028-03-07"
+  },
+  {
+    "from": "2028-02-29",
+    "repeat": "monthly",
+    "next": "2028-03-29"
+  },
+  {
+    "from": "2028-02-29",
+    "repeat": "yearly",
+    "next": "2029-03-01"
+  }
+]

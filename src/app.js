@@ -186,6 +186,53 @@ const THEMES={
 const themeVars=(t,dark)=>{const v={...t[dark?'dark':'light']},a=ACC[CFG.accent]||ACC.teal;
  if(t.acc){v.ac=a[dark?2:0];v.onac=dark?'#14181c':'#ffffff';if(t.acc==='full')v.acs=a[dark?3:1]}
  return Object.entries(v).map(([k,x])=>`--${k}:${x}`).join(';')};
+/* Material 3 Expressive (Design style → Expressive): every color comes from one seed color. Tonal palettes are built in
+   CIE LCh (tone = lightness 0–100, at the seed's hue and a set chroma) and mapped to Material's color roles, then to the
+   app's color variables (--x… for the roles the app has no variable for). The theme picker steps aside while it's on. */
+const EXSEEDS=[['#6750a4','Violet'],['#3f5aa8','Blue'],['#1f6f78','Teal'],['#2f7a4a','Green'],['#8a6d12','Olive'],['#b4530c','Orange'],['#b0405c','Rose'],['#8a4a8f','Plum']];
+/* Wallpaper colors (Android 12+): MainActivity.kt exposes the system's Material You palettes as window.ProdifyAndroid.
+   Read at start and again whenever Prodify comes back to the front, in case the wallpaper changed. */
+let EXWALL=null;
+const exWallRead=()=>{let o=null;try{const t=window.ProdifyAndroid&&window.ProdifyAndroid.wallpaperColors();o=t?JSON.parse(t):null}catch(e){}const ch=JSON.stringify(o)!==JSON.stringify(EXWALL);EXWALL=o;return ch};
+exWallRead();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&exWallRead()&&isEx()&&CFG.exSeed==='wallpaper'){apply();if(view==='settings')rerenderKeep()}});
+const exWall=()=>CFG.exSeed==='wallpaper'&&!!EXWALL;
+const exSeed=()=>exWall()?EXWALL.accent1:/^#[0-9a-f]{6}$/i.test(CFG.exSeed||'')?CFG.exSeed:EXSEEDS[0][0];
+/* Palette styles, like Android's wallpaper styles: for primary, secondary, tertiary, neutral and neutral variant, a hue
+   shift from the seed and a chroma (-1: the seed's own, at least 44). Match Android takes all five from the system. */
+const EXPALS=[['tonal','Tonal'],['vibrant','Vibrant'],['expressive','Expressive'],['fruit','Fruit salad'],['rainbow','Rainbow'],['muted','Muted'],['mono','Mono']];
+const EXPAL={tonal:[[0,-1],[0,16],[60,30],[0,5],[0,10]],vibrant:[[0,90],[15,28],[30,38],[0,10],[0,14]],expressive:[[240,48],[45,28],[120,38],[15,9],[15,14]],
+ fruit:[[-50,56],[-50,42],[0,42],[0,12],[0,18]],rainbow:[[0,56],[0,18],[60,28],[0,0],[0,0]],muted:[[0,16],[0,10],[0,18],[0,2],[0,3]],mono:[[0,0],[0,0],[0,0],[0,0],[0,0]]};
+const exPal=()=>CFG.exPal==='system'?(exWall()?'system':'tonal'):EXPAL[CFG.exPal]?CFG.exPal:'tonal';
+function hexLch(hex){const m=String(hex).match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i);if(!m)return{L:50,C:40,h:290};
+ const [r,g,b]=m.slice(1).map(x=>{const v=parseInt(x,16)/255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4});
+ const X=(0.4124*r+0.3576*g+0.1805*b)/0.95047,Y=0.2126*r+0.7152*g+0.0722*b,Z=(0.0193*r+0.1192*g+0.9505*b)/1.08883,f=t=>t>0.008856?Math.cbrt(t):7.787*t+16/116;
+ const L=116*f(Y)-16,A=500*(f(X)-f(Y)),B=200*(f(Y)-f(Z));return{L,C:Math.hypot(A,B),h:(Math.atan2(B,A)*180/Math.PI+360)%360}}
+// A tone of a hue at a chroma, as sRGB hex; chroma is lowered until the color fits sRGB.
+function lchHex(L,C,h){const rgb=c=>{const a=c*Math.cos(h*Math.PI/180),b=c*Math.sin(h*Math.PI/180),fy=(L+16)/116,fx=fy+a/500,fz=fy-b/200,inv=t=>t**3>0.008856?t**3:(t-16/116)/7.787;
+  const X=0.95047*inv(fx),Y=L>8?fy**3:L/903.3,Z=1.08883*inv(fz);return [3.2406*X-1.5372*Y-0.4986*Z,-0.9689*X+1.8758*Y+0.0415*Z,0.0557*X-0.2040*Y+1.0570*Z].map(v=>v<=0.0031308?12.92*v:1.055*Math.max(0,v)**(1/2.4)-0.055)};
+ const ok=v=>v.every(x=>x>=-0.002&&x<=1.002);let out=rgb(C);
+ if(!ok(out)){let lo=0,hi=C;for(let i=0;i<20;i++){const m=(lo+hi)/2;if(ok(rgb(m)))lo=m;else hi=m}out=rgb(lo)}
+ return '#'+out.map(v=>Math.round(Math.min(1,Math.max(0,v))*255).toString(16).padStart(2,'0')).join('')}
+function exRoles(seed,dark,pal=exPal()){const {C,h}=hexLch(seed);
+ const spec=pal==='system'&&EXWALL?['accent1','accent2','accent3','neutral1','neutral2'].map(k=>{const x=hexLch(EXWALL[k]);return [x.h,x.C,1]}):(EXPAL[pal]||EXPAL.tonal).map(([dh,c])=>[(h+dh+360)%360,c<0?Math.min(72,Math.max(C,44)):c]);
+ // Light container tones keep less chroma, as in Material; very light tints otherwise turn neon.
+ const mk=([hh,c])=>t=>lchHex(t,t>=85?Math.min(c*.7,22):c,hh),[P,S,T,N,V]=spec.map(mk),Q=mk([(spec[2][0]+240)%360,spec[2][1]]);
+ return dark?{bg:N(6),sf:N(13),fld:N(22),ink:N(92),mut:V(80),line:V(30),ac:P(80),onac:P(20),acs:S(30),am:T(80),pl:Q(80),
+   xpc:P(30),xonpc:P(90),xsc:S(30),xonsc:S(90),xtc:T(30),xontc:T(90),xhi:N(22),xmid:N(17),xout:V(60),xinv:N(90),xoninv:N(20),xerr:lchHex(80,40,30),xshadow:'rgba(0,0,0,.5)'}
+  :{bg:N(95),sf:N(99),fld:N(91),ink:N(10),mut:V(30),line:V(86),ac:P(40),onac:P(100),acs:S(90),am:T(40),pl:Q(40),
+   xpc:P(90),xonpc:P(10),xsc:S(90),xonsc:S(10),xtc:T(90),xontc:T(10),xhi:N(90),xmid:N(93),xout:V(50),xinv:N(20),xoninv:N(95),xerr:lchHex(40,60,30),xshadow:'rgba(0,0,0,.18)'}}
+const exVars=dark=>Object.entries(exRoles(exSeed(),dark)).map(([k,x])=>`--${k}:${x}`).join(';');
+const isEx=()=>CFG.uiStyle==='expressive';
+// Your own color: the page recolors live while the picker moves; the choice is kept when it closes.
+document.addEventListener('input',e=>{if(e.target.id!=='exseedc')return;CFG.exSeed=e.target.value;apply()});
+document.addEventListener('change',e=>{if(e.target.id!=='exseedc')return;CFG.exSeed=e.target.value;saveCfg();apply();rerenderKeep()});
+const exSeedPick=()=>{const cur=exSeed().toLowerCase(),wall=exWall(),custom=!wall&&!EXSEEDS.some(([c])=>c===cur),tri=c=>{const x=hexLch(c).h;return `--sw:${c};--sw2:${lchHex(90,16,x)};--sw3:${lchHex(70,30,(x+60)%360)}`};
+ return `<div class="exseeds" role="group" aria-label="Color">${EXWALL?`<button class="exsw exwall${wall?' on':''}" data-act="exSeed" data-val="wallpaper" title="Wallpaper colors" aria-label="Wallpaper colors" aria-pressed="${wall}" style="${tri(EXWALL.accent1)}"><i></i>${sym('image')}</button>`:''}${EXSEEDS.map(([c,n])=>`<button class="exsw${!wall&&c===cur?' on':''}" data-act="exSeed" data-val="${c}" title="${n}" aria-label="${n}" aria-pressed="${!wall&&c===cur}" style="${tri(c)}"><i></i></button>`).join('')}<label class="exsw excustom${custom?' on':''}" title="Your own color" style="--sw:${wall?'#888888':cur}"><input type="color" id="exseedc" value="${wall?'#6750a4':cur}" aria-label="Your own color">${sym('eyedropper')||'+'}</label></div>`};
+// Palette styles, each previewed with the colors it would make from the current seed (in the current mode).
+const exPalPick=()=>{const dk=document.documentElement.getAttribute('data-theme')==='dark'||(CFG.theme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches),cur=exPal();
+ const o=[...(exWall()?[['system','Match Android']]:[]),...EXPALS];
+ return `<div class="expals" role="group" aria-label="Palette">${o.map(([id,n])=>{const r=exRoles(exSeed(),dk,id);return `<button class="expal${cur===id?' on':''}" data-act="exPal" data-val="${id}" aria-pressed="${cur===id}"><span class="expv" style="background:${r.sf}"><i style="background:${r.ac}"></i><i style="background:${r.xsc}"></i><i style="background:${r.am}"></i></span><span>${n}</span></button>`}).join('')}</div>`};
 /* Custom themes: CFG.customThemes = [{id, name, light:{…}, dark:{…}}], added to THEMES as "c-<id>". Each can be exported
    as a .prodify-theme.json file and imported again (here or on another computer). */
 const TCOLS=[['bg','Background'],['sf','Cards'],['ink','Text'],['mut','Secondary text'],['line','Lines'],['ac','Accent'],['acs','Accent tint'],['am','Events'],['pl','Journal']];
@@ -235,12 +282,12 @@ function zoomStep(d){const i=ZOOMS.indexOf(ZOOMS.includes(+CFG.zoom)?+CFG.zoom:1
 document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const k=e.key,z=onBoard()?hbZoomStep:zoomStep;if(k==='='||k==='+'){e.preventDefault();z(1)}else if(k==='-'||k==='_'){e.preventDefault();z(-1)}else if(k==='0'){e.preventDefault();z(0)}});
 function apply(){applyZoom();appIconApply();document.body.classList.toggle('shine',CFG.shine!==false);document.body.classList.toggle('shine-plain',CFG.shineColor==='white');document.body.classList.toggle('shine-rainbow',CFG.shineColor==='rainbow');document.body.classList.toggle('vivid',CFG.cardColors==='vibrant');document.documentElement.classList.toggle('noscroll',!CFG.scrollbars);document.documentElement.lang=CFG.lang==='es'?'es':'en';setTimeout(()=>{if(CFG.lang==='es')i18nRun(document.body);else i18nRestore(document.body)});
  const r=document.documentElement,a=ACC[CFG.accent]||ACC.teal,ap=document.getElementById('app');if(ap){ap.className='nav-'+(CFG.navLayout||'side')+(CFG.navAuto&&CFG.navLayout!=='top'?' navauto':'')+(CFG.navLayout==='cards'&&navCols()===3?' navc3':'');ap.classList.remove('navshow')}navWidth();
- CFG.theme==='system'?r.removeAttribute('data-theme'):r.setAttribute('data-theme',CFG.theme);r.dataset.style=['accent','colorful','mono','material'].includes(CFG.uiStyle)?CFG.uiStyle:'default';r.dataset.pal=THEMES[CFG.palette]?CFG.palette:'classic';
- const t=THEMES[CFG.palette]||THEMES.classic,dk=themeVars(t,1);
- document.getElementById('sty').textContent=`:root{${themeVars(t,0)}}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${dk};color-scheme:dark}}:root[data-theme="dark"]{${dk};color-scheme:dark}${fontCSS()}body{font-size:${CFG.size}px}`}
+ CFG.theme==='system'?r.removeAttribute('data-theme'):r.setAttribute('data-theme',CFG.theme);r.dataset.style=['accent','colorful','mono','material','expressive'].includes(CFG.uiStyle)?CFG.uiStyle:'default';r.dataset.pal=THEMES[CFG.palette]?CFG.palette:'classic';
+ const t=THEMES[CFG.palette]||THEMES.classic,dk=isEx()?exVars(1):themeVars(t,1);
+ document.getElementById('sty').textContent=`:root{${isEx()?exVars(0):themeVars(t,0)}}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${dk};color-scheme:dark}}:root[data-theme="dark"]{${dk};color-scheme:dark}${fontCSS()}body{font-size:${CFG.size}px}`}
 // Default keeps the original mix (Figtree interface, Literata writing). Any other choice sets the font for the whole app;
 // the Markdown editor and code stay monospace unless the chosen font is itself monospace.
-const fontCSS=()=>{const f=FONTS[CFG.font];if(!f)return '';const mono=CFG.font==='mono'||CFG.font==='jetbrains';
+const fontCSS=()=>{if(isEx())return '';const f=FONTS[CFG.font];if(!f)return '';const mono=CFG.font==='mono'||CFG.font==='jetbrains';
  return `body,body *:not(code):not(.mono){font-family:${f}!important}`+(mono?`.mono,code{font-family:${f}!important}`:'')};
 const clock=()=>{const d=new Date(),h=d.getHours();return CFG.time==='12'?`${h%12||12}:${pad(d.getMinutes())} ${h<12?'AM':'PM'}`:`${pad(h)}:${pad(d.getMinutes())}`};
 const pad=n=>String(n).padStart(2,'0');
@@ -941,7 +988,7 @@ const navSpanSeg=(id,attr)=>[1,2,3].slice(0,navCols()).map(n=>[n,`${n} col`,navS
 const navHid=id=>(CFG.navHid||[]).includes(id),navHidSet=(id,h)=>{CFG.navHid=[...(CFG.navHid||[]).filter(x=>x!==id),...(h?[id]:[])];saveCfg()};
 // With nothing in progress, Home suggests one of the "Want to" items (a different one each day; Another picks again).
 let colSug=0;
-const colSuggest=()=>{const ws=colKeys().map(colRead).filter(x=>x.status==='want');if(!ws.length)return '<p class="empty">Nothing in progress. Set a collection item to Reading, Watching or Playing.</p>';
+const colSuggest=()=>{const ws=colKeys().map(colRead).filter(x=>x.status==='want'&&!x.archived);if(!ws.length)return '<p class="empty">Nothing in progress. Set a collection item to Reading, Watching or Playing.</p>';
  const day=Math.floor(pd(TD()).getTime()/864e5),x=ws.sort((a,b)=>(a.added||'').localeCompare(b.added||'')||alpha(a.title,b.title))[(day+colSug)%ws.length],t=ctype(x.type);
  const verb={book:'Start reading',movie:'Start watching',series:'Start watching',anime:'Start watching',game:'Start playing'}[x.type]||'Start';
  return `<p class="meta csnone">Nothing in progress right now.</p><div class="cswrap"><div class="csugg"><span class="cstag">Suggestion</span><div class="csmini">${colMini(x)}</div><div class="cstext"><span class="meta csfrom">From your ${esc(statLabel(x.type,'want'))} list</span><b data-notr>${esc(x.title)}</b><span class="meta">${esc([t.label,x.creator,x.year].filter(Boolean).join(' · '))}</span>
@@ -1039,7 +1086,7 @@ const ccPanel=()=>tcEd?tcPanel():mcEd?mcPanel():!ccEd?(secOn('collections')||sec
  return `<section class="cced"><div class="head" style="margin:0 0 6px"><h2 style="margin:0">${e.id?'Edit collection card':'New collection card'}</h2><span class="meta">${n} item${n===1?'':'s'} match</span></div>
 <div class="ccgrid"><div>${L('Title')}<input id="ccTitle" value="${esc(e.title||'')}" placeholder="${esc(ccDefTitle(e))}" autocomplete="off"></div>
 <div>${L('Type')}${segc('type',[['all','All'],...ctypesOrdered().map(t=>[t.id,t.label])])}</div>
-<div>${L('Status')}${segc('status',[['','Any'],...CSTAT.map((x,i)=>[x,sl[i]])])}</div>
+<div>${L('Status')}${segc('status',[['','Any'],...cstats(e.type).map((x,i)=>[x,sl[i]])])}</div>
 <div>${L('Sort by')}${segc('sort',CCSORT)}</div>
 <div>${L('Show up to')}${segc('limit',[['4','4'],['8','8'],['12','12'],['24','24']])}</div>
 <div class="ccsw"><div class="swrow"><span>Favorites only</span>${swBtn(!!e.fav,'data-act="ccSet" data-f="fav" data-val="'+(e.fav?'':'1')+'"','Favorites only')}</div></div></div>
@@ -1108,7 +1155,7 @@ const tcPanel=()=>{const e=tcEd,n=tcItems(e).length,segc=(f,o)=>`<div class="moo
 <div class="swrow"><span>Quick add field</span>${swBtn(e.list!=='completed'&&e.add!==false,'data-act="tcSet" data-f="add" data-val="'+(e.add!==false?'':'1')+'"'+(e.list==='completed'?' disabled':''),'Quick add field')}</div></div></div>
 <div class="row" style="margin-top:16px"><button class="b tick" data-act="tcSave" aria-label="Save card" title="Save">${lineIco('M5 12.5l4.5 4.5L19 7')}</button><button class="g" data-act="tcCancel">Cancel</button>${e.id?`<span style="flex:1"></span><button class="x" data-act="tcDel">${armed==='tc:'+e.id?'Click again to delete':'Delete card'}</button>`:''}</div></section>`};
 function ccItems(c){const by={added:(a,b)=>(b.added||'').localeCompare(a.added||''),rating:(a,b)=>b.rating-a.rating,title:(a,b)=>alpha(a.title,b.title),year:(a,b)=>(+b.year||0)-(+a.year||0),started:(a,b)=>(b.started||'').localeCompare(a.started||'')}[c.sort||'added'];
- return colKeys().map(colRead).filter(x=>(!c.type||c.type==='all'||x.type===c.type)&&(!c.status||x.status===c.status)&&(!c.fav||x.fav)).sort((a,b)=>by(a,b)||alpha(a.title,b.title))}
+ return colKeys().map(colRead).filter(x=>!x.archived&&(!c.type||c.type==='all'||x.type===c.type)&&(!c.status||x.status===c.status||(c.status==='doing'&&x.status==='endless'))&&(!c.fav||x.fav)).sort((a,b)=>by(a,b)||alpha(a.title,b.title))}
 /* Timers & alarms (Home card). Timers: CFG.timers = [{id, label, total (s), end (ms, while running), left (s, while paused)}].
    Alarms: CFG.alarms = [{id, time "07:30", label, days [0–6] (none = once), on, last (the day it last rang)}].
    They ring while Prodify is open: a chime, a notification and a toast. */
@@ -1389,7 +1436,7 @@ const setRow=(x,w)=>{const c=x[2]();if(x[3]==='raw')return `<div class="setrow">
 const onOff=k=>tog(k,!!CFG[k]);
 const SETS=()=>[
  ['Theme','color color palette appearance classic oled notepad forest aqua princess custom new theme create edit import export colors editor json',()=>themeGrid()],
- ['Design style','appearance style black gray grey monochrome mono grayscale dark accent filled buttons colorful colourful color vibrant tinted material android google shapes buttons fields rounded look prodify',()=>seg('uiStyle',[['default','Prodify'],['accent','Accent'],['colorful','Colorful'],['mono','Black & gray'],['material','Material']],['accent','colorful','mono','material'].includes(CFG.uiStyle)?CFG.uiStyle:'default')],
+ ['Design style','appearance style black gray grey monochrome mono grayscale dark accent filled buttons colorful colourful color vibrant tinted material android google shapes buttons fields rounded look prodify',()=>seg('uiStyle',[['default','Prodify'],['accent','Accent'],['colorful','Colorful'],['mono','Black & gray'],['material','Material'],['expressive','Expressive']],['accent','colorful','mono','material','expressive'].includes(CFG.uiStyle)?CFG.uiStyle:'default')],
  ['Mode','dark light system appearance night theme',()=>seg('theme',[['system','System'],['light','Light'],['dark','Dark']],CFG.theme)],
  ...((THEMES[CFG.palette]||THEMES.classic).acc?[['Accent color','color appearance',()=>`<div class="moods">${Object.entries(ACC).map(([k,a])=>`<button data-act="set" data-s="accent" data-val="${k}" class="${CFG.accent===k?'on':''}"><span class="dot" style="background:${a[0]}"></span>${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div>`]]:[]),
  ['Font','typeface writing serif sans mono jetbrains appearance',()=>seg('font',[['jetbrains','JetBrains Mono'],['default','Classic'],['serif','Serif'],['sans','Sans'],['mono','Mono']],CFG.font)],
@@ -2406,7 +2453,7 @@ V.today=()=>{const t=TD(),hr=new Date().getHours(),T=secOn('tasks')?tasks():[],E
  const mv=[6,5,4,3,2,1,0].map(i=>getMood(dAdd(t,-i))),mm=mv.filter(Boolean),wk=dAdd(t,-6);
  const st=jStreak();
  // Collection items being read, watched or played, as small covers.
- const ip=colKeys().map(colRead).filter(x=>x.status==='doing').sort((a,b)=>(b.started||'').localeCompare(a.started||'')||alpha(a.title,b.title));
+ const ip=colKeys().map(colRead).filter(isIP).sort((a,b)=>(b.started||'').localeCompare(a.started||'')||alpha(a.title,b.title));
  C.collections=`<section><div class="head" style="margin:0 0 8px"><h2 style="margin:0">In progress</h2><span class="row" style="margin:0;gap:6px"><button class="cx rbtn ${ipAdd?'on':''}" data-act="ipAddT" aria-label="Add something you’re reading, watching or playing" title="Add to In progress">${lineIco(ipAdd?'M6 6l12 12M18 6L6 18':'M12 5v14M5 12h14')}</button><button class="x" data-act="col:inprog">View all</button></span></div>${ipAdd?ipFinder():''}${ip.length?`<div class="minis">${ip.slice(0,8).map(colMini).join('')}</div>${ip.length>8?`<p class="meta" style="margin:8px 0 0">+${ip.length-8} more</p>`:''}`:colSuggest()}${colGoalMini()}</section>`;
  if(secOn('music'))(CFG.muCards||[]).forEach(c=>{C['mc:'+c.id]=mcCard(c)});
  (CFG.colCards||[]).forEach(c=>{const its=ccItems(c),n=+c.limit||8;C['cc:'+c.id]=`<section><div class="head" style="margin:0 0 8px"><h2 style="margin:0" data-notr>${esc(ccTitle(c))}</h2><button class="x" data-act="ccView" data-id="${esc(c.id)}">View all</button></div>${its.length?`<div class="minis">${its.slice(0,n).map(colMini).join('')}</div>${its.length>n?`<p class="meta" style="margin:8px 0 0">+${its.length-n} more</p>`:''}`:'<p class="empty">Nothing here yet.</p>'}</section>`});
@@ -2867,7 +2914,9 @@ const accKindCards=k=>`<div class="onbacc" role="radiogroup" aria-label="Account
 const PLANS_UI=[['free','Free','1 GB',null],['plus','Plus','20 GB',{month:'€0.99',year:'€9.99'}],['pro','Pro','100 GB',{month:'€2.99',year:'€29.99'}]];
 let planPer='year';
 const cloudPlansOld=m=>`<div class="cplans">${[['free','Free','100 MB'],['basic','Basic','5 GB'],['pro','Pro','50 GB']].map(([id,l,sz])=>`<div class="cplan ${m&&(m.plan===id||(id==='basic'&&m.plan==='plus'))?'on':''}"><b>${l}</b><span>${sz}</span>${m&&m.plan===id?'<span class="meta">Your plan</span>':id==='free'?'<span class="meta">Included</span>':'<span class="meta">Coming soon</span>'}</div>`).join('')}</div>`;
-const cloudPlans=m=>{if(!PAY_ON)return cloudPlansOld(m);const cur=m?(m.plan==='basic'?'plus':m.plan):'',paid=cur&&cur!=='free',signed=!!m;
+// A self-hosted server has no plans: its owner sets the storage (STORAGE_LIMIT).
+const cloudSelf=()=>{if(!CLOUDST)setTimeout(cloudStatus,0);return !!(CLOUDST&&CLOUDST.selfhost)};
+const cloudPlans=m=>{if(cloudSelf())return '';if(!PAY_ON)return cloudPlansOld(m);const cur=m?(m.plan==='basic'?'plus':m.plan):'',paid=cur&&cur!=='free',signed=!!m;
  return `<div class="cplanbar"><span class="meta">${signed?'Plans':'Prodify Cloud plans'}</span>${seg('planPer',[['month','Monthly'],['year','Yearly · 2 months free']],planPer).replace(/data-act="set" data-s="planPer"/g,'data-act="planPer"')}</div>
 <div class="cplans">${PLANS_UI.map(([id,l,sz,pr])=>`<div class="cplan ${cur===id?'on':''}"><b>${l}</b><span>${sz}</span><span class="cprice">${pr?`${pr[planPer]}<em>/${planPer==='year'?'year':'month'}</em>`:'Free'}</span>${cur===id?`<span class="meta">Your plan${paid&&m.planUntil?` · renews ${fmt(new Date(m.planUntil).toISOString().slice(0,10))}`:''}</span>`:signed&&pr?`<button class="${cur==='free'||id==='pro'?'b':'g'} cbuy" data-act="planBuy" data-v="${id}_${planPer}">${cur==='pro'?'Switch':'Upgrade'}</button>`:`<span class="meta">${id==='free'?'Included':'Sign in to upgrade'}</span>`}</div>`).join('')}</div>
 ${paid?`<div class="row" style="margin:8px 0 0"><button class="x" data-act="planManage">Manage subscription…</button></div>`:''}`};
@@ -2881,7 +2930,7 @@ const cloudServer=()=>`<details class="cadv"><summary class="meta">Server</summa
    forms say so: people with an account sign in as usual. */
 let CLOUDST=null;
 async function cloudStatus(){if(CLOUDST||!cloudUrl())return;CLOUDST={signups:true};try{const r=await fetch(cloudUrl()+'/status');if(r.ok)CLOUDST=await r.json()}catch(e){}
- if(CLOUDST.signups===false){if(ONB)onbShow();else rerenderKeep()}}
+ if(CLOUDST.signups===false||CLOUDST.selfhost){if(ONB)onbShow();else rerenderKeep()}}
 const cloudClosed=()=>{if(!CLOUDST)setTimeout(cloudStatus,0);return !!CLOUDST&&CLOUDST.signups===false};
 const cloudClosedNote=()=>cloudClosed()?`<p class="cloudclosed">${lineIco('M12 8v5M12 16h.01M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z')}<span><b>New Prodify Cloud accounts are paused for now</b> while we get it ready. If you already have an account, sign in as usual.</span></p>`:'';
 const cloudClosedTag=()=>cloudClosed()?' <span class="onbtag">New accounts paused</span>':'';
@@ -2891,7 +2940,7 @@ const CRYPTO_OK=!!(window.crypto&&crypto.subtle),NOCRYPTO='Signing in needs a se
 const cloudOutForm=(c,dis)=>`${!CRYPTO_OK?`<p class="meta mirerr" style="margin:0 0 10px">${NOCRYPTO}</p>`:''}${!cloudUrl()?'<p class="meta">Prodify Cloud isn’t available in this version yet.</p>'+cloudServer()
  :CLOUDUI&&CLOUDUI.step==='code'?`<div class="accpanel"><p style="margin:0 0 6px">We sent a 6-digit code to <b data-notr>${esc(CLOUDUI.email)}</b>.</p>${CLOUDUI.dev?`<p class="meta" style="margin:0 0 6px">Test server: your code is <b data-notr>${esc(CLOUDUI.dev)}</b></p>`:''}${CLOUDUI.logged?'<p class="meta" style="margin:0 0 6px">This server doesn’t send email: its admin finds your code in the server log.</p>':''}<input id="cloudcode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" aria-label="Code"><div class="row"><button class="b" data-act="cloudVerify" ${dis}>Sign in</button><button class="g" data-act="cloudCancel">Back</button></div></div>`
  :CLOUDUI&&CLOUDUI.step==='mfa'?`<div class="accpanel"><p style="margin:0 0 6px">Type the 6-digit code from your authenticator app.</p><input id="cloudmfa" inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="123456" aria-label="Authenticator code"><p class="meta" style="margin:6px 0 0">Lost your phone? Type one of your backup codes instead.</p><div class="row"><button class="b" data-act="cloudMfa" ${dis}>Sign in</button><button class="g" data-act="cloudCancel">Back</button></div></div>`
- :`${cloudClosedNote()}<div class="cloudin"><input id="cloudemail" type="email" value="${esc(c.email||'')}" placeholder="you@example.com" autocomplete="email" aria-label="Email"><input id="cloudpass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password"><div class="row" style="margin:0"><button class="b" data-act="cloudLogin" ${dis}>${cloudBusy?'Signing in…':'Sign in'}</button><button class="g" data-act="cloudStart" ${dis}>Email me a code</button></div></div><p class="meta" style="margin:6px 0 0">${cloudClosed()?'Forgot your password? Have a sign-in code emailed to you.':'New, or forgot your password? Have a sign-in code emailed to you. Free includes 1 GB.'}</p>${cloudServer()}`}${cloudErr?`<p class="meta mirerr">${esc(cloudErr)}</p>`:''}`;
+ :`${cloudClosedNote()}<div class="cloudin"><input id="cloudemail" type="email" value="${esc(c.email||'')}" placeholder="you@example.com" autocomplete="email" aria-label="Email"><input id="cloudpass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password"><div class="row" style="margin:0"><button class="b" data-act="cloudLogin" ${dis}>${cloudBusy?'Signing in…':'Sign in'}</button><button class="g" data-act="cloudStart" ${dis}>Email me a code</button></div></div><p class="meta" style="margin:6px 0 0">${cloudClosed()?'Forgot your password? Have a sign-in code emailed to you.':cloudSelf()?'New, or forgot your password? Have a sign-in code emailed to you.':'New, or forgot your password? Have a sign-in code emailed to you. Free includes 1 GB.'}</p>${cloudServer()}`}${cloudErr?`<p class="meta mirerr">${esc(cloudErr)}</p>`:''}`;
 const accSettings=()=>{const a=ACCT,dis=accBusy?'disabled':'',c=CFG.cloud||{},m=c.me,cdis=cloudBusy?'disabled':'',cl=cloudOn();
  if(ACCUI==='recovery')return `<section class="accsec"><h2>Your recovery key</h2><p class="meta" style="margin:0 0 10px">Write it down or keep it somewhere safe, away from this computer. If you forget your password, it’s the only way back in${a&&a.enc?': without either, nobody can open your encrypted data, not even you':''}. It isn’t shown again.</p>
 <p class="rkey" data-notr>${esc(ACCRK)}</p><div class="row"><button class="g" data-act="accCopyRk">${lineIco('M8 8h11v11H8zM5 16V5h11')}Copy</button><button class="b" data-act="accRkDone">I’ve saved it</button></div></section>`;
@@ -2914,10 +2963,10 @@ ${accPwOn?`${accField('accpw','Password','new-password')}${accField('accpw2','Re
   :ACCUI==='ask'?`<div class="accpanel"><p style="margin:0 0 6px">${accAsk()?`Prodify will open without your password on this ${TAURI?'device':'browser'}. Anyone who can use it can open your notes${a.enc?', and the key to your encrypted files is kept in this '+(TAURI?'device’s':'browser’s')+' app settings':''}.`:'Prodify will ask for your password every time it opens.'}</p>${accField('accpw0','Your password','current-password')}<div class="row"><button class="b" data-act="accAskGo" ${dis}>${accAsk()?'Stop asking':'Ask every time'}</button><button class="g" data-act="accCancel" ${dis}>Cancel</button></div></div>`
   :ACCUI==='rk'?`<div class="accpanel"><p style="margin:0 0 6px">The old recovery key stops working.</p>${accField('accpw0','Your password','current-password')}<div class="row"><button class="b" data-act="accRkGo" ${dis}>Make a new recovery key</button><button class="g" data-act="accCancel" ${dis}>Cancel</button></div></div>`
   :ACCUI==='del'?`<div class="accpanel"><p style="margin:0 0 6px">${a.enc?'Your data is decrypted first, so it stays readable without the account. ':''}Prodify won’t ask for a password anymore.</p>${accField('accpw0','Your password','current-password')}<div class="row"><button class="b" data-act="accDelGo" ${dis}>${accBusy?'Removing…':'Remove account'}</button><button class="g" data-act="accCancel" ${dis}>Cancel</button></div></div>`:'';
- const pct=m?Math.min(100,Math.round(m.used/m.quota*100)):0,synced=c.last?'Last synced '+tf((d=>pad(d.getHours())+':'+pad(d.getMinutes()))(new Date(c.last))):'Not synced yet';
- const head=`<div class="acchead"><span class="accav${cl?' cloudav':''}">${a?esc((a.name||'?').trim()[0]||'?').toUpperCase():lineIco(ICLOUD)}</span><div class="accwho"><b data-notr>${esc(a?a.name||'Your account':c.email||'')}</b><span class="meta">${cl?`<span class="acckind">${lineIco(ICLOUD)}Prodify Cloud</span> · <span data-notr>${esc(c.email||'')}</span> · ${m?PLANL[m.plan]||'Free':'Free'} plan`:`<span class="acckind">${lineIco(IDEVICE)}Local account</span> · ${a.enc?'data encrypted':'not encrypted'}`}</span></div><div class="row" style="margin:0">${cl&&a&&a.enc?`<button class="g" data-act="cloudNow" ${cdis}>${cloudBusy?'Syncing…':'Sync now'}</button>`:''}${a?'<button class="g" data-act="lockNow">Lock now</button>':''}</div></div>`;
+ const pct=m&&m.quota?Math.min(100,Math.round(m.used/m.quota*100)):0,synced=c.last?'Last synced '+tf((d=>pad(d.getHours())+':'+pad(d.getMinutes()))(new Date(c.last))):'Not synced yet';
+ const head=`<div class="acchead"><span class="accav${cl?' cloudav':''}">${a?esc((a.name||'?').trim()[0]||'?').toUpperCase():lineIco(ICLOUD)}</span><div class="accwho"><b data-notr>${esc(a?a.name||'Your account':c.email||'')}</b><span class="meta">${cl?`<span class="acckind">${lineIco(ICLOUD)}Prodify Cloud</span> · <span data-notr>${esc(c.email||'')}</span>${cloudSelf()?' · your server':` · ${m?PLANL[m.plan]||'Free':'Free'} plan`}`:`<span class="acckind">${lineIco(IDEVICE)}Local account</span> · ${a.enc?'data encrypted':'not encrypted'}`}</span></div><div class="row" style="margin:0">${cl&&a&&a.enc?`<button class="g" data-act="cloudNow" ${cdis}>${cloudBusy?'Syncing…':'Sync now'}</button>`:''}${a?'<button class="g" data-act="lockNow">Lock now</button>':''}</div></div>`;
  // signed in to the cloud: storage, then whatever's left to set up (join the cloud's account, create one, link the password)
- const cloudBits=!cl?'':`${m?`<div class="cuse"><span style="width:${pct}%"></span></div><p class="meta" style="margin:4px 0 10px">${fmtBytes(m.used)} of ${fmtBytes(m.quota)} used · ${cloudBusy?'Syncing…':synced}${cloudFull?' · <b>Your cloud storage is full.</b> New changes stay on this device.':''}</p>`:''}
+ const cloudBits=!cl?'':`${m?`${m.quota?`<div class="cuse"><span style="width:${pct}%"></span></div>`:''}<p class="meta" style="margin:4px 0 10px">${m.quota?`${fmtBytes(m.used)} of ${fmtBytes(m.quota)} used`:`${fmtBytes(m.used)} used`} · ${cloudBusy?'Syncing…':synced}${cloudFull?' · <b>Your cloud storage is full.</b> New changes stay on this device.':''}</p>`:''}
 ${cloudMismatch?`<div class="accpanel"><p style="margin:0 0 6px">This cloud belongs to another Prodify account${cloudMismatch.name?` (<b data-notr>${esc(cloudMismatch.name)}</b>)`:''}. Enter its password to use it here: your notes on this device are encrypted with that account and merged into the cloud.</p><input type="password" id="cloudpw" autocomplete="current-password" aria-label="That account’s password"><div class="row"><button class="b" data-act="cloudAdopt" ${cdis}>Use this cloud</button><button class="x" data-act="cloudOut">Sign out</button></div></div>`
  :!a?`<div class="accpanel"><p style="margin:0 0 6px">Choose a password for your Prodify Cloud account. You’ll sign in with it, and it encrypts your data on this ${TAURI?'device':'browser'} before it’s uploaded, so nobody else can read it.</p>${accField('cloudnew','Password','new-password')}${accField('cloudnew2','Repeat it','new-password')}<div class="row"><button class="b" data-act="cloudCreate" ${cdis}>Create account</button><button class="g" data-act="cloudJoin" ${cdis}>This cloud has my data</button></div></div>`
  :!a.enc||!m||!m.pw?`<div class="accpanel"><p style="margin:0 0 6px">Your account password becomes your Prodify Cloud password: sign in on your other devices with your email and this password.${a.enc?'':' Your data is encrypted before it syncs.'}</p>${accField('cloudlink','Account password','current-password')}<div class="row"><button class="b" data-act="cloudLink" ${cdis}>Use my account password</button></div></div>`:''}${cloudErr&&!cloudMismatch?`<p class="meta mirerr">${esc(cloudErr)}</p>`:''}`;
@@ -2950,7 +2999,7 @@ let ONB=null;
 // The account step shows when setup starts without an account or a cloud sign-in (and stays while it's in use).
 const onbSteps=()=>{if(ONB&&ONB.accStep===undefined)ONB.accStep=!ACCT&&!cloudOn();return ['welcome',...(ONB&&ONB.accStep?['account']:[]),...ONBF.map(f=>f[0]),'look','connect','done']};
 // Shows setup on first launch. Off while developing; set to true before building a release.
-const ONB_AUTO=false;
+const ONB_AUTO=true;
 // The hosted web app (a browser on any address but this computer) always offers setup on the first visit.
 const WEBAPP=!TAURI&&!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 function onbShow(){let o=$('onb');if(!ONB){if(o)o.remove();document.body.classList.remove('onboarding');return}
@@ -2972,7 +3021,7 @@ ${L('What should we call you?')}<input id="onbname" value="${esc(CFG.name||'')}"
  else if(id==='look')body=`${icon('settings')}<h1>Make it yours</h1><p class="onbdesc">Pick how Prodify looks. There are more themes, colors and fonts in Settings → Appearance.</p>
 ${L('Mode')}${seg('theme',[['system','System'],['light','Light'],['dark','Dark']],CFG.theme)}
 ${L('Theme')}<div class="tgrid onbthemes">${Object.keys(THEMES).filter(k=>!THEMES[k].custom).map(themeCard).join('')}</div>
-${L('Design style')}${seg('uiStyle',[['default','Prodify'],['accent','Accent'],['colorful','Colorful'],['mono','Black & gray'],['material','Material']],['accent','colorful','mono','material'].includes(CFG.uiStyle)?CFG.uiStyle:'default')}
+${L('Design style')}${seg('uiStyle',[['default','Prodify'],['accent','Accent'],['colorful','Colorful'],['mono','Black & gray'],['material','Material'],['expressive','Expressive']],['accent','colorful','mono','material','expressive'].includes(CFG.uiStyle)?CFG.uiStyle:'default')}
 <div class="onbnav"><button class="b onbbig" data-act="onbNext">Continue${lineIco('M9 5l7 7-7 7')}</button></div>`;
  else{const used=ONBF.filter(f=>secOn(f[0])),off=ONBF.filter(f=>!secOn(f[0]));
   body=`<div class="onbhero"><span class="onblogo done">${lineIco('M5 12.5l4.5 4.5L19 7')}</span><h1>You’re all set${CFG.name?', '+esc(CFG.name):''}</h1><p class="sub">${used.length} of ${n} features are on. Turn any of them on or off later in Settings → Sections.</p></div>
@@ -4704,8 +4753,9 @@ const helpLinks=()=>`<span class="sethelp">${HELPL.map(([l,u])=>`<a href="${u}" 
    downloads it, checks the signature and installs it (Linux asks for the password, as apt does) and Prodify
    restarts. Phones: the newer .apk opens in the browser to download and install. Checked shortly after opening and
    every 6 hours; a new version shows in the bell once, and in Settings until it's installed. */
-let UPD=null,updBusy=false,updPct=-1,updMsg='';
-async function updCheck(manual){if(!TAURI||updBusy||updPct>=0)return;updBusy=true;updMsg='';if(manual&&view==='settings')rerenderKeep();
+let UPD=null,updBusy=false,updPct=-1,updMsg='',FLAVOR='';
+/* F-Droid builds (FLAVOR 'fdroid') get their updates from F-Droid, so they never check. */
+async function updCheck(manual){if(!TAURI||FLAVOR==='fdroid'||updBusy||updPct>=0)return;updBusy=true;updMsg='';if(manual&&view==='settings')rerenderKeep();
  try{if(uDesk()){const r=await TAURI.invoke('update_check');UPD=r?{version:r.version,notes:r.notes||''}:null}
   else{if(!APPVER&&window.__TAURI__.app)APPVER=await window.__TAURI__.app.getVersion();const r=await fetch(`${CLOUD_DEFAULT}/update/android/aarch64/${encodeURIComponent(APPVER)}/apk`);UPD=r.status===200?await r.json():null}
   if(UPD&&CFG.updSeen!==UPD.version){CFG.updSeen=UPD.version;saveCfg();notify(`Prodify ${UPD.version} is ready`,uDesk()?'Open Settings to update. It takes a moment and Prodify restarts.':'Open Settings to download it.',{ico:'arrow-circle-up',go:{view:'settings'},key:'upd-'+UPD.version})}
@@ -4718,21 +4768,21 @@ async function updInstall(){if(!UPD)return;if(!uDesk()){openLink(UPD.url);return
  try{flushNote();save();await SQ;await TAURI.invoke('update_install');toast('Updated · restarting…');setTimeout(()=>TAURI.invoke('relaunch'),600)}
  catch(e){updPct=-1;updMsg='The update didn’t install: '+(e&&e.message||e);if(view==='settings')rerenderKeep()}
  finally{if(off)off()}}
-const updBox=()=>!TAURI?'':`<div class="updbox">${updPct>=0?`<span>Installing Prodify ${esc(UPD?UPD.version:'')}… <b class="updpct">${updPct}%</b></span><span class="updbar"><i style="width:${updPct}%"></i></span>`
+const updBox=()=>!TAURI?'':FLAVOR==='fdroid'?'<div class="updbox"><span class="meta">Updates come through F-Droid.</span></div>':`<div class="updbox">${updPct>=0?`<span>Installing Prodify ${esc(UPD?UPD.version:'')}… <b class="updpct">${updPct}%</b></span><span class="updbar"><i style="width:${updPct}%"></i></span>`
  :UPD?`<span><b>Prodify ${esc(UPD.version)} is ready.</b> ${uDesk()?(/Linux/i.test(navigator.userAgent)?'Linux asks for your password to install it. ':'')+'Prodify restarts when it’s done.':'It downloads in your browser; open it to install.'}</span><button class="b" data-act="updGo">${uDesk()?'Update and restart':'Download'}</button>`
  :`<span class="meta">${updBusy?'Checking for updates…':esc(updMsg||'Prodify checks for updates on its own.')}</span><button class="g" data-act="updCheck" ${updBusy?'disabled':''}>Check for updates</button>`}</div>`;
-if(TAURI){setTimeout(()=>updCheck(false),20000);setInterval(()=>updCheck(false),6*3600*1000)}
+if(TAURI){TAURI.invoke('build_flavor').then(f=>{FLAVOR=f||''}).catch(()=>{});setTimeout(()=>updCheck(false),20000);setInterval(()=>updCheck(false),6*3600*1000)}
 V.settings=()=>{const page=V.settingsPage();return page+(SETG||setQ.trim()?updBox()+verLine():`<div class="setfoot"><button class="g" data-act="onbStart">${lineIco('M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4')}Run setup again</button>${helpLinks()}${updBox()}${verLine()}</div>`)};
 V.settingsPage=()=>{if(SETG&&!setQ.trim()){const g=SETGROUPS.find(x=>x[0]===SETG),by=setSplit();if(g)return `<div class="lnav">${backBtn('setGroup','Back to settings','Settings')}</div><h1 class="h1i">${uiIco(g[2],g[3])}${g[1]}</h1>${(by[g[0]]||[]).map(el=>{const h=el.querySelector('h2');if(h&&h.textContent.trim()===g[1])h.remove();return el.outerHTML}).join('')}`;SETG=null}
  return `<h1>Settings</h1><p class="sub">Saved ${TAURI?'on this computer':'in this browser'}. Your notes and journal are not affected by these.</p>
 <div class="hsearch setsearch secsearch">${sym('magnifying-glass')}<input id="setq" value="${esc(setQ)}" placeholder="Search settings" aria-label="Search settings" autocomplete="off">${setQ?'<button class="x" data-act="setqClear" aria-label="Clear search">Clear</button>':''}</div>
 ${setQ.trim()?setSearch():setTiles(setSplit())}`};
-V.settingsAll=()=>`<section><h2>Appearance</h2>${L('Theme')}${themeGrid()}
+V.settingsAll=()=>`<section><h2>Appearance</h2>${isEx()?`${L('Color')}${exSeedPick()}<p class="meta" style="margin:6px 0 0">Expressive builds every color from this one, in light and dark. Themes come back when you choose another design style.</p>${L('Palette')}${exPalPick()}`:L('Theme')+themeGrid()}
 ${L('Mode')}${seg('theme',[['system','System'],['light','Light'],['dark','Dark']],CFG.theme)}
 ${L('App icon')}${appIconPick()}<p class="meta" style="margin:6px 0 0">${/Android|iPhone|iPad/i.test(navigator.userAgent)?'The icon on your home screen stays Aurora; phones only allow the one that came with the app.':/Linux/.test(navigator.userAgent)?'Changes the window icon right away; the taskbar and app menu change after Prodify restarts.':'Changes the window and taskbar icon. The icon in your Start menu stays Aurora.'}</p>
-${L('Design style')}${seg('uiStyle',[['default','Prodify'],['accent','Accent'],['colorful','Colorful'],['mono','Black & gray'],['material','Material']],['accent','colorful','mono','material'].includes(CFG.uiStyle)?CFG.uiStyle:'default')}<p class="meta" style="margin:6px 0 0">Changes shapes, buttons, fields and type across the app. Works with any theme and color.</p>
-${(THEMES[CFG.palette]||THEMES.classic).acc?`${L('Accent color')}<div class="moods">${Object.entries(ACC).map(([k,a])=>`<button data-act="set" data-s="accent" data-val="${k}" class="${CFG.accent===k?'on':''}"><span class="dot" style="background:${a[0]}"></span>${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div>`:''}
-${L('Font')}${seg('font',[['jetbrains','JetBrains Mono'],['default','Classic'],['serif','Serif'],['sans','Sans'],['mono','Mono']],CFG.font)}<p class="meta" style="margin:6px 0 0">JetBrains Mono is the default. Classic uses Figtree for menus and Literata for writing. The others change the whole app.</p>
+${L('Design style')}${seg('uiStyle',[['default','Prodify'],['accent','Accent'],['colorful','Colorful'],['mono','Black & gray'],['material','Material'],['expressive','Expressive']],['accent','colorful','mono','material','expressive'].includes(CFG.uiStyle)?CFG.uiStyle:'default')}<p class="meta" style="margin:6px 0 0">Changes shapes, buttons, fields and type across the app. Works with any theme and color.</p>
+${!isEx()&&(THEMES[CFG.palette]||THEMES.classic).acc?`${L('Accent color')}<div class="moods">${Object.entries(ACC).map(([k,a])=>`<button data-act="set" data-s="accent" data-val="${k}" class="${CFG.accent===k?'on':''}"><span class="dot" style="background:${a[0]}"></span>${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div>`:''}
+${isEx()?'':`${L('Font')}${seg('font',[['jetbrains','JetBrains Mono'],['default','Classic'],['serif','Serif'],['sans','Sans'],['mono','Mono']],CFG.font)}<p class="meta" style="margin:6px 0 0">JetBrains Mono is the default. Classic uses Figtree for menus and Literata for writing. The others change the whole app.</p>`}
 ${L('Text size')}${seg('size',[[14,'Small'],[16,'Medium'],[18,'Large']],CFG.size)}
 ${L('Zoom')}${seg('zoom',ZOOMS.map(z=>[z,z+'%']),ZOOMS.includes(+CFG.zoom)?+CFG.zoom:100)}<p class="meta" style="margin:6px 0 0">Makes everything bigger or smaller. Ctrl + and Ctrl − also zoom, Ctrl 0 goes back to 100%.</p>
 ${L('Page width')}${seg('pageWidth',[['comfortable','Comfortable'],['wide','Wide'],['full','Full']],{comfortable:1,wide:1,full:1}[CFG.pageWidth]?CFG.pageWidth:'wide')}<p class="meta" style="margin:6px 0 0">How wide pages get on big windows. The rest is left as space on both sides.</p>
@@ -4794,7 +4844,7 @@ const CTYPES=[
  {id:'movie',label:'Movies',one:'movie',sym:'film-strip',emoji:'🎬',color:'#e0566f',by:'Director',src:'TMDB',key:'tmdbKey',st:['Want to watch','Watching','Watched','Dropped']},
  {id:'series',label:'Series',one:'series',sym:'television',emoji:'📺',color:'#4a8fd9',by:'Network',src:'TVmaze',st:['Want to watch','Watching','Watched','Dropped']},
  {id:'anime',label:'Anime',one:'anime',sym:'flower-lotus',emoji:'🌸',color:'#c9629b',by:'Studio',src:'AniList',st:['Want to watch','Watching','Watched','Dropped']},
- {id:'game',label:'Games',one:'game',sym:'game-controller',emoji:'🎮',color:'#5fa57f',by:'Platforms',src:'RAWG',key:'rawgKey',st:['Want to play','Playing','Played','Dropped']}];
+ {id:'game',label:'Games',one:'game',sym:'game-controller',emoji:'🎮',color:'#5fa57f',by:'Platforms',src:'RAWG',key:'rawgKey',st:['Want to play','Playing','Played','Dropped','Endless']}];
 /* Metadata fields an item can keep. Settings → Collections turns each on or off per type (CFG.colFields[type]);
    without a choice, a field is on if def says so (default: every type it applies to). Turning a field off hides it and
    stops filling it from the catalogs; values already in a file are kept. */
@@ -4813,7 +4863,14 @@ const CFIELDS=[{id:'creator',label:'Creator'},{id:'year',label:'Year'},{id:'leng
 const fieldsFor=type=>CFIELDS.filter(f=>(f.types||ALLT).includes(type));
 const fieldOn=(type,id)=>{const c=(CFG.colFields||{})[type];if(Array.isArray(c))return c.includes(id);const f=CFIELDS.find(x=>x.id===id);return !!f&&(f.def||f.types||ALLT).includes(type)};
 const fieldLabel=(type,f)=>f.id==='creator'?ctype(type).by:f.label;
-const CSTAT=['want','doing','done','dropped'],CSTATL=['Want','In progress','Done','Dropped'];
+const CSTAT=['want','doing','done','dropped','endless'],CSTATL=['Want','In progress','Done','Dropped','Endless'];
+/* Endless is for games only: games that never finish (Tetris, a daily puzzle, an online game). They count as in
+   progress, but syncs and ratings never move them to Done. */
+const cstats=type=>type==='game'?CSTAT:CSTAT.slice(0,4);
+const isIP=x=>(x.status==='doing'||x.status==='endless')&&!x.archived;
+/* Archived items leave every list, Home card and In progress until they're unarchived. Games from RetroAchievements
+   or Steam come back on their own when a sync sees them played after the day they were archived. */
+const colUnarchiveIfPlayed=(it,played)=>{if(it.archived&&played&&played>it.archived)it.archived=''};
 const ctype=id=>CTYPES.find(t=>t.id===id)||CTYPES[0];
 // Types in the order the person dragged them into (Collections tiles and the add panel).
 const ctypesOrdered=()=>{const o=(CFG.colTypeOrder||[]).filter(id=>CTYPES.some(t=>t.id===id));return [...o.map(ctype),...CTYPES.filter(t=>!o.includes(t.id))]};
@@ -4823,9 +4880,9 @@ const colKeys=()=>Object.keys(FS).filter(k=>k.startsWith('collections/')&&k.ends
 function colRead(k){const n=readNote(FS[k]),f=n.fm,g=f.genres;
  return{k,type:CTYPES.some(t=>t.id===f.type)?f.type:(k.split('/')[1]||'book'),title:String(f.title||noteTitle(k)),creator:String(f.creator||''),year:String(f.year||''),
   status:CSTAT.includes(f.status)?f.status:'want',rating:/^(0\.5|[1-4](\.5)?|5)$/.test(String(f.rating))?+f.rating:0,genres:Array.isArray(g)?g.map(String):g?[String(g)]:[],
-  cover:String(f.cover||'').replace(/^\[\[|\]\]$/g,''),length:String(f.length||''),source:String(f.source||''),added:String(f.added||''),started:String(f.started||''),finished:String(f.finished||''),order:+f.order||0,platform:String(f.platform||''),downloaded:/^(yes|no)$/.test(f.downloaded)?f.downloaded:'',store:String(f.store||''),device:String(f.device||''),fav:String(f.favorite)==='true',raId:String(f.ra_id||''),raGot:+f.ra_got||0,raHard:+f.ra_hardcore||0,raTotal:+f.ra_total||0,raAward:String(f.ra_award||''),raPlayed:String(f.ra_played||''),smId:String(f.steam_id||''),smGot:+f.steam_got||0,smTotal:f.steam_total!=null&&String(f.steam_total)!==''?+f.steam_total:-1,smMin:+f.steam_minutes||0,sTot:+f.seasons_total||0,sw:String(f.seasons_watched||'').split(/[\s,]+/).map(Number).filter(n=>n>0).sort((a,b)=>a-b),smPlayed:String(f.steam_played||''),...(ls=>({isbn:String(f.isbn||''),format:String(f.format||''),contributors:String(f.contributors||''),owned:/^(yes|no)$/.test(f.owned)?f.owned:'',paused:String(f.paused)==='true',reads:+f.read_count||0,readDates:String(f.read_dates||''),moods:ls(f.moods),pace:String(f.pace||''),driven:String(f.driven||''),charDev:String(f.character_development||''),lovable:String(f.loveable_characters||''),diverse:String(f.diverse_characters||''),flawed:String(f.flawed_characters||''),warnings:ls(f.content_warnings),warnDesc:String(f.content_warning_notes||''),tags:ls(f.tags)}))(v=>Array.isArray(v)?v.map(String):v?String(v).split(/,\s*/).filter(Boolean):[]),body:n.body}}
+  cover:String(f.cover||'').replace(/^\[\[|\]\]$/g,''),length:String(f.length||''),source:String(f.source||''),added:String(f.added||''),started:String(f.started||''),finished:String(f.finished||''),order:+f.order||0,platform:String(f.platform||''),downloaded:/^(yes|no)$/.test(f.downloaded)?f.downloaded:'',store:String(f.store||''),device:String(f.device||''),fav:String(f.favorite)==='true',raId:String(f.ra_id||''),raGot:+f.ra_got||0,raHard:+f.ra_hardcore||0,raTotal:+f.ra_total||0,raAward:String(f.ra_award||''),raPlayed:String(f.ra_played||''),smId:String(f.steam_id||''),smGot:+f.steam_got||0,smTotal:f.steam_total!=null&&String(f.steam_total)!==''?+f.steam_total:-1,smMin:+f.steam_minutes||0,sTot:+f.seasons_total||0,sw:String(f.seasons_watched||'').split(/[\s,]+/).map(Number).filter(n=>n>0).sort((a,b)=>a-b),smPlayed:String(f.steam_played||''),archived:/^\d{4}-\d\d-\d\d$/.test(String(f.archived||''))?String(f.archived):'',...(ls=>({isbn:String(f.isbn||''),format:String(f.format||''),contributors:String(f.contributors||''),owned:/^(yes|no)$/.test(f.owned)?f.owned:'',paused:String(f.paused)==='true',reads:+f.read_count||0,readDates:String(f.read_dates||''),moods:ls(f.moods),pace:String(f.pace||''),driven:String(f.driven||''),charDev:String(f.character_development||''),lovable:String(f.loveable_characters||''),diverse:String(f.diverse_characters||''),flawed:String(f.flawed_characters||''),warnings:ls(f.content_warnings),warnDesc:String(f.content_warning_notes||''),tags:ls(f.tags)}))(v=>Array.isArray(v)?v.map(String):v?String(v).split(/,\s*/).filter(Boolean):[]),body:n.body}}
 const colWrite=it=>writeNote({fm:{type:it.type,title:it.title,creator:it.creator,year:it.year,status:it.status,rating:it.rating?String(it.rating):'',genres:it.genres,
- cover:it.cover?(/^https?:/.test(it.cover)?it.cover:`[[${it.cover}]]`):'',length:it.length,source:it.source,added:it.added,started:it.started,finished:it.finished,...(it.order?{order:String(it.order)}:{}),...Object.fromEntries(['platform','downloaded','store','device'].filter(x=>it[x]).map(x=>[x,it[x]])),...(it.fav?{favorite:'true'}:{}),...Object.fromEntries([['isbn','isbn'],['format','format'],['contributors','contributors'],['owned','owned'],['readDates','read_dates'],['pace','pace'],['driven','driven'],['charDev','character_development'],['lovable','loveable_characters'],['diverse','diverse_characters'],['flawed','flawed_characters'],['warnDesc','content_warning_notes']].filter(([x])=>it[x]).map(([x,y])=>[y,it[x]])),...(it.paused?{paused:'true'}:{}),...(it.reads?{read_count:String(it.reads)}:{}),...Object.fromEntries([['moods','moods'],['warnings','content_warnings'],['tags','tags']].filter(([x])=>(it[x]||[]).length).map(([x,y])=>[y,it[x]])),...(it.type==='series'&&(it.sTot||(it.sw||[]).length)?{seasons_total:String(it.sTot||0),seasons_watched:(it.sw||[]).join(', ')}:{}),...(it.raId?{ra_id:it.raId,ra_got:String(it.raGot||0),ra_hardcore:String(it.raHard||0),ra_total:String(it.raTotal||0),...(it.raAward?{ra_award:it.raAward}:{}),...(it.raPlayed?{ra_played:it.raPlayed}:{})}:{}),...(it.smId?{steam_id:it.smId,steam_minutes:String(it.smMin||0),...(it.smTotal>=0?{steam_got:String(it.smGot||0),steam_total:String(it.smTotal)}:{}),...(it.smPlayed?{steam_played:it.smPlayed}:{})}:{})},body:it.body||''});
+ cover:it.cover?(/^https?:/.test(it.cover)?it.cover:`[[${it.cover}]]`):'',length:it.length,source:it.source,added:it.added,started:it.started,finished:it.finished,...(it.order?{order:String(it.order)}:{}),...Object.fromEntries(['platform','downloaded','store','device'].filter(x=>it[x]).map(x=>[x,it[x]])),...(it.fav?{favorite:'true'}:{}),...(it.archived?{archived:it.archived}:{}),...Object.fromEntries([['isbn','isbn'],['format','format'],['contributors','contributors'],['owned','owned'],['readDates','read_dates'],['pace','pace'],['driven','driven'],['charDev','character_development'],['lovable','loveable_characters'],['diverse','diverse_characters'],['flawed','flawed_characters'],['warnDesc','content_warning_notes']].filter(([x])=>it[x]).map(([x,y])=>[y,it[x]])),...(it.paused?{paused:'true'}:{}),...(it.reads?{read_count:String(it.reads)}:{}),...Object.fromEntries([['moods','moods'],['warnings','content_warnings'],['tags','tags']].filter(([x])=>(it[x]||[]).length).map(([x,y])=>[y,it[x]])),...(it.type==='series'&&(it.sTot||(it.sw||[]).length)?{seasons_total:String(it.sTot||0),seasons_watched:(it.sw||[]).join(', ')}:{}),...(it.raId?{ra_id:it.raId,ra_got:String(it.raGot||0),ra_hardcore:String(it.raHard||0),ra_total:String(it.raTotal||0),...(it.raAward?{ra_award:it.raAward}:{}),...(it.raPlayed?{ra_played:it.raPlayed}:{})}:{}),...(it.smId?{steam_id:it.smId,steam_minutes:String(it.smMin||0),...(it.smTotal>=0?{steam_got:String(it.smGot||0),steam_total:String(it.smTotal)}:{}),...(it.smPlayed?{steam_played:it.smPlayed}:{})}:{})},body:it.body||''});
 function colKeyFor(it,cur){const base=`collections/${it.type}/${safeName(it.title||'Untitled')}${it.year?` (${it.year})`:''}`;let k=base+'.md',n=2;while(FS[k]&&k!==cur)k=`${base} ${n++}.md`;return k}
 // Writes an item, renaming its file when the title, year or type changed. Returns the (new) key.
 function colPut(it){const k=colKeyFor(it,it.k);if(it.k&&it.k!==k)delete FS[it.k];FS[k]=colWrite(it)+(it.body&&!it.body.endsWith('\n')?'\n':'');if(colSel===it.k)colSel=k;it.k=k;return k}
@@ -4976,8 +5033,10 @@ ${list.length?`<div class="moods seg szgrid" role="group" aria-label="Seasons wa
 <div class="row szfoot" style="margin:10px 0 0">${list.length?`<button class="x" data-act="col:szAll">${w===t&&t?'Clear all':'Mark all watched'}</button>`:''}${manual?`<span class="szman"><span class="meta">${c&&c.err?'Not found on TVmaze. ':''}Seasons</span><button class="cx" data-act="col:szN" data-val="-1" aria-label="One season fewer">−</button><b>${t}</b><button class="cx" data-act="col:szN" data-val="1" aria-label="One season more">+</button></span>`:''}</div></div>`}
 function szToggle(it,n){const w=new Set(it.sw||[]);w.has(n)?w.delete(n):w.add(n);it.sw=[...w].sort((a,b)=>a-b);const {t,w:cnt}=szProg(it);
  if(cnt&&it.status==='want')colSetStatus(it,'doing');if(t&&cnt===t&&it.status!=='done'){colSetStatus(it,'done');toast(statLabel(it.type,'done'))}}
-function rateDone(it){if(it.rating&&it.status!=='done'&&it.status!=='dropped'){colSetStatus(it,'done');toast(statLabel(it.type,'done'))}}
-function colSetStatus(it,s){it.status=s;if(!fieldOn(it.type,'dates'))return;if(s==='doing'&&!it.started)it.started=TD();if(s==='done'){if(!it.finished)it.finished=TD();if(!it.started)it.started=it.finished}}
+function rateDone(it){if(it.rating&&!['done','dropped','endless'].includes(it.status)){colSetStatus(it,'done');toast(statLabel(it.type,'done'))}}
+function colArchive(it){it.archived=it.archived?'':TD();colPut(it);
+ toast(it.archived?(it.raId||it.smId?'Archived · it comes back when you play it again':'Archived'):'Unarchived')}
+function colSetStatus(it,s){it.status=s;it.archived='';if(!fieldOn(it.type,'dates'))return;if(s==='doing'&&!it.started)it.started=TD();if(s==='done'){if(!it.finished)it.finished=TD();if(!it.started)it.started=it.finished}}
 
 // The line under a card's title: creator and year, each only if that field is kept for the item's type.
 const colMeta=it=>[fieldOn(it.type,'creator')?it.creator:'',fieldOn(it.type,'year')?it.year:''].filter(Boolean).join(' · ');
@@ -4992,7 +5051,7 @@ ${colRes&&colRes.length?`<div class="cres">${colRes.map((r,i)=>{const have=r.key
 <p class="meta" style="margin:10px 0 0">Results from ${t.src}${t.id==='movie'?'. This product uses the TMDB API but is not endorsed or certified by TMDB':''}.</p></section>`};
 const colSortFn=()=>{const byAdded=(a,b)=>(b.added||'').localeCompare(a.added||'')||alpha(a.title,b.title);
  // status: in progress first, then want, done, dropped
- const SRANK={doing:0,want:1,done:2,dropped:3};
+ const SRANK={doing:0,endless:1,want:2,done:3,dropped:4};
  return colSort==='status'?(a,b)=>SRANK[a.status]-SRANK[b.status]||byAdded(a,b):colSort==='title'?(a,b)=>alpha(a.title,b.title):colSort==='rating'?(a,b)=>b.rating-a.rating||alpha(a.title,b.title):colSort==='year'?(a,b)=>(b.year||'').localeCompare(a.year||'')||alpha(a.title,b.title)
   :colSort==='custom'?(a,b)=>(a.order||0)-(b.order||0)||byAdded(a,b):byAdded};
 // Dragging a card saves the shown order as the custom order (renumbering every item) and switches to it.
@@ -5026,13 +5085,13 @@ function quotesPage(){const all=quotesRead().filter(x=>!colQQ||fold(x.q+' '+x.ti
 const colGoalMini=()=>{const y=colYear(),g=(CFG.colGoals||{})[y]||{},ids=Object.keys(g).filter(k=>g[k]>0);if(!ids.length)return '';const all=colKeys().map(colRead);
  return `<div class="hcgoals">${ids.map(k=>{const tp=ctype(k),n=colFinished(all,k,y).length;return `<div style="--gc:${tp.color}"><span class="meta"><span>${tp.label}</span> ${n}/${g[k]}</span><div class="bar"><i style="width:${Math.min(100,Math.round(n/g[k]*100))}%"></i></div></div>`}).join('')}</div>`};
 function colHome(){if(colQuotes)return quotesPage();if(colType==='ra'&&!raOn())colType='all';const all=colKeys().map(colRead),q=colQ.trim();
- let ls=all.filter(it=>(colType==='all'||it.type===colType)&&(!colStat||it.status===colStat)&&(!colFav||it.fav)&&(!q||wordsMatch([it.title,it.creator,it.year,it.platform,it.store,it.device,...it.genres].join(' '),q)));
+ let ls=all.filter(it=>(colType==='all'||it.type===colType)&&(colStat==='archived'?!!it.archived:!it.archived&&(!colStat||it.status===colStat||(colStat==='doing'&&it.status==='endless')))&&(!colFav||it.fav)&&(!q||wordsMatch([it.title,it.creator,it.year,it.platform,it.store,it.device,...it.genres].join(' '),q)));
  ls=ls.sort(colSortFn());
  const tiles=[['all','All','squares-four','🗂️','#7a8794',all.length],...ctypesOrdered().map(t=>[t.id,t.label,t.sym,t.emoji,t.color,all.filter(x=>x.type===t.id).length]),...(raOn()?[['ra','RetroAchievements','trophy','🏆','#e0b23a',all.filter(x=>x.raId).length]]:[])];
  if(colType==='ra')return `<div class="lnav"><h1 style="margin:0">Collections</h1></div><div class="colhead">${tileBar('col:type',colType,tiles,'ctile')}</div>${raPage(all)}`;
  return `<div class="lnav"><h1 style="margin:0">Collections</h1><button class="circ" data-act="col:add" aria-label="Add to collections" title="Add" aria-pressed="${colAdd}">${lineIco('M12 5v14M5 12h14')}</button></div>
 <div class="colhead">${tileBar('col:type',colType,tiles,'ctile')}<div class="row cextra"><button class="g" data-act="col:statsT" aria-pressed="${colStatsOn}">${symbols()?sym('chart-bar'):'📊'}Goals &amp; stats</button><button class="g" data-act="col:quotesT">${symbols()?sym('quotes'):'❝'}Quotes${(n=>n?` <span class="meta">${n}</span>`:'')(quotesRead().length)}</button><button data-act="col:favf" class="g favf ${colFav?'on':''}" aria-pressed="${colFav}" title="Show only favorites">${heartIco(colFav)}Favorites${(n=>n?` <span class="favn">${n}</span>`:'')(all.filter(x=>x.fav&&(colType==='all'||x.type===colType)).length)}</button>${(raOn()||smOn())&&(colType==='all'||colType==='game')?`<button class="g" data-act="gamesSync" ${raBusy||smBusy?'disabled':''} title="Import your games and achievements from ${[raOn()&&'RetroAchievements',smOn()&&'Steam'].filter(Boolean).join(' and ')}">${uiIco('trophy','🏆')}${raBusy||smBusy?'Syncing…':'Sync games'}</button>`:''}</div></div>${colAdd?colAddPanel():''}${colStatsOn?colStatsPanel(all):colGoalsBar(all)}
-<div class="colbar colbar2"><div class="colctl colfilt">${(o=>`<div class="segsel"><span class="meta msl">Show</span><div class="moods seg">${o.map(([s,l])=>`<button data-act="col:stat" data-val="${s}" class="${colStat===s?'on':''}">${l}</button>`).join('')}</div>${segPick('Show',o,colStat)}</div>`)([['','All'],...CSTAT.map((s,i)=>[s,colType==='all'?CSTATL[i]:ctype(colType).st[i]])])}
+<div class="colbar colbar2"><div class="colctl colfilt">${(o=>`<div class="segsel"><span class="meta msl">Show</span><div class="moods seg">${o.map(([s,l])=>`<button data-act="col:stat" data-val="${s}" class="${colStat===s?'on':''}">${l}</button>`).join('')}</div>${segPick('Show',o,colStat)}</div>`)([['','All'],...cstats(colType).map((s,i)=>[s,colType==='all'?CSTATL[i]:ctype(colType).st[i]]),...(colStat==='archived'||all.some(x=>x.archived&&(colType==='all'||x.type===colType))?[['archived','Archived']]:[])])}
 ${(o=>`<div class="nsort segsel"><span class="meta">Sort</span><div class="moods seg">${o.map(([v,l])=>`<button data-act="col:sort" data-val="${v}" class="${colSort===v?'on':''}" aria-pressed="${colSort===v}">${l}</button>`).join('')}</div>${segPick('Sort',o,colSort)}</div>`)([['added','Recently added'],['custom','Custom order'],['title','Title'],['rating','Rating'],['year','Year'],['status','Status']])}</div><div class="colsrow"><span class="sbox secsearch"><input id="colq" value="${esc(colQ)}" placeholder="Filter your collection" aria-label="Filter by title, creator or genre" title="Filter by title, creator or genre">${colQ?`<button class="sclr" data-act="sclr" data-for="colq" aria-label="Clear search" title="Clear">${lineIco('M6 6l12 12M18 6L6 18')}</button>`:''}</span>${cardSz('col')}</div></div>
 ${ls.length?`<div class="cgrid" style="--csz:${cardSzV('col')}">${ls.map(colCard).join('')}</div>`:`<section><p class="empty">${q?`Nothing in your collection matches “${esc(q)}”. Press Enter to search ${esc(ctype(colType==='all'?colSType:colType).label.toLowerCase())} to add it.`:all.length?'Nothing matches these filters.':'Nothing here yet. Press + to search for a book, movie, series, anime or game.'}</p></section>`}`}
 function colDetail(){if(!CD||CD.k!==colSel)CD=colRead(colSel);const it=CD,t=ctype(it.type),on=x=>fieldOn(it.type,x);
@@ -5052,11 +5111,12 @@ ${on('owned')?`<div class="meta cfseg"><span>Owned</span><div class="moods seg">
 ${on('source')?`<label class="meta cwide">Link <input data-colf="source" value="${esc(it.source)}" placeholder="https://…" inputmode="url"></label>`:''}
 ${on('genres')?`<div class="meta cwide">Genres<div class="pval" style="margin-top:4px">${it.genres.map((g,i)=>`<span class="chip">${esc(g)}<button class="cx" data-act="col:gdel" data-i="${i}" aria-label="Remove ${esc(g)}">×</button></span>`).join('')}<input class="pinp" id="colgen" placeholder="${it.genres.length?'Add genre':'Add genres (Enter or comma)'}" aria-label="Add a genre"></div></div>`:''}
 </div>`;
- return `<div class="lnav">${backBtn('col:back','Back to collections','Collections')}<button class="g" data-act="col:del">Delete…</button></div>
+ return `<div class="lnav">${backBtn('col:back','Back to collections','Collections')}<span class="row" style="margin:0;gap:8px"><button class="g" data-act="col:archive">${uiIco('archive','🗄️')}${it.archived?'Unarchive':'Archive'}</button><button class="g" data-act="col:del">Delete…</button></span></div>
+${it.archived?`<p class="note carch">${uiIco('archive','🗄️')}<span>Archived ${fmt(it.archived)}. It's hidden from your lists and In progress${it.raId||it.smId?' until you play it again':''}.</span></p>`:''}
 ${coverPanel()}<div class="cdetail cd-${esc(it.type)}${wide?' cside':''}" style="--tc:${t.color}"><div><div class="cbig${it.cover&&on('cover')?' hasc':''}">${cimg(it,1)}</div>${on('cover')?`<div class="row" style="justify-content:center"><button class="g" data-act="col:alts">${CALT&&CALT.k===it.k?'Hide covers':it.cover?'Change cover':'Add cover'}</button>${it.cover?'<button class="x" data-act="col:nocover">Remove</button>':''}</div>`:''}${wide?fieldsH:''}</div><div class="cinfo">
 <textarea class="ntitle ctitle" data-colf="title" rows="1" aria-label="Title" spellcheck="false">${esc(it.title)}</textarea><button class="cfavbig ${it.fav?'on':''}" data-act="col:fav" data-k="${esc(it.k)}" aria-pressed="${it.fav}" title="${it.fav?'Remove from favorites':'Add to favorites'}">${heartIco(it.fav)}${it.fav?'Favorite':'Add to favorites'}</button>
 ${wide?'':fieldsH}
-${L('Status')}<div class="row cstrow" style="margin:0;gap:8px;flex-wrap:wrap"><div class="moods seg">${CSTAT.map((s,i)=>`<button data-act="col:status" data-val="${s}" class="${it.status===s?'on':''}">${t.st[i]}</button>`).join('')}</div>${it.status==='doing'?`<button class="g cpause${it.paused?' on':''}" data-act="col:paused" aria-pressed="${it.paused}" title="Paused: started but put aside for now">${lineIco('M8 5v14M16 5v14')}${it.paused?'Paused':'Pause'}</button>`:''}</div>
+${L('Status')}<div class="row cstrow" style="margin:0;gap:8px;flex-wrap:wrap"><div class="moods seg">${cstats(it.type).map((s,i)=>`<button data-act="col:status" data-val="${s}" class="${it.status===s?'on':''}"${s==='endless'?' title="A game that never finishes, like Tetris: it stays in progress and is never marked as played"':''}>${s==='endless'?uiIco('infinity','∞ '):''}${t.st[i]}</button>`).join('')}</div>${it.status==='doing'?`<button class="g cpause${it.paused?' on':''}" data-act="col:paused" aria-pressed="${it.paused}" title="Paused: started but put aside for now">${lineIco('M8 5v14M16 5v14')}${it.paused?'Paused':'Pause'}</button>`:''}</div>
 ${on('rating')?L('Your rating')+stars(it.rating,1):''}
 ${on('dates')?`<div class="row"><label class="meta lab">Started <input type="date" data-colf="started" value="${esc(it.started)}"></label><label class="meta lab">Finished <input type="date" data-colf="finished" value="${esc(it.finished)}"></label></div>`:''}
 ${it.type==='book'&&on('reading')?bookReading(it):''}${it.type==='series'?szDetail(it):''}${it.type==='game'&&it.raId?raDetail(it):''}${it.type==='game'&&it.smId?smDetail(it):''}
@@ -5154,6 +5214,7 @@ function colAct(a,b){colFlush();const v=b.dataset.val;if(a==='back'||a==='open'|
  else if(a==='sugNext'){colSug++}
  else if(a==='sugStart'){const it=FS[b.dataset.k]&&colRead(b.dataset.k);if(it){colSetStatus(it,'doing');colPut(it);toast(`${it.title} · ${statLabel(it.type,'doing')}`)}}
  else if(a==='status'&&CD){colSetStatus(CD,v);colPut(CD)}
+ else if(a==='archive'&&CD){colArchive(CD);if(CD.archived){colSel=null;CD=null}}
  else if(a==='rate'&&CD){const r=+v;CD.rating=CD.rating===r?r-.5:CD.rating===r-.5?0:r;rateDone(CD);colPut(CD)}
  else if(a==='del'&&CD){colConfirmDel(CD.k);return}
  else if(a==='link'){openLink(v);return}
@@ -5858,6 +5919,8 @@ else if(a==='qcType'){qcSync();const to=b.dataset.val;if(to!==QC.type){qcCarry(Q
 else if(a==='qcMood'){qcSync();const n=+b.dataset.n;QC.f.mood=QC.f.mood===n?0:n;qcShow();return}
 else if(a==='qcSave'){qcSave();return}
 else if(a==='ipAddT'){ipAdd=!ipAdd;ipQ='';if(ipAdd)pendingFocus='#ipq'}
+else if(a==='exSeed'){const w=b.dataset.val==='wallpaper';CFG.exSeed=b.dataset.val;if(w&&!CFG.exPal)CFG.exPal='system';saveCfg();apply();rerenderKeep()}
+else if(a==='exPal'){CFG.exPal=b.dataset.val;saveCfg();apply();rerenderKeep()}
 else if(a==='ipStart'){const it=FS[b.dataset.k]&&colRead(b.dataset.k);if(it){colSetStatus(it,'doing');colPut(it);toast(`${it.title} · ${statLabel(it.type,'doing')}`);ipAdd=false;ipQ=''}}
 else if(a==='ipWeb'){const q=ipQ.trim();ipAdd=false;ipQ='';view='collections';colSel=null;CD=null;colAdd=true;colSQ=q;colRes=null;window.scrollTo(0,0);render();setTimeout(()=>{const i=$('cols');if(i)i.value=q;colSearch()},30);return}
 else if(a==='medDur'){medSetDur(+b.dataset.val)}
@@ -5900,7 +5963,7 @@ else if(a==='bkNow'){backupNow();return}
 else if(a==='bkRestore'){const n=b.dataset.val;if(armed!=='bk:'+n){armed='bk:'+n;render();return}armed=null;backupRestore(n);return}
 else if(a==='kbOpen'){KSH=true;kbShow();return}
 else if(a==='kbClose'){KSH=false;kbShow();return}
-else if(a==='cloudUrlSave'){const u=v('cloudurl').replace(/\/+$/,'');if(u&&!/^https?:\/\//.test(u)){toast('Use a full address, starting with https://');return}CFG.cloudUrl=u;CFG.cloud={...(CFG.cloud||{}),url:u};saveCfg();toast(u?'Server saved':'Server cleared')}
+else if(a==='cloudUrlSave'){const u=v('cloudurl').replace(/\/+$/,'');if(u&&!/^https?:\/\//.test(u)){toast('Use a full address, starting with https://');return}CFG.cloudUrl=u;CFG.cloud={...(CFG.cloud||{}),url:u};saveCfg();CLOUDST=null;cloudStatus().then(()=>{if(view==='settings'||view==='onboarding')rerenderKeep()});toast(u?'Server saved':'Server cleared')}
 else if((a==='cloudStart'||a==='cloudLogin'||a==='cloudVerify'||a==='cloudCreate')&&!CRYPTO_OK){toast(NOCRYPTO);return}
 else if(a==='cloudStart'){const em=v('cloudemail');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast('Type your email');return}CFG.cloud={...(CFG.cloud||{}),url:cloudUrl(),email:em};saveCfg();cloudBusy=true;render();
  cloudJson('POST','/auth/start',{email:em}).then(r=>{CLOUDUI={step:'code',email:em,dev:r.devCode||'',logged:!!r.logged};cloudErr='';pendingFocus='#cloudcode'}).catch(e=>{cloudErr=e.message}).finally(()=>{cloudBusy=false;render()});return}
@@ -6395,9 +6458,9 @@ document.addEventListener('input',e=>{const ds=e.target.dataset||{};
    On task lists (ctxK is "list:<id>"): Edit details, Pin / Unpin and Delete (not for the built-in lists). */
 let ctxK=null,ctxArm=false;
 const colCtx=()=>{const it=colRead(ctxK.slice(4)),t=ctype(it.type);
- return `<button role="menuitem" data-ctx="copen">Open</button><button role="menuitem" data-ctx="cfav">${it.fav?'Remove from favorites':'Add to favorites'}</button><p class="ctxlab">Status</p>${CSTAT.map((s,i)=>`<button role="menuitemradio" aria-checked="${it.status===s}" data-ctx="cstat" data-v="${s}"><span class="ctxchk">${it.status===s?'✓':''}</span>${t.st[i]}</button>`).join('')}
+ return `<button role="menuitem" data-ctx="copen">Open</button><button role="menuitem" data-ctx="cfav">${it.fav?'Remove from favorites':'Add to favorites'}</button><p class="ctxlab">Status</p>${cstats(it.type).map((s,i)=>`<button role="menuitemradio" aria-checked="${it.status===s}" data-ctx="cstat" data-v="${s}"><span class="ctxchk">${it.status===s?'✓':''}</span>${t.st[i]}</button>`).join('')}
 ${fieldOn(it.type,'rating')?`<p class="ctxlab">Rating</p><div class="ctxstars" role="group" aria-label="Rating">${[1,2,3,4,5].map(n=>`<button class="star ${n<=it.rating?'on':''}" data-ctx="crate" data-v="${n}" aria-label="${n} star${n>1?'s':''}">★</button>`).join('')}</div>`:''}
-<hr class="ctxhr"><button role="menuitem" data-ctx="ccover">${it.cover?'Change cover…':'Add cover…'}</button>${/^https?:\/\//.test(it.source)?`<button role="menuitem" data-ctx="clink">Open on ${esc(hostOf(it.source))}</button>`:''}<button role="menuitem" class="danger" data-ctx="cdel">Delete…</button>`};
+<hr class="ctxhr"><button role="menuitem" data-ctx="ccover">${it.cover?'Change cover…':'Add cover…'}</button>${/^https?:\/\//.test(it.source)?`<button role="menuitem" data-ctx="clink">Open on ${esc(hostOf(it.source))}</button>`:''}<button role="menuitem" data-ctx="carch">${it.archived?'Unarchive':'Archive'}</button><button role="menuitem" class="danger" data-ctx="cdel">Delete…</button>`};
 // On a section in the sidebar (ctxK is "nav:<id>"): 1 col / 2 col (Cards layout), Change icon and Hide section.
 const navCtx=()=>{const id=ctxK.slice(4),w=(CFG.navWide||[]).includes(id),cnt=!(CFG.navNoCount||[]).includes(id),col=secColor(id),own=!!(CFG.navColors||{})[id];
  return `${CFG.navLayout==='cards'?`<p class="ctxlab">Card width</p>${navSpanSeg(id).map(([n,l,on])=>`<button role="menuitemradio" aria-checked="${on}" data-ctx="nwide" data-v="${n}"><span class="ctxchk">${on?'✓':''}</span>${l}</button>`).join('')}`:''}${['cards','icons','grid'].includes(CFG.navLayout)?`
@@ -6585,6 +6648,7 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
   if(a==='crate'){it.rating=it.rating===+c.dataset.v?0:+c.dataset.v;rateDone(it);colPut(it);fresh();save();render();ctxSet($('ctx'));return}
   if(a==='ccover'){closeCtx();pickCover(it);return}
   if(a==='clink'){closeCtx();openLink(it.source);return}
+  if(a==='carch'){closeCtx();colArchive(it);fresh();save();render();return}
   if(a==='cdel'){colConfirmDel(ck);return}
   return}
  if(k&&k.startsWith('list:')){const l=getList(k.slice(5)),a=c.dataset.ctx;
@@ -7182,10 +7246,10 @@ async function raSync(quiet){if(!raOn()||raBusy)return;raBusy=true;if(!quiet)ren
    const want=raRank(aw)>=2?'done':got>0?'doing':'want',order=['want','doing','done'];
    let it=byId.get(id)||byTitle.get(raNorm(g.Title)),isNew=false;
    if(!it){it={type:'game',title:String(g.Title||'Game'),creator:String(g.ConsoleName||''),year:'',status:'want',rating:0,genres:[],cover:raImg((r&&r.ImageBoxArt)||g.ImageIcon),length:'',source:`https://retroachievements.org/game/${id}`,added:TD(),started:'',finished:'',order:0,platform:'',downloaded:'',store:'',device:'',fav:false,body:''};isNew=true}
-   const before=JSON.stringify([it.raId,it.raGot,it.raHard,it.raTotal,it.raAward,it.raPlayed,it.status]);
+   const before=JSON.stringify([it.raId,it.raGot,it.raHard,it.raTotal,it.raAward,it.raPlayed,it.status,it.archived]);colUnarchiveIfPlayed(it,played);
    it.raId=id;it.raGot=got;it.raHard=hard;it.raTotal=tot;it.raAward=aw;it.raPlayed=played;if(!it.creator)it.creator=String(g.ConsoleName||'');if(!it.cover)it.cover=raImg((r&&r.ImageBoxArt)||g.ImageIcon);
-   if(it.status!=='dropped'&&order.indexOf(want)>order.indexOf(it.status)){it.status=want;if(want==='doing'&&!it.started&&played)it.started=played;if(want==='done'&&!it.finished)it.finished=String(g.HighestAwardDate||'').slice(0,10)||TD()}
-   if(isNew||JSON.stringify([it.raId,it.raGot,it.raHard,it.raTotal,it.raAward,it.raPlayed,it.status])!==before){colPut(it);isNew?added++:updated++}}
+   if(!['dropped','endless'].includes(it.status)&&order.indexOf(want)>order.indexOf(it.status)){it.status=want;if(want==='doing'&&!it.started&&played)it.started=played;if(want==='done'&&!it.finished)it.finished=String(g.HighestAwardDate||'').slice(0,10)||TD()}
+   if(isNew||JSON.stringify([it.raId,it.raGot,it.raHard,it.raTotal,it.raAward,it.raPlayed,it.status,it.archived])!==before){colPut(it);isNew?added++:updated++}}
   CFG.raLast=Date.now();saveCfg();if(added||updated){save();CD=null;setTimeout(()=>{try{colOfflineCovers()}catch(e){}},300)}
   raMsg='';if(!quiet||added)toast(added||updated?`RetroAchievements · ${added} added, ${updated} updated`:'RetroAchievements · everything is up to date');return{added,updated}}
  catch(e){raMsg=String(e&&e.message||e);if(!quiet)toast('RetroAchievements: '+raMsg)}
@@ -7260,12 +7324,12 @@ async function smSync(quiet){if(!smOn()||smBusy)return;smBusy=true;if(!quiet)ren
   for(const g of played){const appid=String(g.appid),min=+g.playtime_forever||0,last=g.rtime_last_played?new Date(g.rtime_last_played*1000).toISOString().slice(0,10):'';
    let it=byId.get(appid)||byTitle.get(raNorm(g.name)),isNew=false;
    if(!it){it={type:'game',title:String(g.name||'Game'),creator:'PC',year:'',status:'want',rating:0,genres:[],cover:'',length:'',source:`https://store.steampowered.com/app/${appid}`,added:TD(),started:'',finished:'',order:0,platform:'',downloaded:'',store:'Steam',device:'',fav:false,body:''};isNew=true}
-   const before=JSON.stringify([it.smId,it.smGot,it.smTotal,it.smMin,it.smPlayed,it.status,it.length]);
+   const before=JSON.stringify([it.smId,it.smGot,it.smTotal,it.smMin,it.smPlayed,it.status,it.length,it.archived]);colUnarchiveIfPlayed(it,last);
    it.smId=appid;it.smMin=min;it.smPlayed=last;if(!it.cover)it.cover=`https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/library_600x900.jpg`;if(!it.length||/^(<1|\d+(\.\d)?) h$/.test(it.length))it.length=smHours(min);if(!it.store)it.store='Steam';if(!it.creator)it.creator='PC';
    if(need.has(appid)){try{const c=await smCount(id,appid);it.smGot=c.got;it.smTotal=c.total}catch(e){if(/private/.test(e.message))throw e}await new Promise(r=>setTimeout(r,120))}
    const want=it.smTotal>0&&it.smGot===it.smTotal?'done':'doing';
-   if(it.status!=='dropped'&&order.indexOf(want)>order.indexOf(it.status)){it.status=want;if(!it.started&&last)it.started=last;if(want==='done'&&!it.finished)it.finished=last||TD()}
-   if(isNew||JSON.stringify([it.smId,it.smGot,it.smTotal,it.smMin,it.smPlayed,it.status,it.length])!==before){colPut(it);isNew?added++:updated++}}
+   if(!['dropped','endless'].includes(it.status)&&order.indexOf(want)>order.indexOf(it.status)){it.status=want;if(!it.started&&last)it.started=last;if(want==='done'&&!it.finished)it.finished=last||TD()}
+   if(isNew||JSON.stringify([it.smId,it.smGot,it.smTotal,it.smMin,it.smPlayed,it.status,it.length,it.archived])!==before){colPut(it);isNew?added++:updated++}}
   CFG.smLast=Date.now();saveCfg();if(added||updated){save();CD=null;setTimeout(()=>{try{colOfflineCovers()}catch(e){}},300)}
   smMsg='';const left=played.filter(g=>!known.has(String(g.appid))&&!need.has(String(g.appid))).length;
   if(!quiet||added)toast(added||updated?`Steam · ${added} added, ${updated} updated${left?` · achievements for ${left} more next time`:''}`:'Steam · everything is up to date');return{added,updated}}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spanish for text only the Android app has (no match in src/i18n.js). The rest of values-es is generated. -->
+<resources>
+    <string name="no_tasks">Aún no hay tareas</string>
+    <string name="recovery_key">Clave de recuperación</string>
+    <string name="use_recovery_key">Usar la clave de recuperación</string>
+    <string name="use_password">Usar la contraseña</string>
+    <string name="locked_title">Tus datos están cifrados</string>
+    <string name="locked_body">Escribe tu contraseña de Prodify para abrirlos en este teléfono.</string>
+    <string name="coming_soon_body">Esta parte de Prodify aún no está en la app de Android. Mientras tanto, úsala en la app de escritorio o en la web.</string>
+
+    <plurals name="open_tasks">
+        <item quantity="one">%d tarea abierta</item>
+        <item quantity="many">%d tareas abiertas</item>
+        <item quantity="other">%d tareas abiertas</item>
+    </plurals>
+</resources>

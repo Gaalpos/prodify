@@ -1,0 +1,1 @@
+F-Droid builds get their updates from F-Droid instead of checking Prodify Cloud.

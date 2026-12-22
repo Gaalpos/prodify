@@ -1,0 +1,19 @@
+{
+  "id": "water",
+  "name": "Drink water",
+  "kind": "number",
+  "period": "daily",
+  "health": "healthy",
+  "link": "",
+  "goal": "atleast",
+  "target": 2.5,
+  "unit": "L",
+  "symbol": "drop",
+  "emoji": "💧",
+  "after": "",
+  "created": "2025-12-01",
+  "log": {
+    "2026-01-01": "2",
+    "2025-12-31": "3.5"
+  }
+}

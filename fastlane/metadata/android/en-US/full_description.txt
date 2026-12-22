@@ -1,0 +1,11 @@
+<p>Prodify keeps your notes, journal, tasks, projects, habits and calendar in one app. Everything is saved as plain Markdown files that you can open, back up or sync with other tools, and notes use the same front matter as Obsidian.</p>
+<ul>
+<li><b>Notes</b> with tags, categories, templates and an archive</li>
+<li><b>Journal</b> with photos and daily reflection questions</li>
+<li><b>Tasks and projects</b>, plus <b>habits</b> and a <b>calendar</b></li>
+<li><b>Gym tracker</b> with a built-in exercise catalog that works offline</li>
+<li><b>Collections</b> for books, movies, series, anime and games</li>
+<li>Themes, design styles and app icons to choose from</li>
+</ul>
+<p>Optional sync between phone, computer and web goes through Prodify Cloud. Its server is open source too, and you can run your own.</p>
+<p>Movie and game details come from TMDB and RAWG, which need a free API key of your own. Books, series and anime use Open Library, TVmaze and AniList with no key.</p>

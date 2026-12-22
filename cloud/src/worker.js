@@ -9,7 +9,7 @@
 import { publicRoute } from './public.js';
 import { getConfig, purgeUser, CLOSED, BLOCKED } from './admin.js';
 import { sharesRoute } from './shares.js';
-import { PLANS, billingMe, billingRoute } from './billing.js';
+import { PLANS, billingMe, billingRoute, quotaOf } from './billing.js';
 
 const MB = 1024 * 1024, GB = 1024 * MB;
 // Storage per plan: PLANS in billing.js.
@@ -38,7 +38,7 @@ const sha = async (text) => hex(await crypto.subtle.digest('SHA-256', new TextEn
 const random = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const code6 = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
 
-const me = (u) => ({ email: u.email, plan: u.plan === 'basic' ? 'plus' : u.plan, used: u.used, quota: PLANS[u.plan] || PLANS.free, seq: u.seq, pw: !!u.pw_hash, mfa: !!u.totp, ...billingMe(u) });
+const me = (u, env) => ({ email: u.email, plan: u.plan === 'basic' ? 'plus' : u.plan, used: u.used, quota: quotaOf(env, u), seq: u.seq, pw: !!u.pw_hash, mfa: !!u.totp, ...billingMe(u) });
 const pwHash = (salt, pw) => sha('pw:' + salt + ':' + pw);
 
 // TOTP (RFC 6238): 30-second steps, 6 digits, HMAC-SHA1, as every authenticator app expects.
@@ -73,7 +73,7 @@ async function newSession(env, user, device) {
   const token = random(32), now = Date.now();
   await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, device, created, last_used) VALUES (?, ?, ?, ?, ?)')
     .bind(await sha(token), user.id, String(device || '').slice(0, 80), now, now).run();
-  return json({ token, me: me(user) });
+  return json({ token, me: me(user, env) });
 }
 // After the first factor: a session, or, with two-step verification on, a ticket for the authenticator code.
 async function firstFactorOk(env, user, device) {
@@ -218,14 +218,14 @@ async function mfaEnable(req, env, u) {
   if (!st) return fail(400, 'That code isn’t right. Check the time on your phone is correct.');
   const codes = [...Array(BACKUP_N)].map(() => random(5)), hashes = await Promise.all(codes.map((c) => sha('bk:' + c)));
   await setCols(env, u.id, { totp: u.totp_new, totp_new: null, totp_last: st, backup: JSON.stringify(hashes) });
-  return json({ backup: codes.map((c) => c.slice(0, 5) + '-' + c.slice(5)), me: me({ ...u, totp: u.totp_new }) });
+  return json({ backup: codes.map((c) => c.slice(0, 5) + '-' + c.slice(5)), me: me({ ...u, totp: u.totp_new }, env) });
 }
 async function mfaDisable(req, env, u) {
   const { code } = await req.json().catch(() => ({}));
   const cols = u.totp ? await secondFactor(u, code) : {};
   if (!cols) return fail(400, 'That code isn’t right');
   await setCols(env, u.id, { totp: null, totp_new: null, backup: null });
-  return json({ ok: true, me: me({ ...u, totp: null }) });
+  return json({ ok: true, me: me({ ...u, totp: null }, env) });
 }
 
 async function signedIn(req, env) {
@@ -246,7 +246,7 @@ async function changes(url, env, user) {
   const { results } = await env.DB.prepare('SELECT id, rev, size, deleted, seq, updated FROM objects WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT 1000')
     .bind(user.id, since).all();
   const seq = results.length ? results[results.length - 1].seq : Math.max(since, 0);
-  return json({ items: results, seq, more: results.length === 1000, me: me(user) });
+  return json({ items: results, seq, more: results.length === 1000, me: me(user, env) });
 }
 
 async function getObject(env, user, id) {
@@ -266,9 +266,9 @@ async function putObject(req, env, user, id) {
   if (want !== cur) return fail(409, 'Changed on another device', { rev: cur });
   const body = await req.arrayBuffer();
   if (body.byteLength > MAX_OBJECT) return fail(413, 'That file is too large for cloud sync', { max: MAX_OBJECT });
-  const quota = PLANS[user.plan] || PLANS.free, old = row && !row.deleted ? row.size : 0;
+  const quota = quotaOf(env, user), old = row && !row.deleted ? row.size : 0;
   const used = user.used - old + body.byteLength;
-  if (body.byteLength > old && used > quota) return fail(413, 'Your cloud storage is full', { quota: 'full', used: user.used, limit: quota });
+  if (quota && body.byteLength > old && used > quota) return fail(413, 'Your cloud storage is full', { quota: 'full', used: user.used, limit: quota });
   await env.BLOBS.put(`${user.id}/${id}`, body);
   const now = Date.now(), rev = cur + 1;
   await env.DB.batch([
@@ -312,7 +312,7 @@ export default {
     try {
       if (p === '/' && req.method === 'GET') return json({ service: 'Prodify Cloud', ok: true });
       // GET /status: whether new accounts can be created (the app and website show a note while they can't)
-      if (p === '/status' && req.method === 'GET') return json({ signups: (await getConfig(env)).signups });
+      if (p === '/status' && req.method === 'GET') return json({ signups: (await getConfig(env)).signups, ...(env.SELFHOST === '1' ? { selfhost: true } : {}) });
       const pub = await publicRoute(req, env, ctx, url, { json, fail, sha, CORS });
       if (pub) return pub;
       if (p === '/auth/start' && req.method === 'POST') return await authStart(req, env);
@@ -325,7 +325,7 @@ export default {
       if (p === '/billing/checkout' && !req.headers.get('authorization')) return await billingRoute(req, env, url, null, { json, fail });
       const s = await signedIn(req, env);
       if (!s) return fail(401, 'Please sign in again');
-      if (p === '/me' && req.method === 'GET') return json(me(s.user));
+      if (p === '/me' && req.method === 'GET') return json(me(s.user, env));
       if (p === '/auth/logout' && req.method === 'POST') {
         await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(s.tokenHash).run();
         return json({ ok: true });

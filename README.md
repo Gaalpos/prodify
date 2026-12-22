@@ -20,6 +20,9 @@ Books, movies, series, anime and games are Markdown files in `collections/<type>
 
 - `src/`: the app itself (`index.html`, `styles.css`, `app.js`, bundled fonts). `boot.js` loads your files before the app starts. Opened as a plain web page, it still works and saves to the browser instead.
 - `src-tauri/`: the native side. `src/lib.rs` reads and writes the Markdown folder and settings, and handles the save dialog, reminder notifications and "Open folder".
+- `android/`: the native Android app (Kotlin, Jetpack Compose, Material 3 Expressive), in progress. See `android/README.md`.
+- `spec/`: what both apps must agree on: file formats, encryption, sync, a feature checklist and golden fixtures made from `app.js`. `npm run spec` checks them.
+- `cloud/`: the Prodify Cloud server.
 - `app-icon.svg`: the source for the icons in `src-tauri/icons/` (regenerate with `npx tauri icon app-icon.svg`).
 
 ## One-time setup (Linux Mint / Ubuntu)

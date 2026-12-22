@@ -1,0 +1,58 @@
+{
+  "about": "Made by spec/tools/fixtures.mjs --write-crypto. Test keys only: never use them for real data.",
+  "password": "correct horse battery staple",
+  "recoveryKey": "ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789",
+  "dataKey": "qC1t9mrvTu+qqNRu1A6TgT883/nk1r8PjQNK3srErHU=",
+  "keyId": "b49ce325dbd61bbe",
+  "account": "---\nprodify-account: 1\nname: Fixture\nencrypted: true\nkdf: PBKDF2-SHA256, AES-256-GCM\niterations: 600000\nsalt: g+rd864tSdYr8NYIW604Yg==\nkey: et7rUr2Z0Ed7m+CJKLrvH1aAfFFT3ytmLYy2DbW2LaVcxuZ+wnbKZrWaenBc7DfclulYhkqGrRwy+Bv/\nrecovery-iterations: 100000\nrecovery-salt: b7BiJT0Njcjs79jBUOz2VQ==\nrecovery-key: Cw7rBjEv8MC+Qvd1+mcwKczLdbO3qcJdX/CdGJCjqdY6VWxq1ON4+K3SONfVzUtF07Io2KeHzBgQzbfM\nkey-id: b49ce325dbd61bbe\ncreated: 2026-01-01\n---\n# Prodify account\n\nThis file lets Prodify open your data. It holds your account name and your data key, locked with your password and with your recovery key (neither is stored here). Keep it in this folder and in your backups: without it your encrypted files can’t be opened.\n",
+  "files": [
+    {
+      "name": "tasks.md",
+      "plain": "# Tasks\n\n- [ ] Buy milk\n",
+      "disk": "PRODIFY-ENCRYPTED v1\n+smT726QlYWooWENA8bfEShr7qySfy+4UGrsJ2kc0YJucceMWwWHnDrzLOomjBnz3idcBw==\n"
+    },
+    {
+      "name": "notes/Café ☕ 2026-01-01.md",
+      "plain": "---\ncreated: 2026-01-01\n---\nNon-ASCII text: ñ, ü, 漢字, 🙂\n",
+      "disk": "PRODIFY-ENCRYPTED v1\nEtmc1/zeL692N+FTzTabVDvyubqscTceUUBR2v4DYMQZAMR+zu9xkirndAN+AVW0XRVSKp4ib8nk\nVYcKgQcQzhYe8nVD4ahGfHjF5zmBOXXUGRnn7MpHN5fKKC4O\n"
+    },
+    {
+      "name": "journal/moods.md",
+      "plain": "",
+      "disk": "PRODIFY-ENCRYPTED v1\nzUlQvNdqdnaA3HAGox50UC9R2yiSzZbAvz31Dg==\n"
+    }
+  ],
+  "cloudObjects": [
+    {
+      "name": "tasks.md",
+      "plain": "# Tasks\n\n- [ ] Buy milk\n",
+      "id": "r/085a9dfed08e19ac2a8c7d239b87f9c5",
+      "body": "PRODIFY-ENCRYPTED v1\n6+dqN4j9274wrAaYiKTb61je0cjESgBRIrw9fNXOXMp2MWWhO6ugkqEHPuTgPkqPEXtS5HL8S3tO\nklIoEg==\n"
+    },
+    {
+      "name": "notes/Café ☕ 2026-01-01.md",
+      "plain": "---\ncreated: 2026-01-01\n---\nNon-ASCII text: ñ, ü, 漢字, 🙂\n",
+      "id": "r/eb5980b0dbdd631a3a6919536d3ead6b",
+      "body": "PRODIFY-ENCRYPTED v1\npkanbEmgUVuylsQXvKAeC1k5KQWjHxzQD0cBd+0kHBsMq8EKN7jlULNRSPvbntA1kq3yuoEaH0yv\n7C5Db+sakzhVZ/W/HrvQfrHENzEi3kopuEtZo1wPQeqmUCiI/S/VhUJF53OgfoSn7f6ZVBWQrCTD\npHFMyZk3Sq1k\n"
+    },
+    {
+      "name": "journal/moods.md",
+      "plain": "",
+      "id": "r/5f7bf7704bb342f506359e63ed1601c9",
+      "body": "PRODIFY-ENCRYPTED v1\n9P3+Pdbj4MXKyePksKyl5oh6B1jPQ0VIE1er8NytUKtL+2nnhum9htSdsJlb\n"
+    },
+    {
+      "name": "prodify-account.md",
+      "id": "account"
+    }
+  ],
+  "attachment": {
+    "plain": "bm90IHJlYWxseSBhIEpQRUcsIGp1c3QgYnl0ZXMgAAEC",
+    "disk": "UFJERU5DMQoqNBkkx0XZ1S8vlaETg99s2BBEbV3f/ollwBetV4a+knSnkj8QNR41kYD/EbuW2uvaSsf52s2sAa0xV4RN"
+  },
+  "cloudLogin": {
+    "email": " Someone@Example.com ",
+    "password": "correct horse battery staple",
+    "verifier": "0498d05dd8b8d1bee28df48c7c27e4a71e575c53971acefadfaf815d6f6a2281"
+  }
+}

@@ -2,7 +2,7 @@
    Downloads live in R2 under "releases/": "releases/latest.json" describes the current release and each file is
    "releases/<version>/<file name>" (scripts/release.mjs uploads them). Feedback lives in D1 (migrations/0003). */
 
-import { PLANS } from './billing.js';
+import { PLANS, quotaOf } from './billing.js';
 import { getConfig, setConfig, purgeUser, sendMail } from './admin.js';
 
 const KINDS = ['bug', 'idea'], STATUS = ['open', 'planned', 'done', 'hidden'];
@@ -227,7 +227,7 @@ async function adminUsers(req, env, { json, fail }) {
     users: users.map((u) => {
       const plan = u.plan === 'basic' ? 'plus' : u.plan, d = dev[u.id] || [];
       return {
-        id: u.id, email: u.email, plan, used: u.used, quota: PLANS[u.plan] || PLANS.free, created: u.created,
+        id: u.id, email: u.email, plan, used: u.used, quota: quotaOf(env, u), created: u.created,
         lastSeen: d.length ? d[0].lastUsed : 0, devices: d, files: nfiles[u.id] || 0,
         password: !!u.pw_hash, twoStep: !!u.totp, locked: (u.lock_until || 0) > Date.now(),
         planUntil: u.plan_until || 0, themes: !!u.themes, blocked: !!cfg.blocked[u.id],

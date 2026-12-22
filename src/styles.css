@@ -397,7 +397,7 @@ mark{background:color-mix(in srgb,var(--ac) 32%,transparent);color:inherit;borde
 .cph{display:grid;place-items:center;width:100%;height:100%;font-size:42px;color:var(--mut)}
 .cph .sym{width:46px;height:46px}
 .cbadge{position:absolute;right:6px;top:6px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(0,0,0,.7);color:#fff}
-.cbadge.s-want{background:#e8b923;color:#2b2204}.cbadge.s-doing{background:#2f72c4}.cbadge.s-done{background:#2f8a57}.cbadge.s-dropped{background:#c4392f}
+.cbadge.s-want{background:#e8b923;color:#2b2204}.cbadge.s-doing{background:#2f72c4}.cbadge.s-done{background:#2f8a57}.cbadge.s-dropped{background:#c4392f}.cbadge.s-endless{background:#7a5cc4}
 .stars{display:inline-flex;gap:1px;font-size:13px}
 .star{color:color-mix(in srgb,var(--mut) 45%,transparent)}
 .star.on{color:#e3b341}
@@ -438,7 +438,7 @@ body.shine .ccov::after{content:"";position:absolute;inset:-50%;pointer-events:n
  background:linear-gradient(135deg,transparent 38%,color-mix(in srgb,var(--shc) 14%,transparent) 44%,color-mix(in srgb,var(--shc) 55%,transparent) 50%,color-mix(in srgb,var(--shc) 14%,transparent) 56%,transparent 62%);transform:translate(-100%,-100%)}
 /* shine tint follows the status badge colour */
 body.shine-plain .ccov::after{background:linear-gradient(135deg,transparent 38%,rgba(255,255,255,.08) 44%,rgba(255,255,255,.36) 50%,rgba(255,255,255,.08) 56%,transparent 62%)}
-.ccov{--shc:#fff}.ccov.s-want{--shc:#ffd84a}.ccov.s-doing{--shc:#6fb0ff}.ccov.s-done{--shc:#62e09a}.ccov.s-dropped{--shc:#ff6b5e}
+.ccov{--shc:#fff}.ccov.s-want{--shc:#ffd84a}.ccov.s-doing{--shc:#6fb0ff}.ccov.s-done{--shc:#62e09a}.ccov.s-dropped{--shc:#ff6b5e}.ccov.s-endless{--shc:#c3a2ff}
 /* the sweep is started by app.js on hover (class .shining) and always plays to the end */
 body.shine .ccov.shining::after{animation:shine-sweep .9s ease-out}
 /* starts just outside the top-left corner so the band shows almost at once */
@@ -766,7 +766,7 @@ button.b.tick .sym{width:18px;height:18px}
 .srow .rchk.sm:hover{border-color:var(--tc,var(--ac))}
 .sact{display:flex;gap:2px;opacity:0;transition:opacity .15s}
 .srow:hover .sact,.sact:focus-within{opacity:1}
-@media (max-width:760px){.sact{opacity:1}}
+@media (max-width:760px){.sact{opacity:1}.srow{flex-wrap:wrap;row-gap:0}.srow .sact{flex-basis:100%;padding-left:28px}}
 .sub.sjoin{gap:0;margin:6px 0 2px;padding:3px 3px 3px 10px;background:var(--bg);border:1px solid var(--line);border-radius:999px;transition:border-color .15s,box-shadow .15s}
 .sub.sjoin:focus-within{border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 22%,transparent)}
 .sub.sjoin input{border:0!important;background:none!important;box-shadow:none!important;min-height:30px!important;padding:4px 6px}
@@ -1438,11 +1438,11 @@ body.onboarding #app{filter:blur(6px);pointer-events:none}
 .onbcard{width:min(560px,100%);max-height:calc(100vh - 40px);overflow-y:auto;background:var(--sf);border:1px solid var(--line);border-radius:22px;box-shadow:0 30px 80px rgba(0,0,0,.45);padding:18px 26px 26px}
 .onbtop{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:10px;margin:0 0 8px}
 .onbback{width:36px;height:36px}
-.onbdots{display:flex;justify-content:center;gap:6px}
+.onbdots{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;min-width:0}
 .onbdots i{width:7px;height:7px;border-radius:50%;background:color-mix(in srgb,var(--ink) 18%,transparent);transition:width .2s,background .2s}
 .onbdots i.past{background:color-mix(in srgb,var(--ac) 55%,transparent)}
 .onbdots i.on{width:22px;border-radius:999px;background:var(--ac)}
-.onbskip{font-size:13px;min-width:80px;text-align:right}
+.onbskip{font-size:13px;min-width:80px;text-align:right;white-space:nowrap}
 .onbbody{display:flex;flex-direction:column;align-items:stretch}
 .onbbody h1{margin:10px 0 6px;font-size:28px}
 .onbhero{display:flex;flex-direction:column;align-items:center;text-align:center;margin:6px 0 8px}
@@ -1880,7 +1880,7 @@ body.shine .mcov{--shc:#fff;transition:transform .45s ease-out,box-shadow .45s e
 body.shine .mini .mcov.tilt{transform:perspective(600px) rotateX(var(--rx)) rotateY(var(--ry)) scale(1.04);transition:transform .12s linear,box-shadow .3s;box-shadow:0 14px 28px rgba(0,0,0,.45)}
 body.shine .mcov::after{content:"";position:absolute;inset:-50%;pointer-events:none;z-index:1;background:linear-gradient(135deg,transparent 38%,color-mix(in srgb,var(--shc) 14%,transparent) 44%,color-mix(in srgb,var(--shc) 55%,transparent) 50%,color-mix(in srgb,var(--shc) 14%,transparent) 56%,transparent 62%);transform:translate(-100%,-100%)}
 body.shine-plain .mcov::after{background:linear-gradient(135deg,transparent 38%,rgba(255,255,255,.08) 44%,rgba(255,255,255,.36) 50%,rgba(255,255,255,.08) 56%,transparent 62%)}
-body.shine .mcov:has(.s-want){--shc:#ffd84a}body.shine .mcov:has(.s-doing){--shc:#6fb0ff}body.shine .mcov:has(.s-done){--shc:#62e09a}body.shine .mcov:has(.s-dropped){--shc:#ff6b5e}
+body.shine .mcov:has(.s-want){--shc:#ffd84a}body.shine .mcov:has(.s-doing){--shc:#6fb0ff}body.shine .mcov:has(.s-done){--shc:#62e09a}body.shine .mcov:has(.s-dropped){--shc:#ff6b5e}body.shine .mcov:has(.s-endless){--shc:#c3a2ff}
 body.shine .mcov.shining::after{animation:shine-sweep .9s ease-out}
 .mcov .cbadge,.mcov .cfav{z-index:2}
 @media (prefers-reduced-motion:reduce){body.shine .mini .mcov.tilt{transform:none}body.shine .mcov::after{animation:none!important}}
@@ -3392,3 +3392,133 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .ctxnote{margin:2px 10px 6px;font-size:12px;color:var(--mut);max-width:240px}
 .ctxnewpl{display:flex;align-items:center;gap:6px;margin:4px 6px 4px;padding:2px 6px;border:1px dashed color-mix(in srgb,var(--ink) 22%,transparent);border-radius:8px;color:var(--mut)}
 .ctxnewpl svg{width:14px;height:14px;flex:none}.ctxnewpl input{all:unset;flex:1;min-width:0;font-size:13px;padding:5px 0;color:var(--ink)}
+
+/* Collections: an archived item's note on its page */
+.carch{display:flex;align-items:center;gap:8px;margin:0 0 12px}.carch .sym{width:18px;height:18px;flex:none}
+
+/* ---------- Material 3 Expressive (Settings → Appearance → Design style → Expressive) ----------
+   Colors come from app.js (exRoles: tonal palettes from one seed color). Here: the shape scale (pill buttons that
+   square off when pressed or selected, 28 px cards), emphasized type, connected button groups, filled fields, the
+   tall-track slider and switches, and spring motion (springs as linear() curves: fast 0.6/800, default 0.8/380). */
+:root[data-style="expressive"]{
+ --xfont:"Google Sans Flex","Google Sans Text","Google Sans","Roboto Flex",Roboto,"Segoe UI Variable Text","Segoe UI",Cantarell,"Noto Sans",system-ui,sans-serif;
+ --xspf:linear(0,0.037,0.131,0.257,0.399,0.541,0.674,0.791,0.888,0.964,1.021,1.06,1.083,1.093,1.094,1.088,1.078,1.065,1.052,1.038,1.026,1.016,1.008,1.001,0.996,0.993,0.992,0.991,0.991,0.992,0.993,0.994,0.996,0.997,1);--xspfd:350ms;
+ --xsp:linear(0,0.024,0.086,0.171,0.267,0.366,0.464,0.555,0.639,0.713,0.776,0.83,0.875,0.912,0.941,0.964,0.981,0.994,1.003,1.009,1.012,1.014,1.015,1.015,1.014,1.013,1.011,1.01,1.008,1.007,1.006,1.005,1.004,1.003,1);--xspd:410ms;
+ --xeff:linear(0,0.026,0.089,0.171,0.262,0.352,0.439,0.518,0.59,0.654,0.709,0.757,0.798,0.832,0.861,0.886,0.906,0.923,0.937,0.949,0.958,0.966,0.973,0.978,0.982,0.985,0.988,0.991,0.992,0.994,0.995,0.996,0.997,0.997,1);--xeffd:210ms;
+ --segtr:transparent;--segon:var(--ac);--segsh:none}
+:root[data-style="expressive"] body{font-family:var(--xfont);letter-spacing:.005em}
+:root[data-style="expressive"] body *:not(code):not(.mono):not(.cm-content):not(.cm-line){font-family:var(--xfont)}
+:root[data-style="expressive"] h1{font-weight:600;font-size:38px;line-height:1.15;letter-spacing:-.02em}
+:root[data-style="expressive"] h2{font-weight:650;font-size:16px;letter-spacing:.005em}
+:root[data-style="expressive"] .head b{font-weight:650;letter-spacing:-.01em}
+:root[data-style="expressive"] .stats b{font-weight:600;letter-spacing:-.02em}
+/* surfaces */
+:root[data-style="expressive"] section{border:0;border-radius:28px;background:var(--sf);padding:20px}
+:root[data-style="expressive"] .stats div{border:0;border-radius:20px;background:var(--xmid)}
+:root[data-style="expressive"] .ntab,:root[data-style="expressive"] .lcard{border-radius:24px;transition:border-radius var(--xspfd) var(--xspf)}
+:root[data-style="expressive"] .ntab:active,:root[data-style="expressive"] .lcard:active{border-radius:14px}
+:root[data-style="expressive"] .cal button{border:0;border-radius:14px;background:var(--xmid);transition:border-radius var(--xspfd) var(--xspf)}
+:root[data-style="expressive"] .cal button.td{background:var(--xpc);color:var(--xonpc)}
+:root[data-style="expressive"] .cal button.sel{background:var(--ac);color:var(--onac);border-radius:50%}
+/* buttons: pill at rest, squarer when pressed; tonal secondary buttons; toggles square off when selected */
+:root[data-style="expressive"] button.b,:root[data-style="expressive"] button.g,:root[data-style="expressive"] .circ{transition:border-radius var(--xspfd) var(--xspf),background-color var(--xeffd) var(--xeff),color var(--xeffd) var(--xeff)}
+:root[data-style="expressive"] button.b{border-radius:999px;padding:10px 20px;font-weight:600;background:var(--ac);color:var(--onac);border:0}
+:root[data-style="expressive"] button.b:hover{background:color-mix(in srgb,var(--onac) 10%,var(--ac))}
+:root[data-style="expressive"] button.g{border:0;border-radius:999px;padding:10px 18px;font-weight:600;background:var(--xsc);color:var(--xonsc)}
+:root[data-style="expressive"] button.g:hover{background:color-mix(in srgb,var(--xonsc) 9%,var(--xsc));color:var(--xonsc)}
+:root[data-style="expressive"] button.g.on,:root[data-style="expressive"] button.g[aria-pressed="true"]{background:var(--ac);color:var(--onac);border-radius:14px}
+:root[data-style="expressive"] button.b:active,:root[data-style="expressive"] button.g:active{border-radius:12px}
+:root[data-style="expressive"] .circ{border:0;background:var(--xsc);color:var(--xonsc)}
+:root[data-style="expressive"] .circ:hover{background:color-mix(in srgb,var(--xonsc) 9%,var(--xsc))}
+:root[data-style="expressive"] .circ:active,:root[data-style="expressive"] .circ[aria-pressed="true"]{border-radius:14px}
+:root[data-style="expressive"] .circ[aria-pressed="true"]{background:var(--ac);color:var(--onac)}
+:root[data-style="expressive"] button.x{border-radius:999px;padding:4px 10px}
+/* connected button groups (segmented choices): separate pieces with small inner corners; the chosen one goes round */
+:root[data-style="expressive"] .moods.seg,:root[data-style="expressive"] .pseg{background:transparent;padding:0;gap:2px;border-radius:0}
+:root[data-style="expressive"] .moods.seg>button,:root[data-style="expressive"] .pseg>button{background:var(--xhi);color:var(--ink);border-radius:8px;font-weight:550;transition:border-radius var(--xspfd) var(--xspf),background-color var(--xeffd) var(--xeff),color var(--xeffd) var(--xeff)}
+:root[data-style="expressive"] .moods.seg>button:first-child,:root[data-style="expressive"] .pseg>button:first-child{border-radius:999px 8px 8px 999px}
+:root[data-style="expressive"] .moods.seg>button:last-child,:root[data-style="expressive"] .pseg>button:last-child{border-radius:8px 999px 999px 8px}
+:root[data-style="expressive"] .moods.seg>button:hover,:root[data-style="expressive"] .pseg>button:hover{background:color-mix(in srgb,var(--ink) 8%,var(--xhi))}
+:root[data-style="expressive"] .moods.seg>button:active,:root[data-style="expressive"] .pseg>button:active{border-radius:6px}
+:root[data-style="expressive"] .moods.seg>button.on,:root[data-style="expressive"] .pseg>button.on,:root[data-style="expressive"] .moods.seg>button:only-child{border-radius:999px;background:var(--ac);color:var(--onac);box-shadow:none;font-weight:650}
+:root[data-style="expressive"] .moods.seg>button.on .meta{color:inherit;opacity:.85}
+/* other choice lists: filter chips */
+:root[data-style="expressive"] .moods:not(.seg){background:transparent;padding:0;gap:8px}
+:root[data-style="expressive"] .moods:not(.seg)>button{border-radius:10px;background:transparent;box-shadow:inset 0 0 0 1px var(--xout);color:var(--ink);transition:border-radius var(--xspfd) var(--xspf),background-color var(--xeffd) var(--xeff)}
+:root[data-style="expressive"] .moods:not(.seg)>button.on{background:var(--xsc);color:var(--xonsc);box-shadow:none;border-radius:16px}
+:root[data-style="expressive"] .chip{border-radius:8px;background:var(--xhi)}
+/* fields: filled, rounded, a primary ring when focused */
+:root[data-style="expressive"] input:not([type=checkbox]):not([type=color]):not([type=range]):not([type=radio]):not(.sw),:root[data-style="expressive"] textarea,:root[data-style="expressive"] select{border:0;border-radius:16px;background:var(--fld);box-shadow:inset 0 0 0 1px transparent;transition:box-shadow var(--xeffd) var(--xeff)}
+:root[data-style="expressive"] input:not([type=checkbox]):not([type=color]):not([type=range]):not([type=radio]):not(.sw):focus,:root[data-style="expressive"] textarea:focus,:root[data-style="expressive"] select:focus{outline:0;box-shadow:inset 0 0 0 2px var(--ac)}
+:root[data-style="expressive"] .hsearch{border:0;border-radius:999px;background:var(--xhi);min-height:56px;padding:0 20px;transition:box-shadow var(--xeffd) var(--xeff)}
+:root[data-style="expressive"] .hsearch:focus-within{box-shadow:0 0 0 2px var(--ac)}
+:root[data-style="expressive"] .hsearch.setsearch{border-radius:999px;padding:0 0 0 20px}
+/* switches: outlined track and small thumb when off; filled with a big thumb when on */
+:root[data-style="expressive"] .sw{width:52px;height:32px;background:var(--xhi);box-shadow:inset 0 0 0 2px var(--xout)}
+:root[data-style="expressive"] .sw i,:root[data-style="expressive"] input.sw::after{top:8px;left:8px;width:16px;height:16px;background:var(--xout);box-shadow:none;transition:transform var(--xspd) var(--xsp),width var(--xspfd) var(--xspf),height var(--xspfd) var(--xspf),top var(--xspfd) var(--xspf),left var(--xspfd) var(--xspf),background-color var(--xeffd) var(--xeff)}
+:root[data-style="expressive"] .sw.on,:root[data-style="expressive"] input.sw:checked{background:var(--ac);box-shadow:none}
+:root[data-style="expressive"] .sw.on i,:root[data-style="expressive"] input.sw:checked::after{top:4px;left:4px;width:24px;height:24px;background:var(--onac);transform:translateX(20px)}
+:root[data-style="expressive"] .sw:active i,:root[data-style="expressive"] input.sw:active::after{top:2px;left:2px;width:28px;height:28px}
+:root[data-style="expressive"] .sw.on:active i,:root[data-style="expressive"] input.sw:checked:active::after{transform:translateX(18px)}
+/* sliders: a tall track split by a thin handle */
+:root[data-style="expressive"] input[type=range]{height:40px}
+:root[data-style="expressive"] input[type=range]::-webkit-slider-runnable-track{height:16px;border-radius:99px;background:linear-gradient(to right,var(--ac) 0 calc(var(--p) - 6px),transparent calc(var(--p) - 6px) calc(var(--p) + 6px),var(--xsc) calc(var(--p) + 6px))}
+:root[data-style="expressive"] input[type=range]::-webkit-slider-thumb{width:4px;height:40px;margin-top:-12px;border-radius:2px;background:var(--ac);box-shadow:none;transition:transform var(--xspfd) var(--xspf)}
+:root[data-style="expressive"] input[type=range]:active::-webkit-slider-thumb{transform:scaleX(.5)}
+:root[data-style="expressive"] input[type=range]::-moz-range-track{height:16px;background:var(--xsc)}
+:root[data-style="expressive"] input[type=range]::-moz-range-progress{height:16px;background:var(--ac)}
+:root[data-style="expressive"] input[type=range]::-moz-range-thumb{width:4px;height:40px;border-radius:2px;box-shadow:none}
+/* navigation: pill indicators; section cards round, and square off a little when selected */
+:root[data-style="expressive"] nav button{border-radius:999px}
+:root[data-style="expressive"] nav button.on{background:var(--xsc);color:var(--xonsc)}
+:root[data-style="expressive"] .nav-cards nav .navb{border-radius:24px;transition:border-radius var(--xspfd) var(--xspf)}
+:root[data-style="expressive"] .nav-cards nav .navb.on{border-radius:14px}
+:root[data-style="expressive"] #app.nav-icons nav .navb{border-radius:22px;transition:border-radius var(--xspfd) var(--xspf)}
+:root[data-style="expressive"] #app.nav-icons nav .navb.on{border-radius:50%}
+/* floating action button, menus, snackbar */
+:root[data-style="expressive"] .qcbtn{width:60px;height:60px;border-radius:20px;background:var(--xpc);color:var(--xonpc);box-shadow:0 4px 10px var(--xshadow);transition:border-radius var(--xspfd) var(--xspf),background-color var(--xeffd) var(--xeff)}
+:root[data-style="expressive"] .qcbtn:hover{transform:none;background:color-mix(in srgb,var(--xonpc) 9%,var(--xpc))}
+:root[data-style="expressive"] .qcbtn:active{border-radius:30px}
+:root[data-style="expressive"] .fab{width:64px;height:64px;border-radius:20px;background:var(--xpc);color:var(--xonpc);box-shadow:0 4px 10px var(--xshadow);transition:border-radius var(--xspfd) var(--xspf)}
+:root[data-style="expressive"] .fab:hover{filter:none;background:color-mix(in srgb,var(--xonpc) 9%,var(--xpc))}
+:root[data-style="expressive"] .fab:active{border-radius:32px}
+:root[data-style="expressive"] .ctx{border:0;border-radius:20px;padding:6px;background:var(--xmid);box-shadow:0 8px 24px var(--xshadow);transform-origin:top left;animation:xpop var(--xspd) var(--xsp)}
+:root[data-style="expressive"] .ctx button{border-radius:12px}
+:root[data-style="expressive"] .ctx .ctxpills button{border-radius:8px;background:var(--xhi)}
+:root[data-style="expressive"] .ctx .ctxpills button.on,:root[data-style="expressive"] .ctx .ctxseg button.on{background:var(--ac);color:var(--onac);border-radius:999px}
+:root[data-style="expressive"] #toast{background:var(--xinv);color:var(--xoninv);border-radius:14px;padding:12px 18px;animation:xtoast var(--xspd) var(--xsp)}
+:root[data-style="expressive"] #toast .tact{border-radius:999px;color:var(--xoninv)}
+@keyframes xpop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+@keyframes xtoast{from{opacity:0;transform:translate(-50%,24px)}to{opacity:1;transform:translate(-50%,0)}}
+@media (prefers-reduced-motion:reduce){:root[data-style="expressive"] *{animation:none!important;transition:none!important}}
+/* Settings → Color: the seed swatches (each shows the colors it makes) and your own color */
+.exseeds{display:flex;flex-wrap:wrap;gap:10px}
+.exsw{all:unset;cursor:pointer;position:relative;display:grid;place-items:center;width:52px;height:52px;border-radius:18px;background:conic-gradient(var(--sw) 0 50%,var(--sw2) 50% 75%,var(--sw3) 75%);transition:border-radius .35s cubic-bezier(.3,1.4,.5,1)}
+.exsw i{width:18px;height:18px;border-radius:50%;background:transparent}
+.exsw.on{border-radius:50%;box-shadow:0 0 0 3px var(--sf),0 0 0 5px var(--ink)}
+.exsw.on i{background:var(--sf)}
+.exsw:focus-visible{outline:2px solid var(--ac);outline-offset:3px}
+.excustom{background:var(--sw);color:#fff}
+.excustom .sym{width:22px;height:22px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.4))}
+.excustom input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;padding:0;border:0}
+.exwall{color:#fff}.exwall .sym{position:absolute;width:20px;height:20px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.45))}.exwall.on .sym{display:none}
+/* Settings → Palette: one card per palette style, with the primary, secondary and tertiary colors it makes */
+.expals{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+.expal{all:unset;cursor:pointer;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 8px 10px;border-radius:20px;font-size:13px;font-weight:600;color:var(--mut);transition:border-radius .35s cubic-bezier(.3,1.4,.5,1),background-color .2s}
+.expal:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.expal.on{color:var(--ink);background:var(--acs);border-radius:14px}
+.expal:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.expv{display:flex;align-items:center;justify-content:center;gap:4px;width:100%;height:52px;border-radius:16px;box-shadow:inset 0 0 0 1px var(--line)}
+.expv i{width:22px;height:22px;border-radius:50%}
+.expv i:first-child{width:28px;height:28px}
+/* Home music card: the controls row fits its card. The volume slider shrinks first; on narrow cards volume and the
+   like heart move to a second line, where the slider gets the room. The buttons keep their size. */
+.muhome{container-type:inline-size}
+.muhome .muhr{min-width:0;flex:1}
+.muhome .muhctl{min-width:0}
+.muhome .muhctl>*:not(.muvol):not(.sp){flex:none}
+.muhome .muhctl .sp{min-width:4px}
+.muhome .muvol{flex:0 1 130px;min-width:0}
+.muhome .muvol input[type=range]{flex:1 1 auto;width:auto;min-width:0;margin:0 6px 0 2px}
+@container (max-width:460px){.muhome .muhctl{flex-wrap:wrap;row-gap:4px}.muhome .muhctl .sp{display:none}.muhome .muvol{flex:1 1 150px}}
+@container (max-width:400px){.muhome .muhnow .mucov{width:64px}.muhome .muhnow{gap:10px}}

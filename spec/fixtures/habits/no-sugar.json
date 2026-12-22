@@ -1,0 +1,19 @@
+{
+  "id": "no-sugar",
+  "name": "No sugar",
+  "kind": "yesno",
+  "period": "daily",
+  "health": "unhealthy",
+  "link": "",
+  "goal": "atleast",
+  "target": 0,
+  "unit": "",
+  "symbol": "",
+  "emoji": "",
+  "after": "",
+  "created": "2025-12-15",
+  "log": {
+    "2026-01-01": "yes",
+    "2026-01-02": "no"
+  }
+}
