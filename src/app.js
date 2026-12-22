@@ -2999,7 +2999,7 @@ let ONB=null;
 // The account step shows when setup starts without an account or a cloud sign-in (and stays while it's in use).
 const onbSteps=()=>{if(ONB&&ONB.accStep===undefined)ONB.accStep=!ACCT&&!cloudOn();return ['welcome',...(ONB&&ONB.accStep?['account']:[]),...ONBF.map(f=>f[0]),'look','connect','done']};
 // Shows setup on first launch. Off while developing; set to true before building a release.
-const ONB_AUTO=false;
+const ONB_AUTO=true;
 // The hosted web app (a browser on any address but this computer) always offers setup on the first visit.
 const WEBAPP=!TAURI&&!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 function onbShow(){let o=$('onb');if(!ONB){if(o)o.remove();document.body.classList.remove('onboarding');return}
@@ -4753,8 +4753,9 @@ const helpLinks=()=>`<span class="sethelp">${HELPL.map(([l,u])=>`<a href="${u}" 
    downloads it, checks the signature and installs it (Linux asks for the password, as apt does) and Prodify
    restarts. Phones: the newer .apk opens in the browser to download and install. Checked shortly after opening and
    every 6 hours; a new version shows in the bell once, and in Settings until it's installed. */
-let UPD=null,updBusy=false,updPct=-1,updMsg='';
-async function updCheck(manual){if(!TAURI||updBusy||updPct>=0)return;updBusy=true;updMsg='';if(manual&&view==='settings')rerenderKeep();
+let UPD=null,updBusy=false,updPct=-1,updMsg='',FLAVOR='';
+/* F-Droid builds (FLAVOR 'fdroid') get their updates from F-Droid, so they never check. */
+async function updCheck(manual){if(!TAURI||FLAVOR==='fdroid'||updBusy||updPct>=0)return;updBusy=true;updMsg='';if(manual&&view==='settings')rerenderKeep();
  try{if(uDesk()){const r=await TAURI.invoke('update_check');UPD=r?{version:r.version,notes:r.notes||''}:null}
   else{if(!APPVER&&window.__TAURI__.app)APPVER=await window.__TAURI__.app.getVersion();const r=await fetch(`${CLOUD_DEFAULT}/update/android/aarch64/${encodeURIComponent(APPVER)}/apk`);UPD=r.status===200?await r.json():null}
   if(UPD&&CFG.updSeen!==UPD.version){CFG.updSeen=UPD.version;saveCfg();notify(`Prodify ${UPD.version} is ready`,uDesk()?'Open Settings to update. It takes a moment and Prodify restarts.':'Open Settings to download it.',{ico:'arrow-circle-up',go:{view:'settings'},key:'upd-'+UPD.version})}
@@ -4767,10 +4768,10 @@ async function updInstall(){if(!UPD)return;if(!uDesk()){openLink(UPD.url);return
  try{flushNote();save();await SQ;await TAURI.invoke('update_install');toast('Updated · restarting…');setTimeout(()=>TAURI.invoke('relaunch'),600)}
  catch(e){updPct=-1;updMsg='The update didn’t install: '+(e&&e.message||e);if(view==='settings')rerenderKeep()}
  finally{if(off)off()}}
-const updBox=()=>!TAURI?'':`<div class="updbox">${updPct>=0?`<span>Installing Prodify ${esc(UPD?UPD.version:'')}… <b class="updpct">${updPct}%</b></span><span class="updbar"><i style="width:${updPct}%"></i></span>`
+const updBox=()=>!TAURI?'':FLAVOR==='fdroid'?'<div class="updbox"><span class="meta">Updates come through F-Droid.</span></div>':`<div class="updbox">${updPct>=0?`<span>Installing Prodify ${esc(UPD?UPD.version:'')}… <b class="updpct">${updPct}%</b></span><span class="updbar"><i style="width:${updPct}%"></i></span>`
  :UPD?`<span><b>Prodify ${esc(UPD.version)} is ready.</b> ${uDesk()?(/Linux/i.test(navigator.userAgent)?'Linux asks for your password to install it. ':'')+'Prodify restarts when it’s done.':'It downloads in your browser; open it to install.'}</span><button class="b" data-act="updGo">${uDesk()?'Update and restart':'Download'}</button>`
  :`<span class="meta">${updBusy?'Checking for updates…':esc(updMsg||'Prodify checks for updates on its own.')}</span><button class="g" data-act="updCheck" ${updBusy?'disabled':''}>Check for updates</button>`}</div>`;
-if(TAURI){setTimeout(()=>updCheck(false),20000);setInterval(()=>updCheck(false),6*3600*1000)}
+if(TAURI){TAURI.invoke('build_flavor').then(f=>{FLAVOR=f||''}).catch(()=>{});setTimeout(()=>updCheck(false),20000);setInterval(()=>updCheck(false),6*3600*1000)}
 V.settings=()=>{const page=V.settingsPage();return page+(SETG||setQ.trim()?updBox()+verLine():`<div class="setfoot"><button class="g" data-act="onbStart">${lineIco('M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4')}Run setup again</button>${helpLinks()}${updBox()}${verLine()}</div>`)};
 V.settingsPage=()=>{if(SETG&&!setQ.trim()){const g=SETGROUPS.find(x=>x[0]===SETG),by=setSplit();if(g)return `<div class="lnav">${backBtn('setGroup','Back to settings','Settings')}</div><h1 class="h1i">${uiIco(g[2],g[3])}${g[1]}</h1>${(by[g[0]]||[]).map(el=>{const h=el.querySelector('h2');if(h&&h.textContent.trim()===g[1])h.remove();return el.outerHTML}).join('')}`;SETG=null}
  return `<h1>Settings</h1><p class="sub">Saved ${TAURI?'on this computer':'in this browser'}. Your notes and journal are not affected by these.</p>
