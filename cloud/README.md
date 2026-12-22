@@ -61,13 +61,13 @@ This copies the app's current `src/` into `web/app/` and deploys. A plain `npm r
 
 ## Publish a release
 
-After building, upload the files. The website's Download buttons switch to them as soon as it finishes:
+After building, upload the files. Give full paths (as below): the script signs the .deb and .exe from the repo root, so relative paths break. The website's Download buttons switch to them as soon as it finishes:
 
 ```bash
 npm run release -- 1.18.3 \
-  ../src-tauri/target/release/bundle/deb/Prodify_1.18.3_amd64.deb \
-  ../src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Prodify_1.18.3_x64-setup.exe \
-  ../src-tauri/gen/android/app/build/outputs/apk/universal/release/Prodify_1.18.3_arm64.apk
+  "$PWD"/../src-tauri/target/release/bundle/deb/Prodify_1.18.3_amd64.deb \
+  "$PWD"/../src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Prodify_1.18.3_x64-setup.exe \
+  "$PWD"/../src-tauri/gen/android/app/build/outputs/apk/universal/release/Prodify_1.18.3_arm64.apk
 ```
 
 Then refresh the self-hosted Docker image, `ghcr.io/gaalpos/prodify-cloud` (tagged with the version and `latest`), so people running their own server get the same version:
