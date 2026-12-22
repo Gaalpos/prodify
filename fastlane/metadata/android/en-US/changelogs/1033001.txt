@@ -1,0 +1,2 @@
+- The Android version code is now kept in the app's config, for F-Droid's update check.
+- No changes in the app itself since 1.33.0.
