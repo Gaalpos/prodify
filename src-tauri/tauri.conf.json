@@ -43,6 +43,9 @@
   },
   "bundle": {
     "active": true,
+    "android": {
+      "versionCode": 1033000
+    },
     "targets": [
       "deb"
     ],
