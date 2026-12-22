@@ -37,7 +37,7 @@ Runs the fixture tests: every format, the merge and the encryption vectors.
 ./gradlew assembleDebug
 ```
 
-Builds `build/outputs/prodify/prodify-<version>-debug.apk`. It installs as `io.prodify.app.dev` next to the released app.
+Builds `app/build/outputs/prodify/prodify-<version>-debug.apk`. It installs as `io.prodify.app.dev` next to the released app.
 
 ```bash
 ./gradlew assembleRelease
