@@ -3522,3 +3522,6 @@ span.wkimg{cursor:pointer}b.wkt{font-size:15px}
 .muhome .muvol input[type=range]{flex:1 1 auto;width:auto;min-width:0;margin:0 6px 0 2px}
 @container (max-width:460px){.muhome .muhctl{flex-wrap:wrap;row-gap:4px}.muhome .muhctl .sp{display:none}.muhome .muvol{flex:1 1 150px}}
 @container (max-width:400px){.muhome .muhnow .mucov{width:64px}.muhome .muhnow{gap:10px}}
+/* Settings → Experimental: each section's icon in its own color, its name, what it does and a switch. */
+.exprow>.expico{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:10px;font-size:18px;background:color-mix(in srgb,var(--tc) 16%,transparent);color:var(--tc)}
+.expico .sym{width:20px;height:20px;color:inherit}

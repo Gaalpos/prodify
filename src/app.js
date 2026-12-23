@@ -88,9 +88,11 @@ const save=()=>{if(LOCKED||!ACCREADY)return;
   if(TAURI)await TAURI.invoke('sync_files',{write,remove});else{remove.forEach(k=>delete LSRAW[k]);Object.assign(LSRAW,write);localStorage.setItem(K+USUF,JSON.stringify(LSRAW))}
   gone.forEach(k=>{delete DISK[k];delete RAW[k];delete DISKK[k]});Object.assign(DISK,plain);for(const k in plain){RAW[k]=write[dks[k]];DISKK[k]=dks[k];NEEDW.delete(k)}if(typeof mirSoon==='function')mirSoon();if(typeof cloudSoon==='function')cloudSoon()},'your files')};
 const HERE=TAURI?'in your Prodify folder':'in this browser';
-const DEF={syncSettings:true,homeShared:false,swipeNav:true,hqNote:true,wxShow:true,appIcon:'aurora',aiUse:true,searchLow:true,homeFixed:false,pageWidth:'wide',zoom:100,calView:'month',theme:'system',palette:'classic',accent:'teal',font:'jetbrains',size:16,week:1,time:'24',name:'',prompts:true,focus:[],confirmTask:true,confirmNote:true,confirmProject:true,confirmQuestion:true,navLayout:'cards',cmdKeys:{},propTypes:{created:'date'},defaultTpl:'',notesView:'panel',notesSort:'date',newNoteFocus:'title',noteOpen:'view',jInNotes:true,catView:'covers',catSort:'alpha',navCounts:true,lang:'en',scrollbars:false,navAuto:false,cardColors:'soft',homeCols:3,healthCols:2,shineColor:'status',iconStyle:'symbols',shine:true,icons:{},syms:{},tabOrder:[],tabOff:[],navWide:[],homeOrder:[],homeOff:[],intAi:true,intRem:true,intNotif:true,calTasks:true,calJournal:true,calNotes:true,calHabits:true,calProjects:true,start:'today'};
+/* Experimental sections: off until someone turns them on in Settings → Experimental, and left out of setup. */
+const EXPER=['journal','projects','habits','hobbies','skills','insights','achievements'],isExp=id=>EXPER.includes(id);
+const DEF={syncSettings:true,homeShared:false,swipeNav:true,hqNote:true,wxShow:true,appIcon:'aurora',aiUse:true,searchLow:true,homeFixed:false,pageWidth:'wide',zoom:100,calView:'month',theme:'system',palette:'classic',accent:'teal',font:'jetbrains',size:16,week:1,time:'24',name:'',prompts:true,focus:[],confirmTask:true,confirmNote:true,confirmProject:true,confirmQuestion:true,navLayout:'cards',cmdKeys:{},propTypes:{created:'date'},defaultTpl:'',notesView:'panel',notesSort:'date',newNoteFocus:'title',noteOpen:'view',jInNotes:true,catView:'covers',catSort:'alpha',navCounts:true,lang:'en',scrollbars:false,navAuto:false,cardColors:'soft',homeCols:3,healthCols:2,shineColor:'status',iconStyle:'symbols',shine:true,icons:{},syms:{},tabOrder:[],tabOff:[...EXPER],navWide:[],homeOrder:[],homeOff:[],intAi:true,intRem:true,intNotif:true,calTasks:true,calJournal:true,calNotes:true,calHabits:true,calProjects:true,start:'today'};
 let CFG={...DEF};
-try{Object.assign(CFG,JSON.parse(store.get('daybook.settings.v1'+USUF)||'{}'))}catch(e){}
+try{Object.assign(CFG,JSON.parse(store.get('daybook.settings.v1'+USUF)||'{"expDef":1}'))}catch(e){}
 // Category covers became the default view; switch an old Tiles default over once.
 // JetBrains Mono became the default font; switch an old Default choice over once.
 if(!CFG.fontJB){if(CFG.font==='default')CFG.font='jetbrains';CFG.fontJB=1}
@@ -976,6 +978,12 @@ ${edit?'<p class="meta" style="margin:0 0 10px">Pick 3 sections to keep next to 
  const pn=sh.querySelector('.mspanel');if(pn){pn.innerHTML=inner;pn.setAttribute('aria-label',edit?'Edit tab bar':'More sections')}
  else sh.innerHTML=`<div class="msback" data-act="mClose"></div><div class="mspanel" role="dialog" aria-label="${edit?'Edit tab bar':'More sections'}">${inner}</div>`}
 const secOn=id=>!(CFG.tabOff||[]).includes(id);
+/* How many things an experimental section has saved (Insights and Achievements keep nothing of their own). */
+const expN=id=>{const n=d=>Object.keys(FS).filter(k=>k.startsWith(d)).length;return id==='journal'?dayKeys().length+entKeys().length+moodsRead().length:['projects','habits','hobbies','skills'].includes(id)?n(id+'/'):0};
+/* Settings from before these sections were experimental (CFG.expDef missing): once your files are open, the ones with
+   nothing saved turn off and the ones in use stay on. Runs from render(), after any cloud round has finished. */
+function expMigrate(){if(CFG.expDef||!ACCREADY||LOCKED||WHO||cloudBusy)return;CFG.expDef=1;
+ CFG.tabOff=[...new Set([...(CFG.tabOff||[]),...EXPER.filter(id=>!expN(id))])];if(!secOn(CFG.start))CFG.start='today';saveCfg()}
 const cOn=(sec,k)=>secOn(sec)&&CFG[k]!==false;
 const tabList=()=>{const all=TABS.map(t=>t[0]),o=(CFG.tabOrder||[]).filter(i=>all.includes(i)),ex=all.filter(i=>!o.includes(i)),si=o.indexOf('settings'),ids=si>=0?[...o.slice(0,si),...ex,...o.slice(si)]:[...o,...ex];return ids.map(id=>TABS.find(t=>t[0]===id))};
 const visTabs=()=>tabList().filter(t=>t[0]==='settings'||secOn(t[0]));
@@ -1024,7 +1032,7 @@ const HCICO={level:['trophy','🏆'],focus:['target','🎯'],weather:['cloud-sun
 const hcIco=id=>{const t=id.startsWith('mc:')?['heart','❤️']:id.startsWith('tc:')?['list-checks','📋']:id.startsWith('cc:')?['books','📚']:HCICO[id]||['square','▫️'];return uiIco(SYM[t[0]]?t[0]:'square',t[1])};
 // A card's color for its icon: its section's color, or the accent for cards that belong to no section (weather, sounds…).
 const hcCol=id=>{const sec=id.startsWith('mc:')?'music':id.startsWith('tc:')?'tasks':id.startsWith('cc:')?'collections':((HOME_DEF.find(x=>x[0]===id)||[])[2]||'');return sec?vivid(secColor(sec)):'var(--ac)'};
-const HOME_DEF=[['level','Level & achievements','achievements'],['focus','Focus session','tasks'],['weather','Time & weather',''],['sounds','Sounds',''],['mood','How are you feeling?',''],['question','Today’s question','journal'],['tasks','Tasks','tasks'],['habits','Habits today','habits'],['coming','Coming up','calendar'],['projects','Projects','projects'],['notes','Notes','notes'],['week','This week','insights'],['collections','In progress','collections'],['recap','Daily recap',''],['timers','Timers & alarms',''],['body','Body','health'],['readlater','Read later','files'],['otd','On this day','journal'],['meditate','Meditation','health'],['shortcuts','Shortcuts',''],['ra','RetroAchievements','collections'],['wiki','Wikipedia to read',''],['wikisearch','Search Wikipedia',''],['music','Music','music'],['musug','Music for you','music']];
+const HOME_DEF=[['level','Level & achievements','achievements'],['focus','Focus session','tasks'],['weather','Time & weather',''],['sounds','Sounds',''],['mood','How are you feeling?','journal'],['question','Today’s question','journal'],['tasks','Tasks','tasks'],['habits','Habits today','habits'],['coming','Coming up','calendar'],['projects','Projects','projects'],['notes','Notes','notes'],['week','This week','insights'],['collections','In progress','collections'],['recap','Daily recap',''],['timers','Timers & alarms',''],['body','Body','health'],['readlater','Read later','files'],['otd','On this day','journal'],['meditate','Meditation','health'],['shortcuts','Shortcuts',''],['ra','RetroAchievements','collections'],['wiki','Wikipedia to read',''],['wikisearch','Search Wikipedia',''],['music','Music','music'],['musug','Music for you','music']];
 /* Custom Home cards built from Collections (CFG.colCards): a type, a status, favorites only, a sort order and how
    many covers to show. Each one is a Home card "cc:<id>" that can be moved, hidden, edited or deleted like the others. */
 const CCSORT=[['added','Recently added'],['rating','Rating'],['title','Title'],['year','Year'],['started','Recently started']];
@@ -1295,9 +1303,11 @@ function recapCard(){const t=TD(),d=recapD&&recapD<=t?recapD:t,T=tasks(),on=secO
   if(fin.length)lines.push(`<p class="rcl"><b>Finished:</b> <span data-notr>${fin.map(x=>esc(x.title)).join(', ')}</span></p>`);if(st.length)lines.push(`<p class="rcl"><b>Started:</b> <span data-notr>${st.map(x=>esc(x.title)).join(', ')}</span></p>`)}
  const lab=d===t?'Today':d===dAdd(t,-1)?'Yesterday':fmt(d,{weekday:'short',month:'short',day:'numeric'});
  return `<section class="recap"><div class="head" style="margin:0 0 10px"><h2 style="margin:0">Daily recap</h2><span class="rcnav"><button class="cx" data-act="recapNav" data-val="-1" aria-label="Previous day" title="Previous day">${lineIco('M15 5l-7 7 7 7')}</button><span class="meta">${lab}</span><button class="cx" data-act="recapNav" data-val="1" ${d>=t?'disabled':''} aria-label="Next day" title="Next day">${lineIco('M9 5l7 7-7 7')}</button></span></div>
-${tiles.length?`<div class="rctiles">${tiles.join('')}</div>${lines.join('')}`:`<p class="empty">${d===t?'Nothing logged yet today. Finish a task, check in your mood or log a habit and it shows up here.':'Nothing was logged on this day.'}</p>`}</section>`}
+${tiles.length?`<div class="rctiles">${tiles.join('')}</div>${lines.join('')}`:`<p class="empty">${d===t?(on('journal')||on('habits')?'Nothing logged yet today. Finish a task, check in your mood or log a habit and it shows up here.':'Nothing logged yet today. Finish a task or write a note and it shows up here.'):'Nothing was logged on this day.'}</p>`}</section>`}
 const homeList=()=>{const all=homeDefs().map(x=>x[0]),o=(CFG.homeOrder||[]).filter(i=>all.includes(i));if(!o.includes('focus')&&o.length)o.unshift('focus');return [...o,...all.filter(i=>!o.includes(i))]};
 const homeSec=id=>(homeDefs().find(x=>x[0]===id)||[])[2];
+// Cards of an experimental section that's off aren't offered in Settings.
+const expCard=id=>!isExp(homeSec(id))||secOn(homeSec(id));
 // Drag groups: 'tab' sections, 'home' cards, 'lpin' pinned task lists, 'lrow' the other task lists.
 const listOrder=g=>allLists().filter(l=>(l.pinned==='true')===(g==='lpin')).map(l=>l.id);
 const orderOf=g=>g==='short'?shPicks():g==='mtab'?mPicks():g==='ctile'?ctypesOrdered().map(t=>t.id):g==='tab'?tabList().map(t=>t[0]):g==='home'?homeList():g==='col'?colKeys().map(colRead).sort(colSortFn()).map(i=>i.k):listOrder(g);
@@ -1429,7 +1439,7 @@ const sgroup=(title,n,items,more)=>`<section class="sgroup"><div class="head" st
 // Settings that belong to a section disappear (page and search) while that section is off.
 const SETSEC={'RetroAchievements':'collections','Steam':'collections','Calendar view':'calendar','Note categories view':'notes','Category page layout':'notes','Storage layout':'files','Storage sort':'files','Gym rest timer':'health','Show journal entries in Notes':['notes','journal'],'Shine on hover':'collections','Shine color':'collections','Collections fields':'collections','Collections API keys':'collections','Home columns':'today','Health overview columns':'health',
  'Notes layout':'notes','Notes sort':'notes','Open notes in':'notes','New notes start typing in':'notes','Confirm before deleting a note':'notes','Daily reflection question':'journal','AI question topics':'journal','AI-generated questions':'journal',
- 'Time format':'journal','Confirm before deleting a question':'journal','Confirm before deleting a task':'tasks','In-app reminder banner':'tasks','Desktop notifications for reminders':'tasks','Confirm before deleting a project':'projects',
+ 'Confirm before deleting a question':'journal','Confirm before deleting a task':'tasks','In-app reminder banner':'tasks','Desktop notifications for reminders':'tasks','Confirm before deleting a project':'projects',
  'Calendar shows tasks and reminders':['calendar','tasks'],'Calendar shows journal, mood and questions':['calendar','journal'],'Calendar shows notes':['calendar','notes'],'Calendar shows habits':['calendar','habits'],'Calendar shows projects':['calendar','projects']};
 const setOk=x=>{const q=SETSEC[x[0]];return !q||[].concat(q).every(secOn)};
 const setRow=(x,w)=>{const c=x[2]();if(x[3]==='raw')return `<div class="setrow"><p class="meta setlab">${hl(x[0],w)}</p>${c}</div>`;return c.startsWith('<button class="sw')?`<div class="setrow swrow"><span>${hl(x[0],w)}</span>${c}</div>`:`<div class="setrow"><p class="meta setlab">${hl(x[0],w)}</p>${c}</div>`};
@@ -1508,8 +1518,9 @@ const SETS=()=>[
  ['Calendar shows habits','calendar habits',()=>onOff('calHabits')],
  ['Calendar shows projects','calendar projects',()=>onOff('calProjects')],
  // Sections and Home cards show the same row as on the Settings page (icon, 1 col / 2 col, on/off), without the drag handle.
- ...tabList().map(t=>[`${t[1]} section`,'show hide sections sidebar nav icon emoji symbol width wide column 1 col 2 col cards layout',()=>plainRow(dndRow('tab',t[0],t[1]+' section',secOn(t[0]),t[0]==='settings')),'raw']),
- ...homeList().map(id=>{const x=homeDefs().find(y=>y[0]===id);return[`${x[1]} card`,'home cards dashboard show hide',()=>plainRow(dndRow('home',id,x[1]+' (Home card)',!homeOff().includes(id),false,x[2]&&!secOn(x[2])?'· its section is off':'')),'raw']}),
+ ...EXPER.map(id=>[`${TABS.find(t=>t[0]===id)[1]} section`,'experimental beta section show hide turn on off enable '+id,()=>expRow(id),'raw']),
+ ...tabList().filter(t=>!isExp(t[0])).map(t=>[`${t[1]} section`,'show hide sections sidebar nav icon emoji symbol width wide column 1 col 2 col cards layout',()=>plainRow(dndRow('tab',t[0],t[1]+' section',secOn(t[0]),t[0]==='settings')),'raw']),
+ ...homeList().filter(expCard).map(id=>{const x=homeDefs().find(y=>y[0]===id);return[`${x[1]} card`,'home cards dashboard show hide',()=>plainRow(dndRow('home',id,x[1]+' (Home card)',!homeOff().includes(id),false,x[2]&&!secOn(x[2])?'· its section is off':'')),'raw']}),
  ['Backups','backup restore daily automatic copy safety snapshot export',()=>backupSettings().replace(/^<section><h2>Backups<\/h2>/,'').replace(/<\/section>$/,''),'raw'],
  ['Keyboard shortcuts','keyboard shortcuts keys hotkeys go to quick capture help',()=>`<button class="g" data-act="kbOpen">Show keyboard shortcuts</button>`],
  ['Help and feedback','help docs documentation bug report problem issue feature request idea suggestion feedback contact support',()=>helpLinks(),'raw'],
@@ -1644,7 +1655,7 @@ const cmdWords=c=>{const w=(CFG.cmdKeys||{})[c.id];return Array.isArray(w)&&w.le
 const cmdUsage=c=>`/${cmdWords(c)[0]} ${c.usage}`;
 const cmdTry=()=>CMDS.slice(0,4).map(c=>'/'+cmdWords(c)[0]).join(', ');
 // The section each command belongs to; a command is off when its section is off.
-const CMDSEC={n:'notes',t:'tasks',e:'calendar',p:'projects',j:'journal',h:'habits',r:'tasks',l:'tasks',q:'journal',d:'tasks',tpl:'notes',tag:'notes',cat:'notes',archive:'notes'};
+const CMDSEC={m:'journal',n:'notes',t:'tasks',e:'calendar',p:'projects',j:'journal',h:'habits',r:'tasks',l:'tasks',q:'journal',d:'tasks',tpl:'notes',tag:'notes',cat:'notes',archive:'notes'};
 const cmdOn=c=>!CMDSEC[c.id]||secOn(CMDSEC[c.id]);
 const cmdOf=raw=>{const m=raw.match(/^\/(\S*)\s*([\s\S]*)$/);if(!m)return null;const w=m[1].toLowerCase(),c=CMDS.filter(cmdOn).find(x=>cmdWords(x).includes(w));return c?{c,arg:m[2].trim()}:{c:null,w,arg:m[2].trim()}};
 // Turns what was typed in Settings into a word list: lower case, no "/", split on commas or spaces, no repeats.
@@ -1918,7 +1929,7 @@ V.music=()=>{const n=mpRadioNow();
 <div class="mstations">${STATIONS.map(([id,l,d])=>`<button class="mst radst ${CFG.radio===id?'on':''}" data-station="${id}" data-act="radPick" data-val="${id}" aria-pressed="${CFG.radio===id}"><img src="${stArt(id)}" alt="" loading="lazy"><span><b>${l}</b><span>${d}</span></span><span class="mstbadge">${CFG.radio===id?(SND.on?'Playing':'Selected'):'Play'}</span></button>`).join('')}</div><p class="meta radnow" data-notr></p></section>`;
  const amb=`<section class="sndwrap"><h2>Ambient sounds</h2><p class="meta" style="margin:-4px 0 12px">Mix as many as you like, each with its own volume. They play together with the radio.</p><div class="sndgrid mgrid">${SNDS.map(([id,l,ic,em,,by])=>{const v=sndVol(id);return `<div class="sndt ${v>0?'on':''}" data-sndt="${id}"><button class="sndb" data-act="sndPick" data-val="${id}" aria-pressed="${v>0}" title="Recording by ${esc(by)} on Freesound (public domain)">${uiIco(ic,em)}<span>${l}</span></button><input type="range" min="0" max="100" value="${Math.round(v*100)}" data-snd="${id}" aria-label="${l} volume"></div>`}).join('')}</div></section>`;
  const pg=muPages();if(!pg.some(x=>x[0]===MU.tab))MU.tab=(pg[0]||[''])[0];
- return `<h1>Music</h1><p class="sub">Your songs, radio and ambient sounds, playing while you use the rest of the app. Control them from the mini player.</p>${pg.length>1?`<div class="sttabs">${tileBar('muTab',MU.tab,pg)}</div>`:''}${!pg.length?'<section><p class="empty">Radio, your files and Navidrome are all turned off. Turn one on in Settings → Notes, journal and more → Music.</p></section>':MU.tab==='radio'?hero+radio+amb+muRadioHint:MU.tab==='stats'?muStatsView():muSection()}`};
+ return `<h1>Music</h1><p class="sub">Your songs, radio and ambient sounds, playing while you use the rest of the app. Control them from the mini player.</p>${pg.length>1?`<div class="sttabs">${tileBar('muTab',MU.tab,pg)}</div>`:''}${!pg.length?'<section><p class="empty">Radio, your files and Navidrome are all turned off. Turn one on in Settings → Notes, collections and more → Music.</p></section>':MU.tab==='radio'?hero+radio+amb+muRadioHint:MU.tab==='stats'?muStatsView():muSection()}`};
 const muRadioHint=`
 <p class="meta sndhint">Needs an internet connection. Ambient recordings are public domain, from <a href="https://freesound.org" data-act="olink" data-v="https://freesound.org">Freesound</a>. Music by <a href="https://somafm.com" data-act="olink" data-v="https://somafm.com">SomaFM</a>, listener-supported radio: <a href="https://somafm.com/support/" data-act="olink" data-v="https://somafm.com/support/">support them</a>.</p>`;
 /* ---------- Your music (Music section): local files and Navidrome ----------
@@ -2978,21 +2989,15 @@ ${cl?(m&&!cloudMismatch?mfaBlock(m,cdis)+`<div class="swrow" style="margin-top:1
 <div class="row accbtns"><button class="g" data-act="accUi" data-v="pw">Change password…</button><button class="g" data-act="accUi" data-v="rk">New recovery key…</button>${cl?'<button class="x" data-act="cloudOut">Sign out</button><button class="g gdanger" data-act="accUi" data-v="cdel">Delete account…</button>':'<button class="x" data-act="accUi" data-v="del">Remove account…</button>'}</div>${panel}
 ${!cl?`<div class="swrow" style="margin-top:14px"><span>Move to Prodify Cloud <span class="meta">Turn this into a cloud account and sync it across your devices. Your account password becomes your cloud password.</span></span><button class="g" data-act="accUi" data-v="cloud">${ACCUI==='cloud'?'Cancel':'Move…'}</button></div>${ACCUI==='cloud'?`<div class="accpanel">${cloudOutForm(c,cdis)}</div>${cloudPlans(null)}`:''}`:cloudPlans(m)}
 <p class="meta" style="margin:10px 0 0">Press Ctrl+L to lock Prodify. ${cl?'Your cloud password is your account password: changing it changes both. Signing out keeps the account on this device as a local account. ':''}${a.enc?'Your data key never leaves this device unencrypted. If you lose both your password and your recovery key, your data can’t be recovered.':'Your password protects the app, but your files stay readable in '+(TAURI?'your Prodify folder':'this browser’s storage')+'.'}</p></section>`};
-/* Setup (first run, or Settings → General → Run setup again): a welcome step, one step per section asking whether to
+/* Setup (first run, or Settings → General → Run setup again): a welcome step, one step per section (the experimental
+   ones aside: they're only in Settings → Experimental) asking whether to
    use it (Use it / Not now updates CFG.tabOff straight away), a look step, and a summary. Done sets CFG.onboarded. */
 const ONBF=[
  ['notes','Write notes in Markdown, sort them into categories and tags, link them with [[ ]], and use templates.',['Categories, tags and templates','Links between notes','AI summaries and task finding']],
- ['journal','Write free entries with your mood, answer a daily reflection question, and add photos.',['A mood for each entry','A new question every day','Entries can also show in Notes']],
  ['tasks','Keep tasks in lists, with due dates, reminders and subtasks.',['Lists, smart lists and reminders','Kanban boards','Home cards for any list']],
- ['projects','Group tasks and notes into projects and follow their progress.',['Progress per project','Tasks and notes in one place','Board view for tasks']],
- ['habits','Track yes/no or number habits, daily or weekly, with streaks.',['Daily and weekly goals','Streaks and success rates','Linked to Health']],
- ['hobbies','Keep the hobbies you do or want to try, how much each one matters, and a log of your sessions.',['Weekly goals and streaks','Goals and resources per hobby','Quick log from the list']],
- ['skills','Track the skills you want to learn, from beginner to expert, with milestones and practice time.',['Six levels per skill','Milestones and resources','Practice log']],
- ['health','Log gym workouts with routines and charts, meditate with a timer, and see healthy habits together.',['Multi-day gym routines','Progress charts per exercise','Meditation timer']],
+ ['health','Log gym workouts with routines and charts, meditate with a timer, and follow your weight and sleep.',['Multi-day gym routines','Progress charts per exercise','Meditation timer']],
  ['collections','Keep track of books, movies, series, anime and games, with covers, ratings and status.',['Covers pulled from online catalogs','Want to / In progress / Done','Favorites and Home cards']],
- ['calendar','See events, tasks, journal days and notes on a month, week or day calendar.',['Events with times','Month, week and day views','Click a slot to add an event']],
- ['insights','See charts of your mood, writing, tasks and habits over time.',['Mood and writing trends','Tasks finished per week','Habit streaks']],
- ['achievements','Level up as you read, watch, finish tasks, keep habits and learn: 20 achievements with six tiers each.',['XP and levels','Bronze to Legend tiers','Counted from what you already do']],
+ ['calendar','See events, tasks and notes on a month, week or day calendar.',['Events with times','Month, week and day views','Click a slot to add an event']],
  ['files','Save links, images and PDFs in one place, next to your Markdown files.',['Paste links, images or PDFs','Pins and favorites','Card or list view']],
  ['music','Listen to radio stations and mix ambient sounds while you work. Needs an internet connection.',['Lofi, ambient and jazz radio','Rain, waves, fire and more','A player in the sidebar']]];
 let ONB=null;
@@ -3009,7 +3014,7 @@ function onbShow(){let o=$('onb');if(!ONB){if(o)o.remove();document.body.classLi
  const head=`<div class="onbtop">${back}${dots}<button class="x onbskip" data-act="onbDone">${id==='done'?'':'Skip setup'}</button></div>`;
  const icon=t=>`<span class="onbico" style="--tc:${vivid(secColor(t))}">${symbols()?sym(symName(t)):ico(t)}</span>`;
  let body='';
- if(id==='welcome')body=`<div class="onbhero"><span class="onblogo">P</span><h1>Welcome to Prodify</h1><p class="sub">Notes, journal, tasks, habits and more, saved as plain Markdown files ${TAURI?'on your computer':'in this browser'}. Let’s set it up: choose the parts you want to use. You can change everything later in Settings.</p></div>
+ if(id==='welcome')body=`<div class="onbhero"><span class="onblogo">P</span><h1>Welcome to Prodify</h1><p class="sub">Notes, tasks, collections, health and more, saved as plain Markdown files ${TAURI?'on your computer':'in this browser'}. Let’s set it up: choose the parts you want to use. You can change everything later in Settings.</p></div>
 ${L('What should we call you?')}<input id="onbname" value="${esc(CFG.name||'')}" placeholder="Your name (optional)" autocomplete="off">
 <div class="onblang">${L('Language')}${seg('lang',[['en','English'],['es','Español']],CFG.lang==='es'?'es':'en')}</div>
 <div class="onbnav"><button class="b onbbig" data-act="onbNext">Let’s go${lineIco('M9 5l7 7-7 7')}</button></div>`;
@@ -3556,7 +3561,7 @@ V.calendar=()=>{const mode=['month','week','day'].includes(CFG.calView)?CFG.calV
   body=`<section><div class="cal">${c}</div></section>`}
  else body=`<section class="tgsec">${timeGrid(mode==='day'?[sel]:[0,1,2,3,4,5,6].map(i=>dAdd(weekStart(sel),i)))}</section>`;
  const add=EV?evForm():`<div class="row" style="margin-top:16px"><input id="et" placeholder="Add an event (e.g. 18:30 Dinner)"><button class="b tick" data-act="addE" aria-label="Add event" title="Add event">${lineIco('M5 12.5l4.5 4.5L19 7')}</button></div>`;
- return `<h1>Calendar</h1><p class="sub">${lg('--ac','task')}${lg('--am','event')}${lg('--pl','journal')}${lg('--m2','note')}${lg('--m4','habit')}</p>
+ return `<h1>Calendar</h1><p class="sub">${secOn('tasks')?lg('--ac','task'):''}${lg('--am','event')}${secOn('journal')?lg('--pl','journal'):''}${secOn('notes')?lg('--m2','note'):''}${secOn('habits')?lg('--m4','habit'):''}</p>
 ${bar}${bdPanel()}${body}${EV?add:''}<section><h2 style="margin:0">${fmt(sel,LONG)}</h2>${dayDetail(sel,T,E,dayData(sel))}${EV?'':add}</section>`};
 // Keeps the time grid's scroll position; it first opens at 7:00, or a few hours before now when today is shown.
 function calScroll(){const g=$('tgs');if(!g)return;if(calTop===null){const n=new Date();calTop=(document.querySelector('.tgcol.td')?Math.max(0,n.getHours()-3):7)*TGH}g.scrollTop=calTop;g.onscroll=()=>{calTop=g.scrollTop}}
@@ -4733,9 +4738,9 @@ const setSearch=()=>{const w=hWords(setQ),has=t=>w.every(y=>t.includes(y)),inTit
    Sections are matched to a group by their heading (the Account section by its class); anything unknown goes to General. */
 let SETG=null;
 const SETGROUPS=[['look','Appearance','palette','🎨',['Appearance'],'Theme, colors, fonts, sidebar and page width'],['general','General','gear','⚙️',['General','Calendar and time'],'Name, language, weather, time format and calendar'],
- ['sections','Sections and Home','squares-four','▦',['Sections','Home cards'],'Turn sections on or off, icons and Home cards'],['content','Notes, journal and more','note','📝',['Notes','Journal','Reminders','Collections','Music'],'Notes, journal, reminders, collections and music'],
+ ['sections','Sections and Home','squares-four','▦',['Sections','Home cards'],'Turn sections on or off, icons and Home cards'],['content','Notes, collections and more','note','📝',['Notes','Journal','Reminders','Collections','Music'],'Notes, reminders, collections and music'],
  ['account','Account and data','user-circle','👤',['@acc','Prodify Cloud','Privacy','Users','Storage','Backups','Reset'],'Password, encryption, cloud sync, users, where your data lives and backups'],
- ['ai','AI','sparkle','✨',['AI'],'Use AI or not, AI questions and your API key'],['connections','Connections','link-simple','🔗',['Connections'],'Catalog keys, RetroAchievements and Steam'],['tools','Integrations and commands','plug','🔌',['Integrations','Commands'],'Reminders, calendar and custom commands'],['about','About','info','ℹ️',['About'],'Version, updates, the maker and how to support Prodify']];
+ ['ai','AI','sparkle','✨',['AI'],'Use AI or not, AI questions and your API key'],['connections','Connections','link-simple','🔗',['Connections'],'Catalog keys, RetroAchievements and Steam'],['tools','Integrations and commands','plug','🔌',['Integrations','Commands'],'Reminders, calendar and custom commands'],['exp','Experimental','flask','🧪',['Experimental'],'Journal, projects, habits and other sections still being worked on'],['about','About','info','ℹ️',['About'],'Version, updates, the maker and how to support Prodify']];
 function setSplit(){const t=document.createElement('template'),by={};t.innerHTML=V.settingsAll();
  [...t.content.children].forEach(el=>{const h=((el.querySelector('h2')||{}).textContent||'').trim(),key=el.classList&&el.classList.contains('accsec')?'@acc':h,g=(SETGROUPS.find(x=>x[4].includes(key))||SETGROUPS[1])[0];el._k=key;(by[g]=by[g]||[]).push(el)});
  SETGROUPS.forEach(([id,,,,ks])=>{if(by[id])by[id].sort((a,b)=>(ks.indexOf(a._k)+1||99)-(ks.indexOf(b._k)+1||99))});return by}
@@ -4777,6 +4782,10 @@ V.settingsPage=()=>{if(SETG&&!setQ.trim()){const g=SETGROUPS.find(x=>x[0]===SETG
  return `<h1>Settings</h1><p class="sub">Saved ${TAURI?'on this computer':'in this browser'}. Your notes and journal are not affected by these.</p>
 <div class="hsearch setsearch secsearch">${sym('magnifying-glass')}<input id="setq" value="${esc(setQ)}" placeholder="Search settings" aria-label="Search settings" autocomplete="off">${setQ?'<button class="x" data-act="setqClear" aria-label="Clear search">Clear</button>':''}</div>
 ${setQ.trim()?setSearch():setTiles(setSplit())}`};
+// Settings → Experimental: the only place that turns these sections on. One that's off but has things saved says so.
+const EXPD={journal:'Write free entries with your mood, answer a daily reflection question, and add photos.',projects:'Group tasks and notes into projects and follow their progress.',habits:'Track yes/no or number habits, daily or weekly, with streaks.',hobbies:'Keep the hobbies you do or want to try, how much each one matters, and a log of your sessions.',skills:'Track the skills you want to learn, from beginner to expert, with milestones and practice time.',insights:'See charts of your mood, writing, tasks and habits over time.',achievements:'Level up as you read, watch, finish tasks, keep habits and learn: 20 achievements with six tiers each.'};
+const expRow=id=>{const on=secOn(id),n=on?0:expN(id),l=TABS.find(t=>t[0]===id)[1];return `<div class="swrow exprow"><span class="expico" style="--tc:${vivid(secColor(id))}">${icoHTML(id)}</span><span><b>${l}</b><span class="meta">${EXPD[id]}</span>${n?`<span class="meta">${n} saved ${n===1?'item':'items'}. Turn it on to see ${n===1?'it':'them'}.</span>`:''}</span>${swBtn(on,`data-act="tgl" data-g="tab" data-id="${id}"`,l)}</div>`};
+const expSettings=()=>`<section><h2>Experimental</h2><p class="meta" style="margin:0 0 10px">Sections that are still being worked on. They’re off by default and may change. Turning one off hides it everywhere and keeps your files.</p>${EXPER.map(expRow).join('')}</section>`;
 V.settingsAll=()=>`<section><h2>Appearance</h2>${isEx()?`${L('Color')}${exSeedPick()}<p class="meta" style="margin:6px 0 0">Expressive builds every color from this one, in light and dark. Themes come back when you choose another design style.</p>${L('Palette')}${exPalPick()}`:L('Theme')+themeGrid()}
 ${L('Mode')}${seg('theme',[['system','System'],['light','Light'],['dark','Dark']],CFG.theme)}
 ${L('App icon')}${appIconPick()}<p class="meta" style="margin:6px 0 0">${/Android|iPhone|iPad/i.test(navigator.userAgent)?'The icon on your home screen stays Aurora; phones only allow the one that came with the app.':/Linux/.test(navigator.userAgent)?'Changes the window icon right away; the taskbar and app menu change after Prodify restarts.':'Changes the window and taskbar icon. The icon in your Start menu stays Aurora.'}</p>
@@ -4804,17 +4813,17 @@ ${L('Sort by')}${seg('notesSort',[['date','Date created'],['alpha','Alphabetical
 ${L('Open notes in')}${seg('noteOpen',[['edit','Edit mode'],['view','View mode']],CFG.noteOpen||'view')}<p class="meta" style="margin:6px 0 0">New notes always open in Edit mode. Press Ctrl+E to switch.</p>
 ${secOn('journal')?swRow('Show journal entries in Notes','jInNotes',CFG.jInNotes!==false)+'<p class="meta" style="margin:6px 0 0">Journal entries are listed with your notes and open in the same editor.</p>':''}
 ${L('New notes start typing in')}${seg('newNoteFocus',[['title','Title'],['body','Text']],CFG.newNoteFocus)}</section>
-<section ${secOn('journal')?'':'hidden'}><h2>Journal</h2>${L('Your name (shown in the greeting)')}<input id="sname" value="${esc(CFG.name)}" placeholder="Optional" style="max-width:300px">
-${secOn('journal')?swRow('Daily reflection question','prompts',CFG.prompts):''}
+<section ${secOn('journal')?'':'hidden'}><h2>Journal</h2>${secOn('journal')?swRow('Daily reflection question','prompts',CFG.prompts):''}
 </section>
-<section><h2>General</h2><div class="row" style="margin:0 0 6px"><button class="g" data-act="onbStart">${lineIco('M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4')}Run setup again</button><span class="meta">Choose again which features you use.</span></div>${wxSettings()}${L('Time format')}${seg('time',[['24','24-hour · 15:30'],['12','12-hour · 3:30 PM']],CFG.time==='12'?'12':'24')}<p class="meta" style="margin:6px 0 0">Used for every time in the app: clocks, events, reminders, alarms, journal entries and history.</p>${L('Language')}${seg('lang',[['en','English'],['es','Español']],CFG.lang==='es'?'es':'en')}${L('Open Prodify on')}${seg('start',visTabs().filter(t=>t[0]!=='settings').map(t=>[t[0],t[1]]),CFG.start)}
+<section><h2>General</h2><div class="row" style="margin:0 0 6px"><button class="g" data-act="onbStart">${lineIco('M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4')}Run setup again</button><span class="meta">Choose again which features you use.</span></div>${L('Your name (shown in the greeting)')}<input id="sname" value="${esc(CFG.name)}" placeholder="Optional" style="max-width:300px">${wxSettings()}${L('Time format')}${seg('time',[['24','24-hour · 15:30'],['12','12-hour · 3:30 PM']],CFG.time==='12'?'12':'24')}<p class="meta" style="margin:6px 0 0">Used for every time in the app: clocks, events, reminders, alarms, journal entries and history.</p>${L('Language')}${seg('lang',[['en','English'],['es','Español']],CFG.lang==='es'?'es':'en')}${L('Open Prodify on')}${seg('start',visTabs().filter(t=>t[0]!=='settings').map(t=>[t[0],t[1]]),CFG.start)}
 ${secOn('tasks')?swRow('Confirm before deleting a task','confirmTask',CFG.confirmTask):''}
 ${secOn('notes')?swRow('Confirm before deleting a note','confirmNote',CFG.confirmNote):''}
 ${secOn('projects')?swRow('Confirm before deleting a project','confirmProject',CFG.confirmProject):''}
 ${secOn('journal')?swRow('Confirm before deleting a question','confirmQuestion',CFG.confirmQuestion):''}</section>
-<section><h2>Sections</h2><p class="meta" style="margin:0 0 10px">Drag to reorder. Click the icon to change it. 1 col / 2 col / 3 col sets how wide its card is in the Cards layout. The eye hides a section from the sidebar only; it keeps working everywhere else. Turning a section off disables it everywhere: it leaves the sidebar, Home, search, commands, Calendar, reminders and the settings that belong to it, and other sections stop linking to it. Your files are kept and come back when you turn it on.</p>${tabList().map(t=>dndRow('tab',t[0],t[1],secOn(t[0]),t[0]==='settings')).join('')}</section>
-<section><h2>Home cards</h2><p class="meta" style="margin:0 0 10px">You can also drag cards directly on Home with the Customize button.</p>${secOn('tasks')&&userLists().length?`<div class="swrow" style="margin:0 0 12px"><span>Tasks card: new tasks go to <span class="meta">The list picked first when you add a task on Home.</span></span>${htListSel('htdef',htDefList())}</div>`:''}${secOn('collections')||secOn('tasks')?`<div class="row" style="margin:0 0 10px">${secOn('tasks')?'<button class="g" data-act="tcNew">+ Task list card</button>':''}${secOn('collections')?'<button class="g" data-act="ccNew">+ Collection card</button>':''}${secOn('music')?'<button class="g" data-act="mxNew">+ Music card</button>':''}</div>`:''}${homeList().map(id=>{const x=homeDefs().find(y=>y[0]===id);return dndRow('home',id,x[1],!(CFG.homeOff||[]).includes(id),false,x[2]&&!secOn(x[2])?'· its section is off':'')}).join('')}</section>
+<section><h2>Sections</h2><p class="meta" style="margin:0 0 10px">Drag to reorder. Click the icon to change it. 1 col / 2 col / 3 col sets how wide its card is in the Cards layout. The eye hides a section from the sidebar only; it keeps working everywhere else. Turning a section off disables it everywhere: it leaves the sidebar, Home, search, commands, Calendar, reminders and the settings that belong to it, and other sections stop linking to it. Your files are kept and come back when you turn it on.</p>${tabList().filter(t=>!isExp(t[0])||secOn(t[0])).map(t=>dndRow('tab',t[0],t[1],secOn(t[0]),t[0]==='settings',isExp(t[0])?'· experimental':'')).join('')}<p class="meta" style="margin:10px 0 0">More sections are in Settings → Experimental.</p></section>
+<section><h2>Home cards</h2><p class="meta" style="margin:0 0 10px">You can also drag cards directly on Home with the Customize button.</p>${secOn('tasks')&&userLists().length?`<div class="swrow" style="margin:0 0 12px"><span>Tasks card: new tasks go to <span class="meta">The list picked first when you add a task on Home.</span></span>${htListSel('htdef',htDefList())}</div>`:''}${secOn('collections')||secOn('tasks')?`<div class="row" style="margin:0 0 10px">${secOn('tasks')?'<button class="g" data-act="tcNew">+ Task list card</button>':''}${secOn('collections')?'<button class="g" data-act="ccNew">+ Collection card</button>':''}${secOn('music')?'<button class="g" data-act="mxNew">+ Music card</button>':''}</div>`:''}${homeList().filter(expCard).map(id=>{const x=homeDefs().find(y=>y[0]===id);return dndRow('home',id,x[1],!(CFG.homeOff||[]).includes(id),false,x[2]&&!secOn(x[2])?'· its section is off':'')}).join('')}</section>
 ${accSettings()}${usersSettings()}${backupSettings()}
+${expSettings()}
 <section><h2>Integrations</h2>
 ${secOn('tasks')?swRow('In-app reminder banner','intRem',CFG.intRem):''}
 ${secOn('tasks')?swRow('Desktop notifications for reminders','intNotif',CFG.intNotif):''}
@@ -4830,7 +4839,7 @@ ${secOn('calendar')&&secOn('projects')?swRow('Calendar shows projects','calProje
 ${aiSection()}
 <section><h2>Commands</h2>${cmdSettings()}</section>
 ${storageSection()}
-<section class="aboutsec"><h2>About</h2><div class="aboutapp"><span class="aboutlogo" aria-hidden="true">${appIconSVG(CFG.appIcon||'aurora','about')}</span><div><b>Prodify</b><span class="meta" data-notr>${APPVER?'Version '+esc(APPVER):''}</span><span class="meta">Notes, journal, tasks and habits in plain Markdown.</span></div></div>
+<section class="aboutsec"><h2>About</h2><div class="aboutapp"><span class="aboutlogo" aria-hidden="true">${appIconSVG(CFG.appIcon||'aurora','about')}</span><div><b>Prodify</b><span class="meta" data-notr>${APPVER?'Version '+esc(APPVER):''}</span><span class="meta">Notes, tasks, collections and more in plain Markdown.</span></div></div>
 ${updBox()}<div class="aboutlinks">${ABOUTL.map(([l,d,u,ic,em])=>`<a class="aboutl" href="${u}" data-act="olink" data-v="${u}"><span class="aboutico">${uiIco(ic,em)}</span><span><b>${l}</b><span class="meta">${d}</span></span>${sym('arrow-square-out')}</a>`).join('')}</div>${helpLinks()}</section>
 <section><h2>Reset</h2><div class="row" style="margin:0"><button class="g" data-act="resetCfg">Reset settings</button><button class="g" data-act="wipe">${armed==='wipe'?'Click again to erase your data':'Erase all notes, journal and tasks'}</button><button class="g gdanger" data-act="wipeAll">Delete everything…</button></div><p class="meta">${TAURI?'This deletes the Markdown files in your Prodify folder. ':''}Export a .zip from Files first if you want a backup.</p></section>`;
 /* ---------- Collections: books, movies, series, anime and games ----------
@@ -5404,7 +5413,7 @@ ${last?`<p class="meta" style="margin:0 0 8px">Last: ${fmt(last.d)}${last.routin
 ${gh?'':hlHabitTip('gym')}<div class="row" style="margin:0"><button class="b" data-act="hl:start">${FS[wkKey(t)]?'Open today’s workout':'Log a workout'}</button><button class="g" data-act="hl:view" data-val="gym">Open Gym</button></div>`;
  return `<div class="hgrid"><section class="hlhabits" ${secOn('habits')?'':'hidden'}><div class="head" style="margin:0 0 6px"><h2 style="margin:0">Habits</h2><button class="x" data-act="nav" data-v="habits">All habits</button></div>
 ${good.length||bad.length?`${good.length?`<p class="meta hlsub">Healthy</p>${good.map(row).join('')}`:''}${bad.length?`<p class="meta hlsub">Not healthy</p>${bad.map(row).join('')}`:''}`:'<p class="empty">No health habits yet. In Habits, mark a habit as Healthy or Not healthy.</p>'}</section>
-<section><h2>Mood · last 14 days</h2>${mood}</section><section><h2>Gym</h2>${gym}</section>
+<section ${secOn('journal')?'':'hidden'}><h2>Mood · last 14 days</h2>${mood}</section><section><h2>Gym</h2>${gym}</section>
 <section><h2>Meditation</h2><div class="row" style="margin:0 0 6px;align-items:baseline"><b style="font-size:28px">${medFmt(medTotal(t))}</b><span class="meta">today · ${medStreak()}-day streak · ${medFmt(medDays().filter(d=>d>=ws).reduce((a,d)=>a+medTotal(d),0))} this week</span></div>
 <div class="row" style="margin:0"><button class="b" data-act="hl:view" data-val="meditation">${MT.run?'Back to the timer':'Meditate'}</button></div></section></div>`}
 function wkEditor(){const w=wkDraft();if(!w)return '';const rs=routines();
@@ -5757,7 +5766,7 @@ function nhGo(d){flushNote();NH.l=NH.l.filter(k=>FS[k]);NH.i=NH.l.indexOf(edN);c
 const nhBtns=()=>{const l=NH.l.filter(k=>FS[k]),i=l.indexOf(edN);if(l.length<2||i<0)return '';const b=i>0,f=i<l.length-1;
  return `<span class="nhnav"><button class="cx rbtn" data-act="nhGo" data-val="-1" ${b?'':'disabled'} aria-label="Previous note" title="${b?'Back to '+esc(noteTitle(l[i-1])):'Back'} (Alt+←)">${lineIco('M15 5l-7 7 7 7')}</button><button class="cx rbtn" data-act="nhGo" data-val="1" ${f?'':'disabled'} aria-label="Next note" title="${f?'Forward to '+esc(noteTitle(l[i+1])):'Forward'} (Alt+→)">${lineIco('M9 5l7 7-7 7')}</button></span>`};
 document.addEventListener('keydown',e=>{if(e.altKey&&!e.ctrlKey&&!e.metaKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&view==='notes'&&edN&&!(e.target.closest&&e.target.closest('input,textarea,[contenteditable="true"]'))){e.preventDefault();nhGo(e.key==='ArrowLeft'?-1:1)}});
-function render(){nhTrack();if(view!=='notes')nNew=false;if(['today','habits','insights'].includes(view))try{hLinkSync()}catch(e){}
+function render(){expMigrate();nhTrack();if(view!=='notes')nNew=false;if(['today','habits','insights'].includes(view))try{hLinkSync()}catch(e){}
 setTimeout(()=>{try{sndPaint()}catch(e){}try{nBell()}catch(e){}});
 if(!visTabs().some(t=>t[0]===view))view=visTabs()[0][0];if(view!=='settings'){setQ='';SETIX=null}if(!inBack)backArm();renderNav();renderMTabs();
  // Re-drawing the same page keeps the scroll position (swapping the page's content would otherwise jump to the top);
@@ -6639,7 +6648,7 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
   if(a==='nicon'){view='settings';SETG='sections';setQ='';icoPick=id;render();const r=document.querySelector(`.drow [data-act="icoPick"][data-id="${id}"]`);if(r)r.scrollIntoView({block:'center'});return}
   if(a==='nunhid'){navHidSet(c.dataset.v,false)}
   if(a==='nhid'){navHidSet(id,true);toast(`${(tabList().find(t=>t[0]===id)||[0,'Section'])[1]} hidden from the sidebar. Right-click the sidebar to show it again`)}
-  if(a==='nhide'&&id!=='settings'){CFG.tabOff=[...(CFG.tabOff||[]).filter(x=>x!==id),id];saveCfg();toast('Section turned off everywhere. Turn it back on in Settings → Sections')}
+  if(a==='nhide'&&id!=='settings'){CFG.tabOff=[...(CFG.tabOff||[]).filter(x=>x!==id),id];saveCfg();toast(isExp(id)?'Section turned off everywhere. Turn it back on in Settings → Experimental':'Section turned off everywhere. Turn it back on in Settings → Sections')}
   render();return}
  if(k&&k.startsWith('col:')){const ck=k.slice(4),a=c.dataset.ctx;if(!FS[ck]){closeCtx();return}const it=colRead(ck),fresh=()=>{if(CD&&CD.k===ck)CD=null};
   if(a==='cfav'){it.fav=!it.fav;colPut(it);fresh();closeCtx();save();render();toast(it.fav?'Added to favorites':'Removed from favorites');return}
@@ -7216,7 +7225,7 @@ if(ACCREADY&&!LOCKED)extRefresh().catch(()=>{});
 cloudSoon(2500);// first round shortly after opening (skipped while locked)
 
 /* ---------- RetroAchievements (Games collection) ----------
-   With a RetroAchievements username and Web API key (Settings → Notes, journal and more → Collections), Prodify imports
+   With a RetroAchievements username and Web API key (Settings → Notes, collections and more → Collections), Prodify imports
    the games you've played into Games and keeps them up to date: achievements earned (and in hardcore), the total, the
    award (beaten, completed, mastered) and the last activity. A game's status only ever moves forward (Want → In
    progress → Done), so nothing you set by hand is undone, and Dropped is left alone. A game's page lists its
@@ -7290,7 +7299,7 @@ ${raMsg?`<p class="meta ${/^Connected/.test(raMsg)?'':'mirerr'}" style="margin:6
 const raAuto=()=>{if(cloudWait()){setTimeout(raAuto,4000);return}if(raOn()&&!raBusy&&Date.now()-(CFG.raLast||0)>30*60000)raSync(true)};
 
 /* ---------- Steam (Games collection) ----------
-   With a Steam profile and the person's own Steam Web API key (Settings → Notes, journal and more → Collections),
+   With a Steam profile and the person's own Steam Web API key (Settings → Notes, collections and more → Collections),
    Prodify imports the games you've played into Games: playtime, last played, cover and achievements earned. Steam
    needs "Game details" set to Public in its privacy settings. Achievements take one call per game, so each sync
    counts them for recently played games plus up to 30 more (most played first) until all are known. Statuses only
