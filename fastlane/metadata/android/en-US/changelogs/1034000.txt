@@ -1,0 +1,3 @@
+- Journal, Projects, Habits, Hobbies, Skills, Insights and Achievements are now experimental: off by default, and turned on in Settings → Experimental.
+- If you already use one of them, it stays on. Your files are never touched.
+- Setup is shorter: it only asks about the main sections.

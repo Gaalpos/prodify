@@ -3004,7 +3004,7 @@ let ONB=null;
 // The account step shows when setup starts without an account or a cloud sign-in (and stays while it's in use).
 const onbSteps=()=>{if(ONB&&ONB.accStep===undefined)ONB.accStep=!ACCT&&!cloudOn();return ['welcome',...(ONB&&ONB.accStep?['account']:[]),...ONBF.map(f=>f[0]),'look','connect','done']};
 // Shows setup on first launch. Off while developing; set to true before building a release.
-const ONB_AUTO=false;
+const ONB_AUTO=true;
 // The hosted web app (a browser on any address but this computer) always offers setup on the first visit.
 const WEBAPP=!TAURI&&!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 function onbShow(){let o=$('onb');if(!ONB){if(o)o.remove();document.body.classList.remove('onboarding');return}
