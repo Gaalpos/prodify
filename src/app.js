@@ -90,9 +90,10 @@ const save=()=>{if(LOCKED||!ACCREADY)return;
 const HERE=TAURI?'in your Prodify folder':'in this browser';
 /* Experimental sections: off until someone turns them on in Settings → Experimental, and left out of setup. */
 const EXPER=['journal','projects','habits','hobbies','skills','insights','achievements'],isExp=id=>EXPER.includes(id);
-const DEF={syncSettings:true,homeShared:false,swipeNav:true,hqNote:true,wxShow:true,appIcon:'aurora',aiUse:true,searchLow:true,homeFixed:false,pageWidth:'wide',zoom:100,calView:'month',theme:'system',palette:'classic',accent:'teal',font:'jetbrains',size:16,week:1,time:'24',name:'',prompts:true,focus:[],confirmTask:true,confirmNote:true,confirmProject:true,confirmQuestion:true,navLayout:'cards',cmdKeys:{},propTypes:{created:'date'},defaultTpl:'',notesView:'panel',notesSort:'date',newNoteFocus:'title',noteOpen:'view',jInNotes:true,catView:'covers',catSort:'alpha',navCounts:true,lang:'en',scrollbars:false,navAuto:false,cardColors:'soft',homeCols:3,healthCols:2,shineColor:'status',iconStyle:'symbols',shine:true,icons:{},syms:{},tabOrder:[],tabOff:[...EXPER],navWide:[],homeOrder:[],homeOff:[],intAi:true,intRem:true,intNotif:true,calTasks:true,calJournal:true,calNotes:true,calHabits:true,calProjects:true,start:'today'};
+const DEF={syncSettings:true,homeShared:false,swipeNav:true,hqNote:true,wxShow:true,appIcon:'aurora',aiUse:true,searchLow:true,homeFixed:false,pageWidth:'wide',zoom:100,calView:'month',theme:'system',palette:'classic',accent:'teal',font:'jetbrains',size:16,week:1,time:'24',name:'',prompts:true,focus:[],confirmTask:true,confirmNote:true,confirmProject:true,confirmQuestion:true,navLayout:'cards',cmdKeys:{},propTypes:{created:'date'},defaultTpl:'',notesView:'panel',notesSort:'date',newNoteFocus:'title',noteOpen:'view',jInNotes:true,catView:'covers',catSort:'alpha',navCounts:true,lang:'en',scrollbars:false,navAuto:false,cardColors:'soft',homeCols:3,healthCols:2,shineColor:'status',iconStyle:'symbols',shine:true,icons:{},syms:{},tabOrder:[],tabOff:[...EXPER],expSet:[],expDef:1,navWide:[],homeOrder:[],homeOff:[],intAi:true,intRem:true,intNotif:true,calTasks:true,calJournal:true,calNotes:true,calHabits:true,calProjects:true,start:'today'};
 let CFG={...DEF};
-try{Object.assign(CFG,JSON.parse(store.get('daybook.settings.v1'+USUF)||'{"expDef":1}'))}catch(e){}
+// Settings saved before 1.34 have no expDef: expAuto() settles their sections once the files are open.
+try{const o=JSON.parse(store.get('daybook.settings.v1'+USUF)||'null');if(o)Object.assign(CFG,o,{expDef:o.expDef})}catch(e){}
 // Category covers became the default view; switch an old Tiles default over once.
 // JetBrains Mono became the default font; switch an old Default choice over once.
 if(!CFG.fontJB){if(CFG.font==='default')CFG.font='jetbrains';CFG.fontJB=1}
@@ -137,7 +138,7 @@ function cfgSoon(){clearTimeout(cfgTimer);cfgTimer=setTimeout(()=>{cfgTimer=null
 // Settings from another device of this kind: take them, keeping this device's own ones.
 function cfgApply(t){let o;try{o=JSON.parse(t)}catch(e){return false}if(!o||typeof o!=='object')return false;
  const keep={};for(const k of Object.keys(CFG))if(CFG_LOCAL.includes(k)||ACC_KEYS.includes(k)||(CFG.homeShared&&isHomeK(k)))keep[k]=CFG[k];for(const k of Object.keys(o))if(ACC_KEYS.includes(k)||(CFG.homeShared&&isHomeK(k)))delete o[k];
- CFG={...DEF,...o,...keep};store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));try{apply()}catch(e){}return true}
+ CFG={...DEF,...o,...keep,expDef:o.expDef};store.set('daybook.settings.v1'+USUF,JSON.stringify(CFG));try{apply()}catch(e){}return true}
 /* Note folders (Settings → Storage, desktop app): outside folders whose Markdown files show up in Notes, editable and
    saved back to the same files. CFG.noteDirs = [{id, path, name}] (this device only). A file appears as
    notes/~<id>/<path inside the folder>; it's never encrypted, synced to Prodify Cloud or put in backups, and erasing
@@ -980,10 +981,15 @@ ${edit?'<p class="meta" style="margin:0 0 10px">Pick 3 sections to keep next to 
 const secOn=id=>!(CFG.tabOff||[]).includes(id);
 /* How many things an experimental section has saved (Insights and Achievements keep nothing of their own). */
 const expN=id=>{const n=d=>Object.keys(FS).filter(k=>k.startsWith(d)).length;return id==='journal'?dayKeys().length+entKeys().length+moodsRead().length:['projects','habits','hobbies','skills'].includes(id)?n(id+'/'):0};
-/* Settings from before these sections were experimental (CFG.expDef missing): once your files are open, the ones with
-   nothing saved turn off and the ones in use stay on. Runs from render(), after any cloud round has finished. */
-function expMigrate(){if(CFG.expDef||!ACCREADY||LOCKED||WHO||cloudBusy)return;CFG.expDef=1;
- CFG.tabOff=[...new Set([...(CFG.tabOff||[]),...EXPER.filter(id=>!expN(id))])];if(!secOn(CFG.start))CFG.start='today';saveCfg()}
+/* An experimental section turns on by itself once it has something saved (files from another device, a copied folder, a
+   restored backup), unless the person has turned it on or off (CFG.expSet lists those). Settings from before these
+   sections were experimental (CFG.expDef missing) are settled first: what was off stays off, and the ones with nothing
+   saved turn off. Runs from render() and, during a cloud round, as soon as the files are in. */
+function expAuto(){let off=CFG.tabOff||[],ch=false;
+ if(!CFG.expDef){CFG.expDef=1;CFG.expSet=[...new Set([...(CFG.expSet||[]),...off.filter(isExp)])];off=[...new Set([...off,...EXPER.filter(id=>!expN(id))])];ch=true}
+ const on=off.filter(id=>isExp(id)&&!(CFG.expSet||[]).includes(id)&&expN(id));if(on.length){off=off.filter(id=>!on.includes(id));ch=true}
+ if(!ch)return false;CFG.tabOff=off;if(!secOn(CFG.start))CFG.start='today';saveCfg();return true}
+const expMark=id=>{if(isExp(id))CFG.expSet=[...new Set([...(CFG.expSet||[]),id])]};
 const cOn=(sec,k)=>secOn(sec)&&CFG[k]!==false;
 const tabList=()=>{const all=TABS.map(t=>t[0]),o=(CFG.tabOrder||[]).filter(i=>all.includes(i)),ex=all.filter(i=>!o.includes(i)),si=o.indexOf('settings'),ids=si>=0?[...o.slice(0,si),...ex,...o.slice(si)]:[...o,...ex];return ids.map(id=>TABS.find(t=>t[0]===id))};
 const visTabs=()=>tabList().filter(t=>t[0]==='settings'||secOn(t[0]));
@@ -1557,7 +1563,7 @@ function homeResults(){if(hq.startsWith('/'))return cmdHelp();const G=[hqSaveRow
  if(qs2.length)G.push(sgroup('Questions',qs2.length,qs2.slice(0,lim).map(x=>sres(`data-act="qGo"`,x.q,x.a.length?hl(hSnip(x.a.map(y=>y.t).join('\n'))):'Not answered yet')).join(''),more(qs2.length,'data-act="qGo"')));
  const cs=on('notes')?[...propIndex('categories').values()].filter(c=>hMatch(c.name)):[],tg=on('notes')?[...propIndex('tags').values()].filter(t=>hMatch(t.name)):[];
  if(cs.length||tg.length)G.push(sgroup('Categories and tags',cs.length+tg.length,`<div class="nchips">${cs.map(c=>`<button class="clink" data-act="openCat" data-v="${esc(c.name)}">${hl(c.name)}</button>`).join('')}${tg.map(t=>`<button class="chip tagc clink" data-act="tagGo" data-v="${esc(t.name)}">${hl(t.name)}</button>`).join('')}</div>`));
- const tp=on('notes')?keys('templates/').filter(k=>hMatch(tplName(k))):[];
+ const tp=on('notes')?tplKeys().filter(k=>hMatch(tplName(k))):[];
  if(tp.length)G.push(sgroup('Templates',tp.length,tp.map(k=>sres(`data-act="tplGo" data-k="${esc(k)}"`,tplName(k),'Template')).join('')));
  const ci=!on('collections')?[]:colKeys().map(colRead).filter(it=>hMatch(it.title,it.creator,it.year,it.genres.join(' ')+' '+it.platform+' '+it.store+(it.raId?' retroachievements':'')+(it.smId?' steam':'')+(raRank(it.raAward)>=4?' mastered':'')+(it.smTotal>0&&it.smGot===it.smTotal?' perfect':'')));
  if(ci.length)G.push(sgroup('Collections',ci.length,ci.slice(0,lim).map(it=>sres(`data-act="col:open" data-k="${esc(it.k)}"`,it.title,esc([ctype(it.type).one,colMeta(it),statLabel(it.type,it.status)].filter(Boolean).join(' · ')))).join(''),more(ci.length,'data-act="nav" data-v="collections"')));
@@ -1632,7 +1638,7 @@ const CMDS=[
  {id:'d',words:['d','done'],label:'Check off a task',usage:'Part of a task’s name',plan:a=>{if(!a)return{say:'Opens your tasks',go:()=>{openView('tasks',()=>{curList='all'});return true}};
   const ms=tasks().filter(t=>!t.done&&wordsMatch(t.title,a)).sort((x,y)=>(x.due||'9')<(y.due||'9')?-1:1);if(!ms.length)return{say:`No open task matches “${esc(a)}”`};
   return{say:`Checks off “${esc(ms[0].title)}”${ms.length>1?` (${ms.length-1} more match${ms.length>2?'es':''})`:''}`,go:()=>{const ts=tasks(),t=ts[ms[0].i];t.done=true;t.doneOn=TD();putTasks(ts);return done_('Done · '+t.title)}}}},
- {id:'tpl',words:['tpl','template'],label:'Note from a template',usage:'Template [Title]',plan:a=>{const ks=keys('templates/');if(!a)return{say:'Opens your templates',go:()=>{openView('notes',()=>{nmode='templates';edN=null;ND=null});return true}};
+ {id:'tpl',words:['tpl','template'],label:'Note from a template',usage:'Template [Title]',plan:a=>{const ks=tplKeys();if(!a)return{say:'Opens your templates',go:()=>{openView('notes',()=>{nmode='templates';edN=null;ND=null});return true}};
   const {item:k,rest,word}=nameThen(ks,tplName,a);if(!k)return{say:`No template called “${esc(word||a)}”`};
   return{say:`New ${esc(tplName(k))} note${rest?` “${esc(rest)}”`:''}`,go:()=>{view='notes';nmode='notes';edN=null;ND=null;tplSel=k;addProp=false;if(rest){draft();ND.title=rest;commitHist();persistNote()}save();render();window.scrollTo(0,0);rest?focusId('nb'):focusNew();return true}}}},
  // Sections, Notes views, task lists and projects.
@@ -1653,7 +1659,7 @@ const CMDS=[
   return{say:`Archives “${esc(noteTitle(ms[0]))}”${ms.length>1?` (${ms.length-1} more match)`:''}`,go:()=>{const t=noteTitle(ms[0]);archiveNote(ms[0]);return done_('Archived · '+t)}}}}];
 const cmdWords=c=>{const w=(CFG.cmdKeys||{})[c.id];return Array.isArray(w)&&w.length?w:c.words};
 const cmdUsage=c=>`/${cmdWords(c)[0]} ${c.usage}`;
-const cmdTry=()=>CMDS.slice(0,4).map(c=>'/'+cmdWords(c)[0]).join(', ');
+const cmdTry=()=>CMDS.filter(cmdOn).slice(0,4).map(c=>'/'+cmdWords(c)[0]).join(', ');
 // The section each command belongs to; a command is off when its section is off.
 const CMDSEC={m:'journal',n:'notes',t:'tasks',e:'calendar',p:'projects',j:'journal',h:'habits',r:'tasks',l:'tasks',q:'journal',d:'tasks',tpl:'notes',tag:'notes',cat:'notes',archive:'notes'};
 const cmdOn=c=>!CMDSEC[c.id]||secOn(CMDSEC[c.id]);
@@ -2515,6 +2521,8 @@ function archiveNote(k){const base=k.replace(/^[^/]+\//,'').slice(0,-3),dir=isAr
  FS[nk]=FS[k];delete FS[k];projects().forEach(p=>{const i=p.notes.indexOf(k);if(i>=0){p.notes[i]=nk;putP(p)}});
  if(edN===k)edN=null;return nk}
 const isTplKey=k=>k.startsWith('templates/');
+// Templates to pick from: the journal's own is left out while Journal is off (unless new notes start with it).
+const tplKeys=()=>keys('templates/').filter(k=>k!==JTPL||secOn('journal')||CFG.defaultTpl===JTPL).sort();
 const tplName=k=>k.slice(10,-3);
 // Notes without a first line show their creation time, like Obsidian's default note names ("2026-10-20 00.52").
 const noteTitle=k=>{if(isExtK(k)){const l=FS[k]&&noteLines(k)[0];return l&&/^#\s/.test(l)?l.replace(/^#+\s*/,''):k.split('/').pop().slice(0,-3)}/* a note folder's file: its heading, else its file name */
@@ -2564,7 +2572,7 @@ function propIndexOf(ks,p){const m=new Map();for(const k of ks)for(const c of re
 function propIndex(p){const m=new Map();for(const k of keys('notes/'))for(const c of readNote(FS[k]).fm[p]||[]){const id=c.toLowerCase();if(!m.has(id))m.set(id,{name:c,keys:[]});m.get(id).keys.push(k)}return m}
 // Notes views, shown as small tiles in the same style as the section cards: [id, label, symbol, emoji, color, count].
 const nmodes=()=>[['notes','Notes','note','📝','#d4a43a',keys('notes/').length],['categories','Categories','squares-four','🗂️','#6f7fb0',allCats().size],
- ['tags','Tags','tag','🏷️','#5fa57f',propIndex('tags').size],['templates','Templates','copy','📋','#9a7fd0',keys('templates/').length],['archive','Archived','archive','📦','#7a8794',keys('archive/').length],['trash','Trash','trash','🗑️','#a07870',trashKeys('notes').length]];
+ ['tags','Tags','tag','🏷️','#5fa57f',propIndex('tags').size],['templates','Templates','copy','📋','#9a7fd0',tplKeys().length],['archive','Archived','archive','📦','#7a8794',keys('archive/').length],['trash','Trash','trash','🗑️','#a07870',trashKeys('notes').length]];
 // Tile bar used by Notes, Journal and Collections. items: [id, label, symbol, emoji, color, count]; act is the click action;
 // with dnd, tiles other than "all" can be dragged to reorder (drag group dnd).
 const tileBar=(act,cur,items,dnd)=>`<div class="ntabs" role="tablist">${items.map(([v,t,ic,em,c,n])=>`<button class="ntab ${cur===v?'on':''}" role="tab" aria-selected="${cur===v}" data-act="${act}" data-val="${v}" style="--tc:${vivid(c)}"${dnd&&v!=='all'?` data-dnd="${dnd}" data-id="${v}" title="Drag to reorder"`:''}><span class="nti">${symbols()?sym(ic):em}</span><span class="ntl">${t}</span>${n===''||n==null?'':`<span class="ntc">${n}</span>`}</button>`).join('')}</div>`;
@@ -3208,7 +3216,7 @@ const noteViewer=n=>{const props=Object.entries(n.fm).filter(([k])=>k!=='pinned'
  return `<section class="neditor nview"><div class="head" style="margin:0 0 10px;gap:12px;align-items:flex-start"><h1 class="ntitle">${esc(n.title)||'<span style="color:var(--mut)">Untitled</span>'}</h1><span class="ntools">${nhBtns()}${edN&&!isJE(edN)?`<button class="cx rbtn ${histOpen?'on':''}" data-act="histT" aria-label="Version history" title="Version history">${lineIco('M12 7v5l3 2M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4')}</button>`:''}${ai.menu}${modeSeg()}<button class="cx nclosem" data-act="nClose" aria-label="Done" title="Done">${lineIco('M5 12.5l4.5 4.5L19 7.5')}</button></span></div>
 ${dailyNav(n)}${props?`<div class="props"><div class="propcard">${props}</div></div>`:''}${histPanel(edN)}${ai.panel}<div class="md mdview" title="Double-click to edit">${n.body.trim()?md(n.body):'<p class="empty">This note is empty. Switch to Edit to write.</p>'}</div>${wlBack(edN)}
 ${edN&&CFG.notesView==='panel'?`<div class="row"><span style="flex:1"></span><button class="x" data-act="pin" data-k="${esc(edN)}">${isPinned(edN)?'Unpin':'Pin'}</button><button class="x" data-act="delF" data-k="${esc(edN)}">${armed===edN?'Click again to delete':'Delete'}</button></div>`:''}</section>`};
-const noteEditor=()=>{const n=draft(),isT=!!edN&&isTplKey(edN),tpls=keys('templates/').sort(),panel=CFG.notesView==='panel'&&!isT;
+const noteEditor=()=>{const n=draft(),isT=!!edN&&isTplKey(edN),tpls=tplKeys(),panel=CFG.notesView==='panel'&&!isT;
  if(nViewK!==edN){nViewK=edN;nView=!!edN&&!isT&&CFG.noteOpen==='view'}
  if(nView&&edN)return noteViewer(n);
  return `<section class="neditor">${isT?`<p class="meta" style="margin:0 0 2px">Template: ${esc(tplName(edN))}</p>`:''}<div class="head" style="margin:0 0 10px;gap:12px;align-items:flex-start"><input id="ntitle" class="ntitle" value="${esc(n.title)}" placeholder="${isT?'Title new notes start with (optional)':'Untitled'}" aria-label="${isT?'Template title':'Note title'}"><span class="ntools">${nhBtns()}${edN&&!isT?modeSeg():''}<span id="nstat" class="meta" aria-live="polite">${n.k?'Saved':''}</span><button class="cx nclosem" data-act="nClose" aria-label="Done" title="Done">${lineIco('M5 12.5l4.5 4.5L19 7.5')}</button></span>${!edN&&tpls.length?`<label class="meta" style="display:flex;gap:8px;align-items:center">Template <select id="ntpl"><option value="">Blank</option>${tpls.map(k=>`<option value="${esc(k)}" ${n.tpl===k?'selected':''}>${esc(tplName(k))}</option>`).join('')}</select></label>`:''}</div>
@@ -3271,7 +3279,7 @@ const tagView=()=>{const ts=[...propIndex('tags').values()].sort((a,b)=>alpha(a.
  return `<section><div class="nchips" style="margin:0">${ts.map(t=>`<button class="chip tagc clink" data-act="tagGo" data-v="${esc(t.name)}">${esc(t.name)} <span class="meta">${t.keys.length}</span></button>`).join('')||'<p class="empty">No tags yet. Add some in a note’s Tags property.</p>'}</div></section>`};
 const tplSummary=k=>{const f=readNote(FS[k]).fm,parts=[];if((f.tags||[]).length)parts.push('tags: '+f.tags.join(', '));if((f.categories||[]).length)parts.push('categories: '+f.categories.join(', '));
  const n=Object.keys(f).length;parts.push(n+' propert'+(n===1?'y':'ies'));return esc(parts.join(' · '))};
-const tplView=()=>{const ts=keys('templates/').sort();
+const tplView=()=>{const ts=tplKeys();
  return `<section><h2>Templates</h2><p class="meta" style="margin:0 0 10px">A template is a note whose properties and text are copied into new notes. {{date}} and {{time}} are filled in when you use it. Templates are saved in the templates folder.</p>
 ${ts.map(k=>`<div class="item"><div class="t"><b>${esc(tplName(k))}</b><span class="meta">${tplSummary(k)}${CFG.defaultTpl===k?' · default for new notes':''}</span></div>${CFG.defaultTpl===k?'':`<button class="x" data-act="tplDef" data-k="${esc(k)}">Make default</button>`}<button class="x" data-act="tplUse" data-k="${esc(k)}">New note</button><button class="x" data-act="editN" data-k="${esc(k)}">Edit</button><button class="x" data-act="delF" data-k="${esc(k)}">${armed===k?'Click again to delete':'Delete'}</button></div>`).join('')||'<p class="empty">No templates yet.</p>'}
 <div class="row"><input id="tplNew" placeholder="New template name"><button class="b" data-act="tplAdd">Create template</button>${ts.length?'':'<button class="g" data-act="tplStarter">Add starter template</button>'}</div></section>
@@ -5766,7 +5774,7 @@ function nhGo(d){flushNote();NH.l=NH.l.filter(k=>FS[k]);NH.i=NH.l.indexOf(edN);c
 const nhBtns=()=>{const l=NH.l.filter(k=>FS[k]),i=l.indexOf(edN);if(l.length<2||i<0)return '';const b=i>0,f=i<l.length-1;
  return `<span class="nhnav"><button class="cx rbtn" data-act="nhGo" data-val="-1" ${b?'':'disabled'} aria-label="Previous note" title="${b?'Back to '+esc(noteTitle(l[i-1])):'Back'} (Alt+←)">${lineIco('M15 5l-7 7 7 7')}</button><button class="cx rbtn" data-act="nhGo" data-val="1" ${f?'':'disabled'} aria-label="Next note" title="${f?'Forward to '+esc(noteTitle(l[i+1])):'Forward'} (Alt+→)">${lineIco('M9 5l7 7-7 7')}</button></span>`};
 document.addEventListener('keydown',e=>{if(e.altKey&&!e.ctrlKey&&!e.metaKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&view==='notes'&&edN&&!(e.target.closest&&e.target.closest('input,textarea,[contenteditable="true"]'))){e.preventDefault();nhGo(e.key==='ArrowLeft'?-1:1)}});
-function render(){expMigrate();nhTrack();if(view!=='notes')nNew=false;if(['today','habits','insights'].includes(view))try{hLinkSync()}catch(e){}
+function render(){if(ACCREADY&&!LOCKED&&!WHO&&!cloudBusy)expAuto();nhTrack();if(view!=='notes')nNew=false;if(['today','habits','insights'].includes(view))try{hLinkSync()}catch(e){}
 setTimeout(()=>{try{sndPaint()}catch(e){}try{nBell()}catch(e){}});
 if(!visTabs().some(t=>t[0]===view))view=visTabs()[0][0];if(view!=='settings'){setQ='';SETIX=null}if(!inBack)backArm();renderNav();renderMTabs();
  // Re-drawing the same page keeps the scroll position (swapping the page's content would otherwise jump to the top);
@@ -6277,7 +6285,7 @@ else if(a==='hpGo'){hpGo(+b.dataset.hp);return}
 else if(a==='hpAdd'){hpAdd();return}
 else if(a==='hbZoom'){hbZoomStep(+b.dataset.val);return}
 else if(a==='navHidT'){navHidSet(b.dataset.id,!navHid(b.dataset.id))}
-else if(a==='tgl'){const g2=b.dataset.g,id=b.dataset.id,key=g2==='tab'?'tabOff':homeOffKey(),cur=g2==='tab'?(CFG.tabOff||[]):homeOff();if(g2==='tab'&&id==='settings')return;CFG[key]=cur.includes(id)?cur.filter(x=>x!==id):[...cur,id];saveCfg()}
+else if(a==='tgl'){const g2=b.dataset.g,id=b.dataset.id,key=g2==='tab'?'tabOff':homeOffKey(),cur=g2==='tab'?(CFG.tabOff||[]):homeOff();if(g2==='tab'&&id==='settings')return;CFG[key]=cur.includes(id)?cur.filter(x=>x!==id):[...cur,id];if(g2==='tab')expMark(id);saveCfg()}
 else if(a==='mv'){const g2=b.dataset.g,id=b.dataset.id,o=orderOf(g2),i0=o.indexOf(id),i1=i0+(+b.dataset.dir);if(i0<0||i1<0||i1>=o.length)return;[o[i0],o[i1]]=[o[i1],o[i0]];setOrder(g2,o)}
 else if(a==='expN'){expd.has(k)?expd.delete(k):expd.add(k)}
 else if(a==='editT')edT=i;
@@ -6648,7 +6656,7 @@ document.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest
   if(a==='nicon'){view='settings';SETG='sections';setQ='';icoPick=id;render();const r=document.querySelector(`.drow [data-act="icoPick"][data-id="${id}"]`);if(r)r.scrollIntoView({block:'center'});return}
   if(a==='nunhid'){navHidSet(c.dataset.v,false)}
   if(a==='nhid'){navHidSet(id,true);toast(`${(tabList().find(t=>t[0]===id)||[0,'Section'])[1]} hidden from the sidebar. Right-click the sidebar to show it again`)}
-  if(a==='nhide'&&id!=='settings'){CFG.tabOff=[...(CFG.tabOff||[]).filter(x=>x!==id),id];saveCfg();toast(isExp(id)?'Section turned off everywhere. Turn it back on in Settings → Experimental':'Section turned off everywhere. Turn it back on in Settings → Sections')}
+  if(a==='nhide'&&id!=='settings'){CFG.tabOff=[...(CFG.tabOff||[]).filter(x=>x!==id),id];expMark(id);saveCfg();toast(isExp(id)?'Section turned off everywhere. Turn it back on in Settings → Experimental':'Section turned off everywhere. Turn it back on in Settings → Sections')}
   render();return}
  if(k&&k.startsWith('col:')){const ck=k.slice(4),a=c.dataset.ctx;if(!FS[ck]){closeCtx();return}const it=colRead(ck),fresh=()=>{if(CD&&CD.k===ck)CD=null};
   if(a==='cfav'){it.fav=!it.fav;colPut(it);fresh();closeCtx();save();render();toast(it.fav?'Added to favorites':'Removed from favorites');return}
@@ -7075,7 +7083,7 @@ async function cloudSync(){if(!cloudOn()||!ACCREADY||PWLOCK||WHO||!encOn()||clou
     if(FS[k]!==mine){if(ND&&ND.k===k)ND=null;if(CD&&CD.k===k)CD=null}
     CS.base[k]=t;CS.rev[id]=it.rev;CS.ids[id]=k}
    since=r.seq;more=r.more;CFG.cloud.me=r.me}
-  CFG.cloud.seq=since;
+  CFG.cloud.seq=since;if(expAuto())changed=true;
   // 2. push changed files, deletes and new attachments
   for(const k of Object.keys(FS)){if(FS[k]===CS.base[k]||isExtK(k))continue;const id=await cloudId(k),body=k===ACCK?FS[k]:await encText(k+'\n'+FS[k]);
    const r=await cloudApi('PUT','/obj/'+encodeURIComponent(id),body,{'if-match':String(CS.rev[id]||0)});
